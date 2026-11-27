@@ -401,9 +401,12 @@ _PASSIVE_EVENT_MAP = {
     "OnAfterBeingHitAll": ("hook", "after_being_hit", "$event.target == $self.actor_id"),
     "OnListenAfterBeingHitAll": ("hook", "after_being_hit", "true"),
     "OnAfterHit": ("hook", "after_being_hit", "$event.source == $self.actor_id"),
-    "OnAfterHitAll": ("hook", "after_being_hit", "$event.target == $self.actor_id"),
-    "OnBeforeHit": ("hook", "before_take_damage", "$event.target == $self.actor_id"),
-    "OnBeforeHitAll": ("hook", "before_take_damage", "$event.source == $self.actor_id"),
+    # F04/#547：OnAfterHitAll 攻击者侧（PolluxPart ParamEntity=TeamLight 受害者×3）
+    "OnAfterHitAll": ("hook", "after_being_hit", "$event.source == $self.actor_id"),
+    # F04/#547：OnBeforeHit 攻击者侧（Huanlong AttackData_SPHitRatio + AML ListenPoison）
+    "OnBeforeHit": ("hook", "before_take_damage", "$event.source == $self.actor_id"),
+    # F04/#547：OnBeforeHitAll 受击侧（Pollux/Claymore Defender_AllDamageReduce×7）
+    "OnBeforeHitAll": ("hook", "before_take_damage", "$event.target == $self.actor_id"),
     "OnAfterBeingAttacked": ("hook", "after_being_hit", "$event.target == $self.actor_id"),
     "OnAfterBeingAttackedEnd": ("hook", "after_being_hit", "$event.target == $self.actor_id"),
     "OnAfterBeingAttackedAdv": ("hook", "after_being_hit", "$event.target == $self.actor_id"),

@@ -232,7 +232,7 @@ print(result.outcome, result.action_value)  # win / loss / timeout 与引擎终�
 > 复用后一锚）；OnInsertActionStart/OnListenInsertActionStart→`before_action` + insert=true
 > （分别再按持有者自身/全局区分）；OnBeforeInsertActionPrepare 同接 before_action + insert=true + 持有者自身，仍处于行动执行前；OnListenElationTimeStart→`aha_instant_start`；OnAfterHit 复用伤害事件并按
 > `$event.source == $self.actor_id` 过滤攻击者，`DamageDefenderEntity` 读 `$event.target`；
-> OnAfterHitAll 仍为受击者侧，OnBeforeHit、OnTriggerBreak 复用对应受击/击破事件。
+> OnAfterHitAll 攻击者侧（`$event.source == $self.actor_id`，F04/#547 PolluxPart ParamEntity=TeamLight 受害者×3 实证）；OnBeforeHit 攻击者侧（Huanlong `AttackData_SPHitRatio` + AML ListenPoison Caster 攻击者实证）、OnBeforeHitAll 受击者侧（Pollux/Claymore `Defender_AllDamageReduce`×7 实证）；OnTriggerBreak 复用击破事件。
 > OnAfterSkillUse→`on_action` + 持有者自身 + action_type=='skill'；
 > OnListenAfterSkillUse→`on_action` + 全局监听 + action_type=='skill'，ParamEntity 为技能使用者
 > `$event.actor`，不能窄化为持有者自身或误读技能目标；OnBeforeSkillUse/OnListenBeforeSkillUse→
