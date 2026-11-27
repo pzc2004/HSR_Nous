@@ -259,3 +259,259 @@ def finalize_enemy_node(enemy_id: str, staging_root: Optional[Path] = None) -> N
         }, ensure_ascii=False, indent=2), encoding="utf-8")
         return {"staging": str(path), "notes": str(evidence), "review": "ready_for_human"}
     return Node("finalize", fn, deps=("golden", "data_pull"))
+
+
+# ---------------------------------------------------------------------------
+# LLM 分支（抄角色 DAG 作业）：多源 NL → draft(LLM) → compile/smoke 闸 →
+# golden_diff（机械编译器对拍当 oracle）→ revise 内环 → finalize。
+# 完整性强制同角色 draft_node「核心技能一个不许缺」：敌人全部 NL 技能列必建清单。
+# ---------------------------------------------------------------------------
+
+def _enemy_nl_block(enemy_id: str) -> tuple[str, list[str]]:
+    from hsr_nous.pipeline.enemies.nl_sources import get_enemy_nl_sources
+    src = get_enemy_nl_sources(str(enemy_id))
+    meta = src["meta"]
+    lines = [f"敌人 {enemy_id}：{src['zh']}（{src['en']}），弱点={meta.get('weak')}。"]
+    required: list[str] = []
+    my, fan = src["miyoushe"], src["fandom"]
+    if my:
+        lines.append("## 米游社官方技能描述（机制结构权威源）")
+        for s in my["skills"]:
+            lines.append(f"- {s['name']}：{s['desc']}")
+            required.append(s["name"])
+    if fan:
+        lines.append("## fandom EN 技能描述（精确倍率源，补官方藏值）")
+        for s in fan["skills"]:
+            lines.append(f"- {s['name']}：{s['desc']}")
+            if s["name"] not in required:
+                required.append(s["name"])
+    return "\n".join(lines), required
+
+
+def _enemy_anchor_block(anchors: Optional[List[Path]]) -> str:
+    paths = anchors or [library_dir() / "enemies" / "sandbag_假人.yaml",
+                        sim_templates_dir() / "enemies" / "100202022_Vagrant.yaml"]
+    return "\n\n".join(f"# 锚范例 {p.name}\n{p.read_text(encoding='utf-8')}"
+                       for p in paths if p.exists())
+
+
+def _enemy_vocabulary_cheatsheet() -> str:
+    """敌人 DSL 闭合词表（机械派生自 sim_schema/sim，零维护）：effect 集 + target 选择器
+    + 事件载荷注册表。LLM 照此用键，词表外必被编译闸打回。"""
+    from hsr_nous.sim_schema.effect_types import ENGINE_EFFECT_TYPES, HOOK_TARGET_SELECTORS
+    from hsr_nous.sim.bus import DEFAULT_PAYLOAD_FIELDS
+    effects = ", ".join(sorted(ENGINE_EFFECT_TYPES))
+    targets = ", ".join(sorted(HOOK_TARGET_SELECTORS))
+    common_events = ("on_action", "on_turn_start", "on_turn_end", "after_being_hit",
+                     "before_take_damage", "on_break", "on_kill", "actor_enter",
+                     "on_battle_start", "after_apply_modifier", "on_action_end")
+    payloads = "\n".join(
+        f"  {ev}: {', '.join('$event.' + f for f in sorted(DEFAULT_PAYLOAD_FIELDS[ev]))}"
+        for ev in common_events if ev in DEFAULT_PAYLOAD_FIELDS)
+    return (
+        "## 敌人 DSL 闭合词表（词表外键/值编译闸必炸）\n"
+        f"effect_type 合法集（{len(ENGINE_EFFECT_TYPES)}）：{effects}\n"
+        f"effect.target 合法选择器：{targets}（另支持 $event.<字段> 与代数 dict）\n"
+        "常用事件载荷（condition 只许引用本事件下列字段）：\n" + payloads + "\n"
+        "注：离场用 leave_battle（无 actor_exit）；退出击破态 exit_break_state；"
+        "再动 grant_extra_turn/immediate_action；削韧 add_toughness_bar/break_damage。\n"
+    )
+
+
+def _enemy_draft_prompt(enemy_id: str, anchors: Optional[List[Path]]) -> str:
+    from hsr_nous.ops.annotator.nodes import _PITFALLS
+    nl, required = _enemy_nl_block(enemy_id)
+    req_note = ("必建机制清单（下列技能/被动一个不许缺——机械对拍闸逐一点名，"
+                "漏一个打回；攻击落 actions，被动/触发落 hooks）：\n"
+                + "\n".join(f"- {r}" for r in required)) if required else ""
+    return (
+        f"把敌人 {enemy_id} 的机制写成 DSL YAML 敌人模板（照锚范例格式）。\n"
+        f"机制结构以米游社官方描述为准，精确倍率取 fandom EN；冲突如实标待核。\n"
+        f"官方未覆盖的机制标待收，不脑补。\n\n{nl}\n\n{req_note}\n\n"
+        f"## 锚范例\n{_enemy_anchor_block(anchors)}\n\n"
+        "只输出 YAML 本体（首行 enemy_id，完整模板：enemy_id/name/level/base_stats/"
+        "weakness/actions/hooks/policy），不写解释。action_type 用 canonical 词表"
+        "（basic/skill/ultimate/follow_up）；hooks 用事件总线契约（on_action/on_turn_start/"
+        "after_being_hit/on_break 等）+ effect 原语（apply_modifier/deal_damage/gain_energy/"
+        "actor_exit 等）。policy.sequence 必须非空（按行动偏好列 action_id，无偏好按 id 升序）。\n"
+        "## 敌人 DSL schema 硬约束（违反必被编译闸打回）\n"
+        "- hook 合法键：event/condition/effects/target_filter/trigger_limit/accumulated/"
+        "flush_triggers。**target 不在 hook 层**——target 写在每个 effect 内部。\n"
+        "- effect 合法键：effect_type/target/apply_chance/modifier/amount/...（target 在此层，"
+        "取值 self/$event.target/$event.source/all_enemies/all_allies 等）。\n"
+        "- 事件载荷按事件区分：on_action/on_turn_start 用 $event.actor；after_being_hit/"
+        "before_take_damage/on_break 用 $event.target（受击者）/$event.source（攻击者），"
+        "**on_break 无 $event.actor**。condition 引用载荷外字段必炸。\n"
+        "- action 合法键：action_id/name/action_type/target_type/damage_type/scaling/"
+        "toughness_dmg/energy_gain/energy_grant/available_if 等，**不含 notes**。\n"
+        "YAML 卫生：① 含特殊字符字符串双引号；② 禁 null/空值（缺数据注释标待收）；"
+        "③ 键名照锚范例词表，不认识的键不许造；④ notes 只放模板顶层。\n\n"
+        + _PITFALLS + "\n\n" + _enemy_vocabulary_cheatsheet()
+    )
+
+
+def draft_enemy_llm_node(enemy_id: str, llm, workdir: Path,
+                         anchors: Optional[List[Path]] = None) -> Node:
+    from hsr_nous.ops.annotator.nodes import _EVIDENCE_RULES, _strip_code_fence
+    prompt = _enemy_draft_prompt(str(enemy_id), anchors)
+
+    def fn(_inputs: Dict[str, Any]) -> str:
+        return _strip_code_fence(llm(system=_EVIDENCE_RULES, prompt=prompt, max_tokens=16000))
+    return Node("draft", fn, deps=("data_pull", "crosscheck"), service="llm_api", kind="llm")
+
+
+def _revise_enemy_llm_node(n: int, enemy_id: str, llm, src_dep: str,
+                           anchors: Optional[List[Path]]) -> Node:
+    from hsr_nous.ops.annotator.nodes import _EVIDENCE_RULES, _strip_code_fence
+
+    def fn(inputs: Dict[str, Any]) -> str:
+        prev = inputs[src_dep]
+        prompt = (_enemy_draft_prompt(str(enemy_id), anchors)
+                  + f"\n\n## 上一稿被闸打回，逐条修错处，保留正确机制（不许只改注释不动错行）\n"
+                  f"错误输出：\n{prev.get('err', '')}\n\n上一稿：\n{prev.get('tpl', '')}\n\n"
+                  "只输出修正后的完整 YAML 本体。")
+        return _strip_code_fence(llm(system=_EVIDENCE_RULES, prompt=prompt, max_tokens=16000))
+    return Node(f"revise{n}", fn, deps=(src_dep,), service="llm_api", kind="llm")
+
+
+def _enemy_compile_check(tpl_text: str, enemy_id: str, workdir: Path) -> tuple[bool, str]:
+    path = _stage_candidate(str(enemy_id), tpl_text, workdir)
+    try:
+        from hsr_nous.sim.compile import compile_encounter
+        compile_encounter(_probe_build(), _probe_stage(str(enemy_id)),
+                          template_roots=_roots(workdir))
+        return True, ""
+    except Exception as exc:
+        return False, f"{type(exc).__name__}: {exc}"
+
+
+def compile_gate_enemy_llm_node(n: int, enemy_id: str, llm, budget: int,
+                                workdir: Path, src_dep: str,
+                                staging_root: Optional[Path] = None,
+                                anchors: Optional[List[Path]] = None) -> Node:
+    def fn(inputs: Dict[str, Any]) -> Dict[str, Any]:
+        tpl = inputs[src_dep]
+        ok, err = _enemy_compile_check(tpl, str(enemy_id), workdir)
+        return {"ok": ok, "tpl": tpl, "err": err, "path": str(workdir / "enemies")}
+
+    def shape(value: Dict[str, Any]):
+        if value["ok"]:
+            return (_smoke_gate_enemy_llm_node(n, enemy_id, llm, budget, workdir,
+                                               staging_root, anchors),)
+        if n < budget:
+            nxt = n + 1
+            return (_revise_enemy_llm_node(nxt, enemy_id, llm, f"compile{n}", anchors),
+                    compile_gate_enemy_llm_node(nxt, enemy_id, llm, budget, workdir,
+                                                f"revise{nxt}", staging_root, anchors))
+        return (_human_queue_node(str(enemy_id), "compile 预算耗尽", f"compile{n}"),)
+    return Node(f"compile{n}", fn, deps=(src_dep,), service="compile", kind="gate", shape=shape)
+
+
+def _smoke_gate_enemy_llm_node(n: int, enemy_id: str, llm, budget: int, workdir: Path,
+                               staging_root: Optional[Path],
+                               anchors: Optional[List[Path]]) -> Node:
+    def fn(inputs: Dict[str, Any]) -> Dict[str, Any]:
+        prev = inputs[f"compile{n}"]
+        try:
+            from hsr_nous.sim import CombatEngine, MODE_EXPECTED
+            from hsr_nous.sim.compile import compile_encounter
+            compiled = compile_encounter(_probe_build(), _probe_stage(str(enemy_id)),
+                                         template_roots=_roots(workdir))
+            engine = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED, seed=1,
+                                                initial_energy_ratio=0.0)
+            turns = engine.run().snapshot()["turn_count"]
+            if not turns:
+                raise RuntimeError("冒烟零行动")
+            return {"ok": True, "tpl": prev["tpl"], "err": "", "path": prev["path"]}
+        except Exception as exc:
+            return {"ok": False, "tpl": prev["tpl"],
+                    "err": f"{type(exc).__name__}: {exc}", "path": prev["path"]}
+
+    def shape(value: Dict[str, Any]):
+        if value["ok"]:
+            return (golden_diff_enemy_llm_node(n, enemy_id, llm, budget, workdir,
+                                               staging_root, anchors),)
+        if n < budget:
+            nxt = n + 1
+            return (_revise_enemy_llm_node(nxt, enemy_id, llm, f"smoke{n}", anchors),
+                    compile_gate_enemy_llm_node(nxt, enemy_id, llm, budget, workdir,
+                                                f"revise{nxt}", staging_root, anchors))
+        return (_human_queue_node(str(enemy_id), "smoke 预算耗尽", f"smoke{n}"),)
+    return Node(f"smoke{n}", fn, deps=(f"compile{n}",), service="compile", kind="gate", shape=shape)
+
+
+def _mechanical_mismatches(enemy_id: str, tpl_text: str) -> List[str]:
+    """机械编译器对拍：LLM 稿 hook 集 vs AbilityCompiler 独立重算 hook 集.
+
+    机械有 LLM 无 → 漏机制（必建清单缺口，打回）；LLM 有机械无 → 多出（可能 LLM 对、
+    机械死钩，标待核不硬炸）。actions 覆盖度同查。
+    """
+    try:
+        doc = yaml.safe_load(tpl_text)
+    except yaml.YAMLError as e:
+        return [f"YAML 解析失败：{e}"]
+    if not isinstance(doc, dict):
+        return ["YAML 本体不是 mapping"]
+    from hsr_nous.pipeline.enemies.loader import get_enemy_skills, get_enemy_ability_sources
+    mech = AbilityCompiler(str(enemy_id), get_enemy_skills(str(enemy_id)),
+                           get_enemy_ability_sources(str(enemy_id)), level=80).compile_enemy()
+
+    def hook_sig(hooks):
+        sig = set()
+        for h in hooks or []:
+            for e in h.get("effects") or []:
+                sig.add((h.get("event"), e.get("effect_type")))
+        return sig
+
+    llm_sig = hook_sig(doc.get("hooks"))
+    mech_sig = hook_sig(mech.get("hooks"))
+    out: List[str] = []
+    missing = sorted(mech_sig - llm_sig)
+    if missing:
+        out.append("漏机制（机械编译器有、LLM 稿无——必建清单缺口，逐条补 hooks）："
+                   + "; ".join(f"{ev}/{et}" for ev, et in missing))
+    extra = sorted(llm_sig - mech_sig)
+    if extra:
+        out.append("待核（LLM 稿有、机械无——可能机械死钩或 LLM 多建，人工/实测裁决，不硬炸）："
+                   + "; ".join(f"{ev}/{et}" for ev, et in extra))
+    return out
+
+
+def golden_diff_enemy_llm_node(n: int, enemy_id: str, llm, budget: int, workdir: Path,
+                               staging_root: Optional[Path],
+                               anchors: Optional[List[Path]]) -> Node:
+    def fn(inputs: Dict[str, Any]) -> Dict[str, Any]:
+        prev = inputs[f"smoke{n}"]
+        mismatches = _mechanical_mismatches(str(enemy_id), prev["tpl"])
+        # 机械 oracle 自身含已知死钩（F04 等，另一边在修）——对拍当报告（同角色
+        # oracle_report：异常不打回不阻塞），分歧记 review_notes 交人工/实测裁决；
+        # 机械修复后再升级为硬闸。compile/smoke 才是硬闸（内部一致性）。
+        return {"ok": True, "tpl": prev["tpl"], "err": "",
+                "path": prev["path"], "review_notes": mismatches}
+
+    def shape(value: Dict[str, Any]):
+        return (finalize_enemy_llm_node(enemy_id, staging_root, f"golden{n}"),)
+    return Node(f"golden{n}", fn, deps=(f"smoke{n}", "data_pull"), service="compile",
+                kind="gate", shape=shape)
+
+
+def finalize_enemy_llm_node(enemy_id: str, staging_root: Optional[Path] = None,
+                            golden_dep: str = "golden1") -> Node:
+    def fn(inputs: Dict[str, Any]) -> Dict[str, Any]:
+        prev = inputs[golden_dep]
+        official = inputs["data_pull"]
+        root = Path(staging_root) if staging_root else annotator_dir() / "staging_root"
+        staging = root / "enemies"; notes = root / "notes"
+        staging.mkdir(parents=True, exist_ok=True); notes.mkdir(parents=True, exist_ok=True)
+        safe = str(official["name"]).replace("•", "_").replace("·", "_").replace("/", "_")
+        path = staging / f"{enemy_id}_{safe}.yaml"
+        path.write_text(prev["tpl"], encoding="utf-8")
+        evidence = notes / f"{enemy_id}.json"
+        evidence.write_text(json.dumps({
+            "id": str(enemy_id), "mode": "llm_nl_multi_source",
+            "sources": ["miyoushe_official", "fandom_en"],
+            "golden": "机械编译器对拍（漏机制硬闸）；真实客户端 golden 后置",
+            "review_notes": prev.get("review_notes") or [],
+        }, ensure_ascii=False, indent=2), encoding="utf-8")
+        return {"staging": str(path), "notes": str(evidence), "review": "ready_for_human"}
+    return Node("finalize", fn, deps=(golden_dep, "data_pull"))

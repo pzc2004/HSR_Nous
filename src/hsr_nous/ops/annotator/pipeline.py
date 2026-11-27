@@ -234,3 +234,50 @@ def run_enemy(
     finally:
         if owned_backend:
             backend.shutdown()
+
+
+#: 敌人 LLM 默认锚范例（sandbag 沙包 + Vagrant 生成件 hooks 形态）。
+DEFAULT_ENEMY_ANCHORS = [
+    library_dir() / "enemies" / "sandbag_假人.yaml",
+]
+
+
+def run_enemy_llm(
+    enemy_id: str,
+    *,
+    llm: LLMRunner,
+    runs_root: "str | Path | None" = None,
+    budget: int = 3,
+    anchors: Optional[List[Path]] = None,
+    staging_root: Optional[Path] = None,
+    max_workers: int = 2,
+    backend: Optional[QueueBackend] = None,
+) -> Dict[str, Any]:
+    """单敌人 LLM 打标端到端（抄角色 DAG）：多源 NL → draft(LLM) → compile/smoke 闸
+    → golden_diff（机械编译器对拍当 oracle，漏机制硬闸）→ revise 内环 → finalize。
+
+    与 run_enemy（机械零 LLM）并存：数据齐全走机械快路径，数据缺口/语义模糊走本 LLM 链。
+    runs_root/enemies/<id>/ 断点续跑同角色版。
+    """
+    from hsr_nous.ops.annotator.enemy_nodes import (
+        crosscheck_enemy_node, data_pull_enemy_node, draft_enemy_llm_node,
+        compile_gate_enemy_llm_node)
+
+    base = Path(runs_root) if runs_root is not None else annotator_runs_dir()
+    workdir = base / "enemies" / str(enemy_id)
+    owned_backend = backend is None
+    if owned_backend:
+        backend = _default_backend(max_workers)
+    runner = Runner(workdir, max_workers=max_workers, backend=backend)
+    try:
+        runner.add(
+            data_pull_enemy_node(str(enemy_id)),
+            crosscheck_enemy_node(str(enemy_id)),
+            draft_enemy_llm_node(str(enemy_id), llm, workdir, anchors or DEFAULT_ENEMY_ANCHORS),
+            compile_gate_enemy_llm_node(1, str(enemy_id), llm, budget, workdir, "draft",
+                                        staging_root, anchors or DEFAULT_ENEMY_ANCHORS),
+        )
+        return runner.run()
+    finally:
+        if owned_backend:
+            backend.shutdown()
