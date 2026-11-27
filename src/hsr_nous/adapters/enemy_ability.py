@@ -492,6 +492,16 @@ _PASSIVE_EVENT_MAP = {
                        "$event.actor == $self.actor_id and $event.reason == 'flee'"),
 }
 
+# F04a/#547：命中族事件持有者视角——受击侧（ParamEntity=攻击者 $event.source）
+# vs 攻击侧（ParamEntity=受害者 $event.target）。全语料施定点取证（ModifyDamageData
+# AttackData/Defender 前缀 + 回调 ParamEntity 角色），非单样本泛化。
+_HIT_VICTIM_EVENTS = frozenset({
+    "OnBeforeBeingHit", "OnAfterBeingHit", "OnBeforeBeingHitAll", "OnAfterBeingHitAll",
+    "OnBeforeBeingAttacked", "OnAfterBeingAttacked", "OnAfterBeingAttackedEnd",
+    "OnAfterBeingAttackedAdv", "OnBeforeHitAll", "OnListenAfterBeingHitAll",
+})
+_HIT_ATTACKER_EVENTS = frozenset({"OnBeforeHit", "OnAfterHit", "OnAfterHitAll"})
+
 _ELEMENT = {"Thunder": "thunder", "Lightning": "thunder"}
 _SUMMON_ID_HASH_BASE = 1509106746   # 上游保留的 SummonIDList[0..5] 哈希段
 _DEFAULT_LAYER_ADD_HASH = -797864550   # LayerAddWhenStack 的默认单层保留哈希
@@ -790,6 +800,9 @@ class _Context:
     passive_owner: bool = False   # 被动挂载通道标记（compile_passive 置位）
     passive_deathrattle_names: frozenset = frozenset()  # 已由专用亡语通道消费的 ability.Modifiers
     in_dynamic_loop: bool = False
+    # F04a/#547：命中族事件 ParamEntity 视角（受击事件=攻击者 $event.source，
+    # 攻击事件=受害者 $event.target）；hook 编译按上游事件置位，覆盖引擎事件默认映射。
+    param_entity_ref: Optional[str] = None
 
 
 class AbilityCompiler:
@@ -5413,6 +5426,8 @@ class AbilityCompiler:
             if alias in {"ParamEntityList", "TemplateParamEntityList"} and ctx.retarget is None:
                 return "$event.targets"
             if alias == "ParamEntity" and ctx is not None:
+                if ctx.param_entity_ref is not None:
+                    return ctx.param_entity_ref
                 return {
                     "actor_enter": "$event.actor",
                     "actor_exit": "$event.actor",
@@ -5939,10 +5954,18 @@ class AbilityCompiler:
             condition = (
                 f"$event.target == $self.actor_id and hp_of($event.target) <= 0 "
                 f"and has_modifier($self.actor_id, '{modifier_id}')")
+        # F04a/#547：命中族 ParamEntity 视角——受击事件 ParamEntity=攻击者($event.source)，
+        # 攻击事件 ParamEntity=受害者($event.target)；覆盖引擎事件默认映射（修 3002050 死钩）。
+        param_ref = None
+        if event in _HIT_VICTIM_EVENTS:
+            param_ref = "$event.source"
+        elif event in _HIT_ATTACKER_EVENTS:
+            param_ref = "$event.target"
         sub = _Context(mode="event", skill=ctx.skill, event=engine_event,
                        current_modifier=name, current_ability=ctx.current_ability,
                        value_symbols=dict(ctx.value_symbols),
-                       modifier_stack=ctx.modifier_stack + (name,))
+                       modifier_stack=ctx.modifier_stack + (name,),
+                       param_entity_ref=param_ref)
         self._compile_tasks(tasks, sub, callback_path, ())
         ctx.handled.extend([event, *sub.handled])
         ctx.lifecycle_hooks.extend(sub.lifecycle_hooks)
@@ -7476,7 +7499,8 @@ class AbilityCompiler:
             value = self._value(task[field], ctx, f"{path}/{field}")
             target = self._hook_target(self._alias(task), ctx)
             valid_target = (target == "self" or target == "all_allies"
-                            or target == "$event.target" or isinstance(target, dict))
+                            or target == "$event.target" or target == "$event.source"
+                            or isinstance(target, dict))
             if value is None or not valid_target or (_is_number(value) and value < 0):
                 self._issue(ctx, path, str(task.get("$type")), "SetValue 的能量值或目标未注册")
                 return
@@ -7490,7 +7514,7 @@ class AbilityCompiler:
             target = dict(_INCLUSIVE_TEAM_TARGETS[alias])
         else:
             target = self._hook_target(alias, ctx)
-        valid_target = ((isinstance(target, str) and target in {"self", "all_allies", "$event.target"})
+        valid_target = ((isinstance(target, str) and target in {"self", "all_allies", "$event.target", "$event.source"})
                         or (ctx.event == "battle_event_create" and target == "$event.actor")
                         or (isinstance(target, dict) and (
                             target.get("pool") in {"allies", "enemy_targets", "unselectable"}
