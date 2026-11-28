@@ -240,10 +240,14 @@ def calc_enemy_stats(
     max_toughness = _chain(bases["StanceBase"], "StanceRatio", "StanceModifyRatio")
     max_toughness += (_v(detail.get("StanceModifyValue")) or 0.0) + (_v(tpl.get("StanceModifyValue")) or 0.0)
     config = get_enemy_ability_sources(enemy_id, tbgd_dir=tbgd_dir).get("character_config") or {}
+    # F9/#548：MaxSpecialSP/CurrentSpecialSP 语料在 CustomValues（Aventurine 等），
+    # 根级缺省回落（原只读根恒 0）。
+    _cv = config.get("CustomValues") or {}
+    _special = lambda key: _v(_cv.get(key)) if _v(_cv.get(key)) is not None else _v(config.get(key))
     return {
         "level": level,
-        "max_special_sp": float(_v(config.get("MaxSpecialSP")) or 0.0),
-        "initial_special_sp": float(_v(config.get("CurrentSpecialSP")) or 0.0),
+        "max_special_sp": float(_special("MaxSpecialSP") or 0.0),
+        "initial_special_sp": float(_special("CurrentSpecialSP") or 0.0),
         "hp": _chain(bases["HPBase"], "HPRatio", "HPModifyRatio"),
         "atk": _chain(bases["AttackBase"], "AttackRatio", "AttackModifyRatio"),
         "def_": _chain(bases["DefenceBase"], "DefenceRatio", "DefenceModifyRatio"),

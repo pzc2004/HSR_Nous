@@ -5008,20 +5008,8 @@ class AbilityCompiler:
                 self._issue(ctx, f"{path}/{index}", "SummonMonster",
                             "非零召唤 DelayRatio 尚未接入行动时序")
                 continue
-            summon_id = ""
-            variants = {}
-            for candidate in candidates or [int(monster_value)]:
-                candidate_id = f"{candidate}__{self.enemy_id}_s{len(ctx.summons) + 1}"
-                ctx.summons.append({
-                    "summon_id": candidate_id, "enemy_template": str(candidate),
-                    "level": self.level,
-                })
-                if dynamic_id:
-                    variants[str(candidate)] = candidate_id
-                else:
-                    summon_id = candidate_id
-            # LocationType（First/KeepOnFirst=队首，Last/KeepOnLast=队尾；LastDie = on_kill 死亡目标原位）为布场方向唯一事实源；
-            # RefreshTeamLocation=true（重排站位）未收编显式拒；其余值待实测。
+            # F10/#548：布场校验前置——原 summon def 先 append 后校验，校验失败 continue
+            # 留孤儿 def（4013010 7 产 2 用）。先验 LocationType 再 append。
             location = str(row.get("LocationType") or "")
             refresh = row.get("RefreshTeamLocation")
             if refresh:
@@ -5044,6 +5032,18 @@ class AbilityCompiler:
                 self._issue(ctx, f"{path}/{index}", "SummonMonster",
                             f"召唤布场 LocationType={location} 语义待实测")
                 continue
+            summon_id = ""
+            variants = {}
+            for candidate in candidates or [int(monster_value)]:
+                candidate_id = f"{candidate}__{self.enemy_id}_s{len(ctx.summons) + 1}"
+                ctx.summons.append({
+                    "summon_id": candidate_id, "enemy_template": str(candidate),
+                    "level": self.level,
+                })
+                if dynamic_id:
+                    variants[str(candidate)] = candidate_id
+                else:
+                    summon_id = candidate_id
             effect = {"effect_type": "summon", "summon_group": f"{self.enemy_id}:{path}"}
             if dynamic_id:
                 effect["summon_id_source"] = monster_value
