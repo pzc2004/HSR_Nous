@@ -268,6 +268,7 @@ def finalize_enemy_node(enemy_id: str, staging_root: Optional[Path] = None) -> N
 # ---------------------------------------------------------------------------
 
 def _enemy_nl_block(enemy_id: str) -> tuple[str, list[str]]:
+    import re
     from hsr_nous.pipeline.enemies.nl_sources import get_enemy_nl_sources
     src = get_enemy_nl_sources(str(enemy_id))
     meta = src["meta"]
@@ -275,16 +276,26 @@ def _enemy_nl_block(enemy_id: str) -> tuple[str, list[str]]:
     required: list[str] = []
     my, fan = src["miyoushe"], src["fandom"]
     if my:
-        lines.append("## 米游社官方技能描述（机制结构权威源）")
+        lines.append("## 米游社官方技能描述（机制结构权威源，技能以此为准——每技能建一份，勿重复）")
         for s in my["skills"]:
             lines.append(f"- {s['name']}：{s['desc']}")
             required.append(s["name"])
     if fan:
-        lines.append("## fandom EN 技能描述（精确倍率源，补官方藏值）")
+        # EN 仅作倍率参考（提取数值），不重复列技能描述——避免 LLM 建 CN+EN 两份 action。
+        ratios = []
         for s in fan["skills"]:
-            lines.append(f"- {s['name']}：{s['desc']}")
-            if s["name"] not in required:
+            m = re.findall(r"(\d+\.?\d*%\s*(?:of\s*)?(?:ATK|HP|DEF))", s.get("desc") or "", re.I)
+            if m:
+                ratios.append(f"- {s['name']}：{', '.join(m)}")
+            if not my and s["name"] not in required:
                 required.append(s["name"])
+        if ratios:
+            lines.append("## fandom EN 倍率参考（仅数值，技能结构以上方官方为准，勿另建技能）\n"
+                         + "\n".join(ratios))
+        elif not my:
+            lines.append("## fandom EN 技能描述（无官方源时以此为准）")
+            for s in fan["skills"]:
+                lines.append(f"- {s['name']}：{s['desc']}")
     return "\n".join(lines), required
 
 
@@ -318,16 +329,57 @@ def _enemy_vocabulary_cheatsheet() -> str:
     )
 
 
+def _enemy_required_mechanics(enemy_id: str) -> str:
+    """机械编译器识别的机制结构清单（精确结构，LLM 须逐条 reproduce）.
+
+    机械从结构化数据识别 WHAT 机制存在（event+effect+modifier），LLM 从 NL 重建
+    语义。清单逐条点名防 LLM 偷工漏机制（pilot 实证复杂怪漏 hook）。
+    """
+    try:
+        from hsr_nous.adapters.enemy_ability import AbilityCompiler
+        from hsr_nous.pipeline.enemies.loader import (
+            get_enemy_skills, get_enemy_ability_sources)
+        out = AbilityCompiler(str(enemy_id), get_enemy_skills(str(enemy_id)),
+                              get_enemy_ability_sources(str(enemy_id)),
+                              level=80).compile_enemy()
+    except Exception:
+        return ""
+    lines = []
+    for h in out.get("hooks") or []:
+        ev = h.get("event")
+        for e in h.get("effects") or []:
+            et = e.get("effect_type")
+            mod = (e.get("modifier") or {}).get("modifier_id") or ""
+            tag = f"{ev} → {et}" + (f"（{mod}）" if mod else "")
+            if tag not in lines:
+                lines.append(tag)
+    if not lines:
+        return ""
+    return ("必建机制结构清单（机械编译器从结构化数据识别，下列每条机制一个不许缺——"
+            "对拍逐条点名，漏一条打回；用 NL 描述理解每条语义后建模）：\n"
+            + "\n".join(f"- {t}" for t in lines))
+
+
 def _enemy_draft_prompt(enemy_id: str, anchors: Optional[List[Path]]) -> str:
     from hsr_nous.ops.annotator.nodes import _PITFALLS
     nl, required = _enemy_nl_block(enemy_id)
-    req_note = ("必建机制清单（下列技能/被动一个不许缺——机械对拍闸逐一点名，"
-                "漏一个打回；攻击落 actions，被动/触发落 hooks）：\n"
+    req_note = ("必建技能清单（下列技能/被动一个不许缺——攻击落 actions，被动/触发落 hooks）：\n"
                 + "\n".join(f"- {r}" for r in required)) if required else ""
+    mech_note = _enemy_required_mechanics(enemy_id)
+    try:
+        from hsr_nous.pipeline.enemies.loader import calc_enemy_stats
+        bs = calc_enemy_stats(str(enemy_id), level=80)
+        base_note = (f"base_stats 必须照此实值填（不许全 0/占位）：hp={bs.get('hp')} "
+                     f"atk={bs.get('atk')} def={bs.get('def_')} spd={bs.get('spd')} "
+                     f"max_toughness={bs.get('max_toughness')} effect_res={bs.get('effect_res', 0)}")
+    except Exception:
+        base_note = "base_stats 须填实值（hp/atk/def/spd/max_toughness），不许全 0。"
     return (
         f"把敌人 {enemy_id} 的机制写成 DSL YAML 敌人模板（照锚范例格式）。\n"
-        f"机制结构以米游社官方描述为准，精确倍率取 fandom EN；冲突如实标待核。\n"
-        f"官方未覆盖的机制标待收，不脑补。\n\n{nl}\n\n{req_note}\n\n"
+        f"机制结构以米游社官方描述为准，精确倍率取 fandom EN 倍率参考；冲突如实标待核。\n"
+        f"{base_note}\n"
+        f"condition 自身判等用 `$self.actor_id`（不是 self）；事件目标用 `$event.target`/`$event.source`。\n"
+        f"官方未覆盖的机制标待收，不脑补。\n\n{nl}\n\n{req_note}\n\n{mech_note}\n\n"
         f"## 锚范例\n{_enemy_anchor_block(anchors)}\n\n"
         "只输出 YAML 本体（首行 enemy_id，完整模板：enemy_id/name/level/base_stats/"
         "weakness/actions/hooks/policy），不写解释。action_type 用 canonical 词表"
@@ -344,6 +396,11 @@ def _enemy_draft_prompt(enemy_id: str, anchors: Optional[List[Path]]) -> str:
         "**on_break 无 $event.actor**。condition 引用载荷外字段必炸。\n"
         "- action 合法键：action_id/name/action_type/target_type/damage_type/scaling/"
         "toughness_dmg/energy_gain/energy_grant/available_if 等，**不含 notes**。\n"
+        "- 逐 effect 语法（混淆必炸）：apply_modifier 带 modifier 子块（modifier_id/name/"
+        "modifier_type/stat_effects/duration/max_stack/stack_mode/dispellable）；"
+        "**remove_modifier 只带 modifier_id（字符串），不带 modifier 子块**；"
+        "deal_damage 带 damage_type/scaling_atk 或 scaling_hp/toughness_dmg；"
+        "gain_energy/set_energy 带 amount；summon 带 summon_id/position。\n"
         "YAML 卫生：① 含特殊字符字符串双引号；② 禁 null/空值（缺数据注释标待收）；"
         "③ 键名照锚范例词表，不认识的键不许造；④ notes 只放模板顶层。\n\n"
         + _PITFALLS + "\n\n" + _enemy_vocabulary_cheatsheet()
@@ -483,14 +540,25 @@ def golden_diff_enemy_llm_node(n: int, enemy_id: str, llm, budget: int, workdir:
     def fn(inputs: Dict[str, Any]) -> Dict[str, Any]:
         prev = inputs[f"smoke{n}"]
         mismatches = _mechanical_mismatches(str(enemy_id), prev["tpl"])
-        # 机械 oracle 自身含已知死钩（F04 等，另一边在修）——对拍当报告（同角色
-        # oracle_report：异常不打回不阻塞），分歧记 review_notes 交人工/实测裁决；
-        # 机械修复后再升级为硬闸。compile/smoke 才是硬闸（内部一致性）。
+        # 对拍→revise 反馈（抄角色 golden_diff）：漏机制（机械有 LLM 无）喂回 LLM 补全。
+        # 机械识别供参考（结构精确），语义以 NL 为准、待实测确认，不盲目当真理；
+        # 「待核」（LLM 有机械无）不硬炸，记报告交实测。预算尽则 finalize 带剩余分歧。
+        hard = [m for m in mismatches if m.startswith("漏机制")]
+        if hard and n < budget:
+            err = ("机械对拍发现漏机制（机械从结构化数据识别，供参考；语义以 NL 描述为准，"
+                   "逐条补建对应 hooks，待实测确认）：\n" + "\n".join(hard))
+            return {"ok": False, "tpl": prev["tpl"], "err": err,
+                    "path": prev["path"], "review_notes": mismatches}
         return {"ok": True, "tpl": prev["tpl"], "err": "",
                 "path": prev["path"], "review_notes": mismatches}
 
     def shape(value: Dict[str, Any]):
-        return (finalize_enemy_llm_node(enemy_id, staging_root, f"golden{n}"),)
+        if value["ok"]:
+            return (finalize_enemy_llm_node(enemy_id, staging_root, f"golden{n}"),)
+        nxt = n + 1
+        return (_revise_enemy_llm_node(nxt, enemy_id, llm, f"golden{n}", anchors),
+                compile_gate_enemy_llm_node(nxt, enemy_id, llm, budget, workdir,
+                                            f"revise{nxt}", staging_root, anchors))
     return Node(f"golden{n}", fn, deps=(f"smoke{n}", "data_pull"), service="compile",
                 kind="gate", shape=shape)
 
