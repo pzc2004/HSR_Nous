@@ -5861,7 +5861,10 @@ class AbilityCompiler:
                 condition = str(effect.get("_condition") or "true")
                 clean = {key: value for key, value in effect.items() if key != "_condition"}
                 if condition != "true":
-                    clean["condition"] = condition
+                    # F4/#548：AND 合并而非覆盖——effect 可能已带 live_condition
+                    # （概率/写后读守卫），覆盖会丢守卫致概率分支变确定性（4012050）。
+                    clean["condition"] = self._and_condition(
+                        str(clean.get("condition") or "true"), condition)
                 if clean.get("effect_type") == "apply_modifier":
                     clean.setdefault("source", "$event.source")
                 effects.append(clean)
