@@ -941,10 +941,17 @@ class AbilityCompiler:
             # 帧感知分支（写后读/概率）的 effect 级活读守卫：执行时求值，读得到帧
             # 覆盖层（#26 期 2/3）；与 hook 级快照条件（ctx.condition → _condition）
             # 正交互——两层都求值。
-            effect = {**effect, "condition": AbilityCompiler._and_condition(
-                str(effect.get("condition") or "true"), ctx.live_condition)}
+            if effect.get("effect_type") == "loop_effects" and "count" in effect:
+                # count 驱动循环：condition 槽保留给 while 循环（#544 count/condition
+                # 互斥闸），活读守卫落 _condition 避免 count+condition 冲突被闸拒。
+                effect = {**effect, "_condition": AbilityCompiler._and_condition(
+                    str(effect.get("_condition") or "true"), ctx.live_condition)}
+            else:
+                effect = {**effect, "condition": AbilityCompiler._and_condition(
+                    str(effect.get("condition") or "true"), ctx.live_condition)}
         if ctx.condition != "true":
-            effect = {**effect, "_condition": ctx.condition}
+            effect = {**effect, "_condition": AbilityCompiler._and_condition(
+                str(effect.get("_condition") or "true"), ctx.condition)}
             target = effect.get("target")
             if "count_selected" in ctx.condition and isinstance(target, dict) and target.get("take") == 1:
                 # 单目标计数门控改在效果执行期过滤，避免读到本事件前序效果前的旧快照。
@@ -5454,8 +5461,6 @@ class AbilityCompiler:
                     "battle_event_create": "$event.actor",
                 }.get(ctx.event)
             return None
-        if alias in {"CasterSummoner", "ModifierOwnerSummoner"}:
-            return "summoner_of($self.actor_id)"
         if alias == "ParamEntitySummoner":
             return "summoner_of($it)"
         if alias in _INCLUSIVE_TEAM_TARGETS:
@@ -6354,6 +6359,14 @@ class AbilityCompiler:
 
     @staticmethod
     def _modifier_id(name: str, definition: Dict[str, Any], skill_id: str) -> str:
+        # F13/#548：内建控制件 apply 改名（_compile_builtin_modifier），摘除/谓词须同 id，
+        # 否则 RemoveModifier 摘不存在 id 致嘲讽/暴走/禁锢解除残留。
+        if name == "MCommon_CTRL_Taunt":
+            return f"ENEMY_{skill_id}_TAUNT"
+        if name == "MCommon_CTRL_Crazy":
+            return "ENEMY_OUTRAGE"
+        if name == "MCommon_Confine":
+            return f"ENEMY_{skill_id}_IMPRISON"
         kind = next((str(flag).split("STAT_DOT_", 1)[1] for flag in
                      definition.get("BehaviorFlagList") or []
                      if str(flag).startswith("STAT_DOT_")), "")

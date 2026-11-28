@@ -7953,7 +7953,8 @@ def test_dot_onstack_modifier_layers_feed_damage_value():
 
 @pytest.mark.parametrize(("alias", "expected"), [
     ("LevelEntity", "$level"),
-    ("CasterSummoner", "summoner_of($self.actor_id)"),
+    ("CasterSummoner", {
+        "pool": "all", "where": "$it.actor_id == summoner_of($self.actor_id)"}),
     ("CasterSummonedMinions", {
         "pool": "enemies", "where": "$it.summoner_id == $self.actor_id"}),
 ])
