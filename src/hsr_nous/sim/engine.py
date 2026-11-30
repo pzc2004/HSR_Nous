@@ -760,8 +760,11 @@ class CombatEngine:
         actors = self.state.actors
         if summon_id not in actors or owner_id not in actors:
             return
-        st = actors.pop(summon_id)
-        items = list(actors.items())
+        st = actors[summon_id]
+        # 不就地 pop：items 先排除自身再重建，任何分支 raise 都不动 live dict——
+        # 旧 pop 后 raise（formation_record ValueError / first·last 空侧 IndexError 等）
+        # → 召唤物被删出 state.actors 而调度仍注册 → 战斗状态损坏、单位凭空消失
+        items = [(aid, s2) for aid, s2 in actors.items() if aid != summon_id]
         if position == "formation_record":
             team = "dark" if self._is_enemy(st.actor) else "light"
             recorded = self._hooks._hook_amount(
@@ -781,11 +784,15 @@ class CombatEngine:
             self.state.actors = dict(items)
             return
         if position in ("first", "last"):
-            # First/Last（敌方 SummonMonster LocationType）：插入该侧队首/队尾
+            # First/Last（敌方 SummonMonster LocationType）：插入该侧队首/队尾；
+            # 该侧仅召唤物自身（排除自身后 side 空）时队首=0/队尾=末尾，不 IndexError
             owner_enemy = self._is_enemy(st.actor)
             side = [i for i, (_, s2) in enumerate(items)
                     if self._is_enemy(s2.actor) == owner_enemy]
-            at = side[0] if position == "first" else side[-1] + 1
+            if side:
+                at = side[0] if position == "first" else side[-1] + 1
+            else:
+                at = 0 if position == "first" else len(items)
             items.insert(at, (summon_id, st))
             self.state.actors = dict(items)
             return
