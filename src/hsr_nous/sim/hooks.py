@@ -2023,6 +2023,29 @@ class HookRuntime:
         self._run_hook_effect(st, dict(option), payload, updates)
 
 
+    def _hook_before_take_damage(
+            self, st: ActorState, t2: ActorState, result: Any, eff: Dict[str, Any], *,
+            dtype: Any, action_id: str, action_type: str, is_indirect: bool = False,
+            damage_tags: Optional[List[int]] = None,
+            damage_custom_name: str = "") -> Dict[str, Any]:
+        """hook 伤害统一 before_take_damage 瀑布（直伤/欢愉/真伤·Atrophy 三分支共用）.
+
+        契约（sim_schema/docs/23_event_hook_system.md §23.4）：结算后、护盾/扣血前
+        发射，waterfall 改写后的 amount 是后续扣账唯一来源——免死 cancel / 分摊·减伤
+        modify_amount / 一次性免伤 Barrier（``_consume_block_damage``）全在此闸。
+        三分支缺一即保护失效（2026-11-30 复查②：欢愉/真伤分支曾绕过本闸）。
+        """
+        return self._engine.bus.waterfall("before_take_damage", {
+            "amount": result.value, "damage_type": dtype,
+            "source": st.actor.actor_id, "target": t2.actor.actor_id,
+            "action_id": action_id, "action_type": action_type,
+            "is_critical": result.node.get("isCrit", False),
+            "split": str(eff.get("split") or ""), "is_indirect": is_indirect,
+            "damage_tags": list(damage_tags or []),
+            "damage_custom_name": damage_custom_name,
+            "block_damage_triggered": any(
+                mod.block_damage for mod in t2.all_modifiers())}, self._engine.state)
+
     def _h_deal_damage(self, st, eff, payload, updates):
         targets = self._hook_target_states(eff.get("target", "enemy_first"), st, payload)
         if not targets:
@@ -2120,9 +2143,17 @@ class HookRuntime:
                         "elation", st, t2, action=pseudo,
                         element=str(dtype or "physical"),
                         params={"ability_multiplier": _base_override(t2), **params})
-                    dealt_el += float(result.value)
-                    overflow = result.value if ignore_shield else self._engine._absorb_with_shields(
-                    t2, result.value, st.actor.actor_id)
+                    wp = self._hook_before_take_damage(
+                        st, t2, result, eff, dtype=dtype, action_id=pseudo.action_id,
+                        action_type=pseudo.action_type, is_indirect=pseudo.is_indirect,
+                        damage_tags=pseudo.damage_tags,
+                        damage_custom_name=pseudo.damage_custom_name)
+                    if wp.get("cancel"):
+                        continue
+                    final_amount = float(wp.get("amount", result.value))
+                    dealt_el += final_amount
+                    overflow = final_amount if ignore_shield else self._engine._absorb_with_shields(
+                    t2, final_amount, st.actor.actor_id)
                     t2.current_hp -= overflow
                     if overflow > 0:
                         # HP 下降发射点（同 hit 族携带 damage_type/action_type——
@@ -2133,11 +2164,11 @@ class HookRuntime:
                             "damage_type": str(dtype or ""),
                             "action_type": pseudo.action_type,
                             "is_critical": result.node.get("isCrit", False)}, self._engine.state)
-                    self._engine.state.total_damage += result.value
-                    self._engine.state.damage_by_actor[st.actor.actor_id] += result.value
+                    self._engine.state.total_damage += final_amount
+                    self._engine.state.damage_by_actor[st.actor.actor_id] += final_amount
                     self._engine.state.log.append(
                         f"AV{self._engine.state.clock:.1f}: {st.actor.name} 对 {t2.actor.name} "
-                        f"造成 {result.value:,.0f} 欢愉伤害（{str(eff.get('name', 'elation'))}）")
+                        f"造成 {final_amount:,.0f} 欢愉伤害（{str(eff.get('name', 'elation'))}）")
                     # 削韧落点与直伤分支同位（伤害入账后、死亡检查前——击破致死链同序）
                     if self._engine._is_enemy(t2.actor):
                         self._engine._apply_toughness_damage(st.actor, pseudo, t2)
@@ -2149,7 +2180,7 @@ class HookRuntime:
                         action_id=str(payload.get("action_id") or ""))
                     # after_being_hit（受击链收尾——欢愉伤害是真攻击，action 层欢愉技段同发）
                     self._engine._emit_after_being_hit(
-                        amount=float(result.value), absorbed=float(result.value) - overflow,
+                        amount=final_amount, absorbed=final_amount - overflow,
                         damage_type=str(dtype or "physical"), source_id=st.actor.actor_id,
                         target_id=t2.actor.actor_id,
                         is_critical=result.node.get("isCrit", False),
@@ -2158,8 +2189,10 @@ class HookRuntime:
                         hit_targets=[t3.actor.actor_id for t3 in targets], action_id=pseudo.action_id,
                         split=str(eff.get("split") or ""), is_indirect=pseudo.is_indirect,
                         damage_tags=pseudo.damage_tags,
-                        damage_custom_name=pseudo.damage_custom_name)
-            if seg_idx is not None:
+                        damage_custom_name=pseudo.damage_custom_name,
+                        block_damage_triggered=bool(wp.get("block_damage_triggered")))
+            if seg_idx is not None and dealt_el > 0:
+                # 取消/置零的命中不占段（与直伤分支同口径——0 幻影不推进 seg_index）
                 self._chain_hit_seq = (seg_idx or 0) + 1
             if getattr(self, "_chain_last", None) is not None:
                 self._chain_last["actual_amount"] = dealt_el   # $last/$prev 前序快照
@@ -2173,9 +2206,21 @@ class HookRuntime:
                 with self._engine._damage_event():  # 每个 hook 伤害目标一批（月茧同时致死批处理域）
                     result = self._engine.pipeline.settle_damage("true", st, t2,
                                                    params={"fixed_value": _base_override(t2)})
-                    dealt_true += float(result.value)
-                    overflow = result.value if ignore_shield else self._engine._absorb_with_shields(
-                    t2, result.value, st.actor.actor_id)
+                    wp = self._hook_before_take_damage(
+                        st, t2, result, eff,
+                        dtype=("true" if category == "true" else dtype),
+                        action_id=str(payload.get("action_id") or ""),
+                        action_type=("follow_up" if category == "true" else str(
+                            payload.get("action_type") or "skill")),
+                        is_indirect=bool(eff.get("is_indirect", False)),
+                        damage_tags=[int(tag) for tag in eff.get("damage_tags") or []],
+                        damage_custom_name=str(eff.get("damage_custom_name") or ""))
+                    if wp.get("cancel"):
+                        continue
+                    final_amount = float(wp.get("amount", result.value))
+                    dealt_true += final_amount
+                    overflow = final_amount if ignore_shield else self._engine._absorb_with_shields(
+                    t2, final_amount, st.actor.actor_id)
                     t2.current_hp -= overflow
                     if overflow > 0:
                         # HP 下降发射点：真伤保留 damage_type='true'（昔涟结界防递归闸）；
@@ -2187,11 +2232,11 @@ class HookRuntime:
                             "action_type": ("follow_up" if category == "true" else str(
                                 payload.get("action_type") or "skill")),
                             "is_critical": False}, self._engine.state)
-                    self._engine.state.total_damage += result.value
-                    self._engine.state.damage_by_actor[st.actor.actor_id] += result.value
+                    self._engine.state.total_damage += final_amount
+                    self._engine.state.damage_by_actor[st.actor.actor_id] += final_amount
                     self._engine.state.log.append(
                         f"AV{self._engine.state.clock:.1f}: {st.actor.name} 对 {t2.actor.name} "
-                        f"造成 {result.value:,.0f} "
+                        f"造成 {final_amount:,.0f} "
                         f"{'真实伤害' if category == 'true' else 'Atrophy 伤害'}"
                         f"（{str(eff.get('name', category))}）")
                     energy_grant = float(eff.get("energy_grant", 0.0) or 0.0)
@@ -2252,16 +2297,11 @@ class HookRuntime:
                 result = self._engine.pipeline.settle_damage(
                     "direct", st, t2, action=pseudo,
                     params={"target_broken": t2.broken, "base_override": _base_override(t2)})
-                wp = self._engine.bus.waterfall("before_take_damage", {
-                    "amount": result.value, "damage_type": dtype,
-                    "source": st.actor.actor_id, "target": t2.actor.actor_id,
-                    "action_id": pseudo.action_id, "action_type": pseudo.action_type,
-                    "is_critical": result.node.get("isCrit", False),
-                    "split": str(eff.get("split") or ""), "is_indirect": pseudo.is_indirect,
-                    "damage_tags": list(pseudo.damage_tags),
-                    "damage_custom_name": pseudo.damage_custom_name,
-                    "block_damage_triggered": any(
-                        mod.block_damage for mod in t2.all_modifiers())}, self._engine.state)
+                wp = self._hook_before_take_damage(
+                    st, t2, result, eff, dtype=dtype, action_id=pseudo.action_id,
+                    action_type=pseudo.action_type, is_indirect=pseudo.is_indirect,
+                    damage_tags=pseudo.damage_tags,
+                    damage_custom_name=pseudo.damage_custom_name)
                 if wp.get("cancel"):
                     continue
                 final_amount = float(wp.get("amount", result.value))
