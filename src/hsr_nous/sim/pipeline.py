@@ -1322,7 +1322,10 @@ class _SettleCtx:
     def _resolve(self, name: str) -> float:
         """具名解析原语：target_def（覆写优先/白板兜底）/ base_res（弱点→面板抗性→非弱点默认）."""
         if name == "target_def":
-            has_override = any("def_" in m.override_effects
+            # def_ 覆写优先：静态 override_effects **或**动态 override_exprs 把 def_ 设 0
+            # 时用覆写后的 0，不误判"无防御"回落 default_target_def（旧只查静态 → 动态
+            # def_=0 被当 1000 防、伤害约翻倍）
+            has_override = any("def_" in m.override_effects or "def_" in m.override_exprs
                                for m in self.tgt.all_modifiers())
             if self.te["def_"] > 0 or has_override:
                 return self.te["def_"]

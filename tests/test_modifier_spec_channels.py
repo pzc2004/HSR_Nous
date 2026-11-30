@@ -185,6 +185,20 @@ class TestOverrideEffectsChannel:
         r1 = eng.pipeline.settle_damage("direct", hero_st, e1, action=_action(eng, "basic"))
         assert math.isclose(r1.node["defMulti"], 1.0, rel_tol=1e-9)
 
+    def test_dynamic_def_zero_override_uses_zero_not_default(self):
+        """动态 override_exprs 把 def_ 设 0 时 target_def 用 0，不回落 default_target_def
+        （旧只查静态 override_effects → 动态 def_=0 被当"无防御"用 1000 防、伤害约翻倍）。"""
+        eng = _engine([{"modifier_id": "DEF0", "name": "减防归零", "modifier_type": "debuff",
+                        "duration": 2, "target": "all_enemies",
+                        "override_exprs": {"def_": "0"}}])
+        hero_st = eng.state.actors["hero"]
+        e1 = eng.state.actors["e1"]
+        eng._execute_action(hero_st, _action(eng, "mark"))
+        assert math.isclose(eng.pipeline.effective_stats(e1)["def_"], 0.0)
+        r = eng.pipeline.settle_damage("direct", hero_st, e1, action=_action(eng, "basic"))
+        assert math.isclose(r.node["defMulti"], 1.0, rel_tol=1e-9), \
+            "动态 def_=0 → 防御乘区 1.0（旧回落 1000 → 0.5）"
+
     @pytest.mark.parametrize("order", [("dynamic", "static"), ("static", "dynamic")])
     def test_dynamic_and_static_overrides_keep_attach_order(self, order):
         from tests._builders import engine_vs_dummy, make_dummy
