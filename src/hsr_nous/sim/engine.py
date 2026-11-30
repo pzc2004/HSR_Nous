@@ -866,10 +866,13 @@ class CombatEngine:
             st = self.state.actors.get(actor_id)
             if st is not None:
                 for m in mods:
-                    # 拷贝挂载（replace 浅拷贝）：compiled 的初始件是编译资产——直接挂共享
-                    # 实例会让上一局的 tick/叠层突变（duration/stacks）流入同一 compiled
-                    # 重建的下一台引擎
-                    self._apply_modifier(st, replace(m))
+                    # 拷贝挂载：compiled 初始件是编译资产，直接挂共享实例会让上一局的
+                    # tick/叠层突变流入下一台引擎。replace 浅拷 + **显式复制运行期可变
+                    # 容器** instances/dynamic_values——旧只 replace 致这两容器仍与
+                    # compiled 资产共享（叠层/动态值跨引擎污染）；其余容器只读不复制
+                    self._apply_modifier(st, replace(
+                        m, instances=list(m.instances),
+                        dynamic_values=dict(m.dynamic_values)))
         # 开局满血口径：初始件（行迹/遗器/光锥 hp 族）抬有效上限后 current 顶到有效上限——
         # 否则携 hp% 初始件的角色以残血进场（B-TR① 回填暴露：阿兰天赋失血比
         # 1199.52/1319.472=0.909 误读为已损血；游戏语义=进场恒满血）
