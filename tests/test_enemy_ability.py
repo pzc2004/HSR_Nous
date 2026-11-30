@@ -4736,7 +4736,7 @@ def test_dynamic_loop_binds_random_independently_per_iteration():
                    for item in real["unsupported"])
 
 
-def test_dynamic_loop_add_to_formation_without_summon_spec_is_noop():
+def test_dynamic_loop_add_to_formation_restores_targetable():
     from hsr_nous.sim_schema.config_ai import dynamic_value_hash
     from tests._builders import engine_vs_dummy, make_dummy
 
@@ -4751,17 +4751,115 @@ def test_dynamic_loop_add_to_formation_without_summon_spec_is_noop():
     assert out["ok"] and not out["unsupported"], out["unsupported"]
     loop = next(effect for hook in out["hooks"] for effect in hook["effects"]
                 if effect["effect_type"] == "loop_effects")
-    assert loop["effects"] == []
+    # 审查转交 #7：编队加装=恢复可选中（set_targetable），不再按召唤规格重复 summon。
+    assert loop["effects"] == [{"effect_type": "set_targetable", "target": {"pool": "self"},
+                                "enemy_targetable": True, "ally_targetable": True}]
     eng = engine_vs_dummy(enemies=[make_dummy("source")])
     source = eng.state.actors["source"]
     eng._enemy_policy_state["source"] = {"dynamic_values": {"LoopCount": 2}}
     before = source.current_hp
     eng._hooks._run_hook_effect(source, loop, {})
     assert source.current_hp == before
+    assert source.actor.summon_flags.get("enemy_targetable", True)
 
     real = _real_compiler("2024021").compile_enemy()
     assert not any(item["node_type"] == "RPG.GameCore.LoopExecuteTaskList"
                    for item in real["unsupported"])
+
+
+def test_onstack_failed_branch_only_property_applies():
+    # 审查转交 #6：运行时谓词分支的属性并集——仅 FailedTaskList 出现的 StackProperty
+    # 同样生效（原合并只迭代 Success 键，失败支独有属性静默丢；StoneShield 族实证）。
+    skills, sources = _predicate_skill({})
+    sources["abilities"]["A"]["OnStart"] = [{
+        "$type": "RPG.GameCore.AddModifier",
+        "TargetType": {"$type": "RPG.GameCore.TargetAlias", "Alias": "Caster"},
+        "ModifierName": {"Value": "ShieldBuff"},
+    }]
+    sources["modifiers"] = {"ShieldBuff": {
+        "MaxLayer": 3, "Stacking": "Replace",
+        "_CallbackList": [{"Event": "OnStack", "CallbackConfig": [{
+            "$type": "RPG.GameCore.PredicateTaskList",
+            "Predicate": {"$type": "RPG.GameCore.ByCompareModifierValue",
+                          "TargetType": {"$type": "RPG.GameCore.TargetAlias",
+                                         "Alias": "ModifierOwnerEntity"},
+                          "ModifierName": "ShieldBuff", "ValueType": "Layer",
+                          "CompareType": "Equal",
+                          "CompareValue": {"IsDynamic": False, "FixedValue": {"Value": 0}}},
+            "SuccessTaskList": [],
+            "FailedTaskList": [{
+                "$type": "RPG.GameCore.StackProperty", "Property": "AllDamageReduce",
+                "TargetType": {"$type": "RPG.GameCore.TargetAlias", "Alias": "ModifierOwnerEntity"},
+                "PropertyValue": {"IsDynamic": False, "FixedValue": {"Value": 0.1}},
+            }],
+        }]}],
+    }}
+    out = AbilityCompiler("fake", skills, sources).compile_skill("Skill01")
+    assert out["ok"] and not out["unsupported"], out["unsupported"]
+    modifier = out["hooks"][0]["effects"][0]["modifier"]
+    expr = modifier["stat_exprs"]["dmg_dmg_reduction"]
+    assert "? (0)" in expr and ": (0.1)" in expr
+
+    real = _real_compiler("4012010").compile_enemy()
+    assert real["ok"]
+    shield = next(effect["modifier"] for hook in real["hooks"] for effect in hook["effects"]
+                  if effect.get("effect_type") == "apply_modifier"
+                  and effect["modifier"].get("name") == "MMonster_Heaven_StoneShield")
+    assert "dmg_dmg_reduction" in shield["stat_exprs"]
+
+
+def test_formation_pair_compiles_unselectable_lifecycle():
+    # 审查转交 #7：自包含恢复对（OnCreate 摘除 + OnDestroy 加装）建模为 set_targetable
+    # 关/开（Feixiao/Aventurine Unselectable 族实证）；不再忽略 TargetType/重复 summon。
+    skills, sources = _predicate_skill({})
+    sources["abilities"]["A"]["OnStart"] = [{
+        "$type": "RPG.GameCore.AddModifier",
+        "TargetType": {"$type": "RPG.GameCore.TargetAlias", "Alias": "Caster"},
+        "ModifierName": {"Value": "UnselectablePair"},
+    }]
+    owner = {"$type": "RPG.GameCore.TargetAlias", "Alias": "ModifierOwnerEntity"}
+    sources["modifiers"] = {"UnselectablePair": {"_CallbackList": [
+        {"Event": "OnCreate", "CallbackConfig": [{
+            "$type": "RPG.GameCore.RemoveEntityFromTeamFormation", "TargetType": owner}]},
+        {"Event": "OnDestroy", "CallbackConfig": [{
+            "$type": "RPG.GameCore.AddEntityToTeamFormation", "TargetType": owner}]},
+    ]}}
+    out = AbilityCompiler("fake", skills, sources).compile_skill("Skill01")
+    assert out["ok"] and not out["unsupported"], out["unsupported"]
+    modifier = out["hooks"][0]["effects"][0]["modifier"]
+    assert modifier["on_apply"] == [{"effect_type": "set_targetable", "target": {"pool": "self"},
+                                     "enemy_targetable": False, "ally_targetable": False}]
+    assert modifier["on_remove"] == [{"effect_type": "set_targetable", "target": {"pool": "self"},
+                                      "enemy_targetable": True, "ally_targetable": True}]
+
+    real = _real_compiler("2005010").compile_enemy()
+    pair = next(effect["modifier"] for hook in real["hooks"] for effect in hook["effects"]
+                if effect.get("effect_type") == "apply_modifier"
+                and effect["modifier"].get("name") == "Monster_W2_Feixiao_00_Unselectable")
+    assert pair["on_apply"][0]["enemy_targetable"] is False
+    assert pair["on_remove"][0]["enemy_targetable"] is True
+
+
+def test_formation_remove_without_restore_stays_ignored():
+    # 审查转交 #7 边界：无同件恢复侧的摘除（相位转换/重召/LeaveTeam）恢复路径未实测，
+    # 保持忽略避免永久不可选中泄漏（DollElite Initiate 族 OnStack 单摘除实证）。
+    skills, sources = _predicate_skill({})
+    sources["abilities"]["A"]["OnStart"] = [{
+        "$type": "RPG.GameCore.AddModifier",
+        "TargetType": {"$type": "RPG.GameCore.TargetAlias", "Alias": "Caster"},
+        "ModifierName": {"Value": "RemoveOnly"},
+    }]
+    sources["modifiers"] = {"RemoveOnly": {"_CallbackList": [
+        {"Event": "OnCreate", "CallbackConfig": [{
+            "$type": "RPG.GameCore.RemoveEntityFromTeamFormation",
+            "TargetType": {"$type": "RPG.GameCore.TargetAlias", "Alias": "ModifierOwnerEntity"},
+        }]},
+    ]}}
+    out = AbilityCompiler("fake", skills, sources).compile_skill("Skill01")
+    assert out["ok"] and not out["unsupported"], out["unsupported"]
+    modifier = out["hooks"][0]["effects"][0]["modifier"]
+    assert not any(effect.get("effect_type") == "set_targetable"
+                   for effect in modifier.get("on_apply") or [])
 
 
 def test_dynamic_loop_preserves_predicate_conditions():

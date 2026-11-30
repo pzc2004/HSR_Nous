@@ -171,7 +171,6 @@ IGNORED_TASK_TYPES = frozenset({
     # —— 任务节点长尾族（14_policy.md 任务节点长尾节）：数据形态核证为纯表现 ——
     "RPG.GameCore.TriggerCustomString",       # 客户端自定义串（Level_SpecialWin 等 UI/表现触发）
     "RPG.GameCore.ModifyDefaultTeamFormation",  # 站位编排参数（LocalZOffset/CentralXOffset 显示位）
-    "RPG.GameCore.RemoveEntityFromTeamFormation",
     "RPG.GameCore.MappingAttachPoint",        # 模型挂点映射
     "RPG.GameCore.SetEntityArtRotation",      # 模型朝向
     "RPG.GameCore.ClearActionBarHighlightEntity",
@@ -255,6 +254,7 @@ TASK_HANDLERS = {
     "RPG.GameCore.LoopExecuteTaskListWithInterval": "_compile_loop_execute",
     "RPG.GameCore.LoopTargetList": "_compile_loop_target_list",
     "RPG.GameCore.AddEntityToTeamFormation": "_compile_add_to_formation",
+    "RPG.GameCore.RemoveEntityFromTeamFormation": "_compile_remove_from_formation",
     "RPG.GameCore.AttachEntityUnselectable": "_compile_attach_unselectable",
     "RPG.GameCore.SetDynamicEntityParam": "_compile_set_entity_param",
     "RPG.GameCore.SetTargetUniqueName": "_compile_set_unique_name",
@@ -3091,7 +3091,9 @@ class AbilityCompiler:
             added = list(ctx.damages[before:])
             del ctx.damages[before:]
             for record in added:
-                target = self._hook_target(record["alias"], ctx)
+                # 审查转交 #8：结构化 TargetType 随 record 携带，概率分支不得丢
+                # （与 5615 事件主伤同口径：target_spec 优先，别名回落）。
+                target = record.get("target_spec") or self._hook_target(record["alias"], ctx)
                 if target is None:
                     self._issue(ctx, path, "ConditionalDamage",
                                 f"条件附加段目标未注册：{record['alias']}")
@@ -6068,13 +6070,55 @@ class AbilityCompiler:
         for i in range(int(count)):
             self._compile_tasks(task.get("TaskList") or [], ctx, f"{path}/Loop{i}", stack)
 
+    def _formation_target(self, task: Dict[str, Any], ctx: _Context, path: str) -> Any:
+        target_type = task.get("TargetType")
+        if isinstance(target_type, dict):
+            return self._target_spec(target_type, ctx, path)
+        return self._hook_target(self._alias(task), ctx)
+
+    def _formation_has_restore(self, ctx: _Context) -> bool:
+        """同 modifier 定义内是否存在 AddEntityToTeamFormation 上场侧（自包含恢复对）。"""
+        definition = self.modifiers.get(ctx.current_modifier) or {}
+
+        def _has_add(node: Any) -> bool:
+            if isinstance(node, dict):
+                if str(node.get("$type") or "").endswith("AddEntityToTeamFormation"):
+                    return True
+                return any(_has_add(value) for value in node.values())
+            if isinstance(node, list):
+                return any(_has_add(value) for value in node)
+            return False
+
+        return _has_add(definition.get("_CallbackList") or [])
+
     def _compile_add_to_formation(self, task: Dict[str, Any], ctx: _Context,
                                   path: str, stack: Tuple[str, ...]) -> None:
-        """AddEntityToTeamFormation（编队加装）：按本敌召唤规格召唤上场（与 summon 同义）。"""
-        if not ctx.summons:
-            return   # 无召唤规格 = 空操作
-        for spec in ctx.summons:
-            self._add_effect(ctx, {"effect_type": "summon", "summon_id": spec["summon_id"]})
+        """AddEntityToTeamFormation（编队加装）：目标恢复可选中（Remove 的上场侧）。
+
+        审查转交 #7：原忽略 TargetType 且按 ctx.summons 重复召唤全部规格。实为编队
+        成员资格恢复——ModifierOwnerEntity/Caster 走 set_targetable 复原；LastSummonMonsters
+        走 last_summons 池（引擎 summon 已布场即可选中，此处幂等恢复，不重复召唤）。"""
+        target = self._formation_target(task, ctx, path)
+        if target is None:
+            return
+        self._add_effect(ctx, {"effect_type": "set_targetable", "target": target,
+                               "enemy_targetable": True, "ally_targetable": True})
+
+    def _compile_remove_from_formation(self, task: Dict[str, Any], ctx: _Context,
+                                       path: str, stack: Tuple[str, ...]) -> None:
+        """RemoveEntityFromTeamFormation（编队摘除）：目标不可选中。
+
+        仅自包含恢复对（同 modifier 生命周期内含 Add 上场侧，如 Feixiao/Aventurine
+        Unselectable、DawnsEye PartBlock）才建模为 set_targetable 关闭。跨能力/无恢复的
+        摘除（相位转换 Caster、Yanqing 剑阵重召、Hearse LeaveTeam 等）恢复路径未实测，
+        保持忽略并登记 B58，避免永久不可选中泄漏（审查转交 #7 语义核证）。"""
+        if not self._formation_has_restore(ctx):
+            return
+        target = self._formation_target(task, ctx, path)
+        if target is None:
+            return
+        self._add_effect(ctx, {"effect_type": "set_targetable", "target": target,
+                               "enemy_targetable": False, "ally_targetable": False})
 
     def _compile_attach_unselectable(self, task: Dict[str, Any], ctx: _Context,
                                      path: str, stack: Tuple[str, ...]) -> None:
@@ -6454,13 +6498,16 @@ class AbilityCompiler:
                                     f"未注册 DoT 属性/读取目标：{alias} / {item.get('Value')}")
                         continue
                     symbols[dynamic_value_hash(str(item.get("DynamicKey")))] = dot_property
-                elif node_type == "RPG.GameCore.SetDynamicValue":
+                elif node_type in {"RPG.GameCore.SetDynamicValue",
+                                   "RPG.GameCore.DefineDynamicValue"}:
+                    # F11/#548：DefineDynamicValue 同路由动态写（原列消费集但无分支→假消费静默丢）。
                     raw_key = item.get("DynamicKey") or {}
                     key = raw_key.get("Value") if isinstance(raw_key, dict) else raw_key
                     if not key or self._alias(item) not in {"", "ModifierOwnerEntity"}:
                         self._issue(ctx, path, node_type, "DoT 动态赋值的键/目标未注册")
                         continue
-                    value = self._value(item.get("Value"), ctx, f"{path}/SetDynamicValue/{key}", symbols)
+                    raw_value = item.get("Value") if "Value" in item else item.get("ResetValue")
+                    value = self._value(raw_value, ctx, f"{path}/{node_type.rsplit('.', 1)[-1]}/{key}", symbols)
                     if value is not None:
                         symbols[dynamic_value_hash(str(key))] = value
                 elif node_type == "RPG.GameCore.PredicateTaskList":
@@ -6671,7 +6718,11 @@ class AbilityCompiler:
                             value = self._value(raw_value, ctx, f"{path}/StackProperty/{stat}", symbols)
                             if value is not None:
                                 branch_values[branch_name][stat] = value
-                    for stat, success_value in branch_values["SuccessTaskList"].items():
+                    # 审查转交 #6：并集遍历——仅 FailedTaskList 出现的属性同样生效
+                    # （原只迭代 Success 键，失败支独有属性静默丢；缺省 0=无加成，口径同原失败缺省）。
+                    for stat in dict.fromkeys([*branch_values["SuccessTaskList"],
+                                               *branch_values["FailedTaskList"]]):
+                        success_value = branch_values["SuccessTaskList"].get(stat, 0)
                         failed_value = branch_values["FailedTaskList"].get(stat, 0)
                         # 双分支合一条件表达式：cond ? 成功值 : 失败值（缺省 0）
                         stats[stat] = f"(({predicate}) ? ({success_value}) : ({failed_value}))"
