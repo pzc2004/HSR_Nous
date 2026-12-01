@@ -1289,3 +1289,24 @@ class TestMaxActionValueDefaultF26:
         st["stage"]["termination"] = {"mode": "fixed_av"}  # 省略 max_action_value
         c = compile_encounter(_build(), st, template_roots=TEST_TEMPLATE_ROOTS)
         assert c.stage.max_action_value == float(TerminationConfig.max_action_value)
+
+
+class TestOncePerBattlePlacement:
+    """once_per_battle 须置 hook 效果列表首位（顶层，05_effects §once_per_battle）。
+
+    嵌套（loop_effects/on_apply/on_remove）运行期无 _h_once_per_battle 分发会炸；
+    编译期拒嵌套，不臆造嵌套语义（复查档 A①）。
+    """
+
+    def test_top_level_accepted(self):
+        BuildCompiler()._validate_effects(
+            [{"effect_type": "once_per_battle", "latch_id": "x"}], "t")
+
+    def test_nested_in_loop_effects_rejected(self):
+        with pytest.raises(ValueError, match="once_per_battle 须置于"):
+            BuildCompiler()._validate_effects([{
+                "effect_type": "loop_effects", "count": 2,
+                "effects": [{"effect_type": "once_per_battle", "latch_id": "x"}],
+            }], "t")
+
+
