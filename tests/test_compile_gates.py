@@ -1330,3 +1330,21 @@ class TestStageScalingExpressionValidation:
         assert _scaling_number(2) == 2.0
 
 
+class TestEffectExprSlotsCompleteness:
+    """B#40：drain_ratio / summon_id_source / value 三槽补登记 EFFECT_EXPR_SLOTS。
+
+    三槽均经 _hook_amount 现场求值，旧漏登记 → 非法表达式过编译、战中崩；
+    补登记后同受编译期 param 替换 + 白名单校验（与 amount 等槽同口径）。
+    """
+
+    def test_emit_custom_event_value_expression_validated(self):
+        with pytest.raises(ValueError):
+            BuildCompiler()._validate_effects([{
+                "effect_type": "emit_modifier_custom_event", "target": "self",
+                "event_type": 1, "value": "atk *"}], "t")
+
+    def test_drain_ratio_expression_validated(self):
+        with pytest.raises(ValueError):
+            BuildCompiler()._validate_effects([{
+                "effect_type": "drain_hp", "target": "self",
+                "amount": 100, "drain_ratio": "atk *"}], "t")
