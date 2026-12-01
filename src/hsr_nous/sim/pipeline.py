@@ -576,7 +576,8 @@ class SettlementPipeline:
 
     def toughness_damage_amount(self, source: Optional[ActorState], base_toughness: float,
                                 *, action_type: str = "", damage_type: str = "",
-                                target: Optional[ActorState] = None) -> float:
+                                target: Optional[ActorState] = None,
+                                damage_custom_name: str = "") -> float:
         """实际削韧量 = rulebook toughness_damage 公式求值（调用点在 engine._apply_toughness_damage）.
 
         攻击侧双池乘算后，再乘目标侧 (1 + toughness_taken)；缺省目标槽为 0。
@@ -591,10 +592,24 @@ class SettlementPipeline:
         target_se = self.effective_stats(target) if target is not None else {}
         scoped_eff = 0.0
         if source is not None and action_type:
+            # 命中域目标态字段镜像伤害路径（_SettleCtx._event_field）——旧硬编
+            # target_broken/target_controlled=False 且漏 control_kinds/hp_ratio/custom_name，
+            # 致「击破/控制时削韧效率」类 hit_condition 件永不命中（与伤害语境不一致）。
+            hit_ctx: Dict[str, Any] = {"action_type": action_type, "damage_type": damage_type,
+                                       "damage_custom_name": damage_custom_name}
+            if target is not None:
+                hit_ctx.update({
+                    "target_broken": target.broken,
+                    "target_controlled": any(m.control_kind for m in target.all_modifiers()),
+                    "target_control_kinds": [m.control_kind for m in target.all_modifiers()
+                                             if m.control_kind],
+                    "target_hp_ratio": (target.current_hp / target_se["hp"])
+                    if target_se.get("hp") else 0.0,
+                })
+            else:
+                hit_ctx.update({"target_broken": False, "target_controlled": False})
             scoped_eff = self._scoped_boost(
-                source,
-                {"action_type": action_type, "damage_type": damage_type,
-                 "target_broken": False, "target_controlled": False},
+                source, hit_ctx,
                 lambda s: s == "break_efficiency_boost", target=target)
         return evaluate(self._rb.formulas["toughness_damage"], context={
             "base_toughness": base_toughness,

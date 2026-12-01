@@ -1485,7 +1485,8 @@ class CombatEngine:
         # 含光环辐射，pipeline 统一生效面；固定削韧项无实例，公式内中性 0）
         amount = self.pipeline.toughness_damage_amount(
             src_state, float(action.toughness_dmg),
-            action_type=action.action_type, damage_type=action.damage_type or "", target=target)
+            action_type=action.action_type, damage_type=action.damage_type or "", target=target,
+            damage_custom_name=action.damage_custom_name)
         result = self.pipeline.toughness_damage(target, amount, action.damage_type or "", can_reduce)
         if result.value > 0:
             self.bus.emit("on_toughness_damage", {"amount": result.value, "source": source.actor_id, "target": target.actor.actor_id, "bar_index": target.bar_index}, self.state)
@@ -1602,7 +1603,8 @@ class CombatEngine:
             return
         effective_toughness = self.pipeline.toughness_damage_amount(
             actor_state, float(action.toughness_dmg),
-            action_type=action.action_type, damage_type=action.damage_type or "", target=target)
+            action_type=action.action_type, damage_type=action.damage_type or "", target=target,
+            damage_custom_name=action.damage_custom_name)
         dmg = self.pipeline.settle_damage(
             "super_break", actor_state, target,
             element=action.damage_type or "physical",
