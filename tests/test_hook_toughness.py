@@ -198,3 +198,21 @@ class TestToughnessHitConditionTargetState:
             modifier_id="CTRL", name="冻结", modifier_type="debuff",
             control_kind="freeze", duration=2)
         assert math.isclose(self._amount(eng), 15.0, rel_tol=1e-9), "受控命中 → ×(1+0.5)"
+
+
+class TestAtrophyExpressionToughness:
+    """atrophy 分支表达式削韧物化（复查档 A②）：旧 int(原始串) 遇表达式 ValueError。
+
+    true 编译期互斥 toughness_dmg，atrophy 允许；grant_action 须与直伤分支同走
+    _hook_amount 物化通道，而非 int(未求值串)。
+    """
+
+    def test_atrophy_expression_toughness_materializes(self):
+        eng = _engine(enemy_weakness=["ice"])
+        hero, e1 = eng.state.actors["hero"], eng.state.actors["e1"]
+        eng._hooks._run_hook_effect(hero, {
+            "effect_type": "deal_damage", "target": "enemy_first",
+            "category": "atrophy", "damage_type": "ice", "amount": 100,
+            "toughness_dmg": "$self.atk * 0.01"}, {})
+        # hero atk 1000 → 表达式削韧 10；冰打冰弱点 → own_element 闸放行
+        assert math.isclose(e1.toughness, 90.0, rel_tol=1e-9), "表达式削韧物化后逐目标各削"

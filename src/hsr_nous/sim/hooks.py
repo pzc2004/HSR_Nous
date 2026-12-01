@@ -2244,7 +2244,10 @@ class HookRuntime:
                         action_id=str(payload.get("action_id") or f"hook_{eff.get('name', 'dmg')}"),
                         name=str(eff.get("name", "hook")), action_type="skill",
                         target_type="single", damage_type=dtype,
-                        toughness_dmg=int(eff.get("toughness_dmg", 0) or 0),
+                        # 表达式削韧物化（与直伤分支同 _hook_amount 通道）——旧 int(原始串)
+                        # 遇表达式 ValueError；atrophy 允许 toughness_dmg（true 编译期互斥）
+                        toughness_dmg=int(self._hook_amount(eff["toughness_dmg"], st, payload))
+                        if eff.get("toughness_dmg") is not None else 0,
                         energy_grant=energy_grant)
                     if eff.get("toughness_dmg") is not None and self._engine._is_enemy(t2.actor):
                         self._engine._apply_toughness_damage(st.actor, grant_action, t2)
