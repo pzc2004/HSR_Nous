@@ -211,6 +211,18 @@ class ModifierBook:
                 if cid in target.modifiers:
                     self._remove_modifier(target, cid, reason)
             self._sync_speed(target)
+            self._recheck_negative_hp_death(target, removed)
+
+    def _recheck_negative_hp_death(self, target: ActorState, mod: Modifier) -> None:
+        """负血放行件完全摘除后复检死亡（复查 B#37，两摘件路径共用）.
+
+        allow_negative_hp 件在场时 _check_death 前置放行（HP 可负、存活）；件被驱散/
+        到期完全摘除后，若 HP≤0 须重走死亡单漏斗——旧两路径均无复检 → HP≤0 仍 alive。
+        仅完全摘除触发（multiple 组仍有存活实例时保护未结束）；_check_death 自身再查
+        剩余 allow_negative_hp 件，且 alive=False 时早返回，无递归。
+        """
+        if mod.allow_negative_hp and target.alive and target.current_hp <= 0:
+            self._engine._check_death(target, mod.source_id)
 
     def _remove_instance(self, target: ActorState, mod: Modifier, reason: str = "expire") -> None:
         """摘除单个实例（multiple 逐实例到期）；主实例到期且有额外实例时提升首个额外实例.
@@ -251,6 +263,8 @@ class ModifierBook:
             if cid in target.modifiers:
                 self._remove_modifier(target, cid, reason)
         self._sync_speed(target)
+        if fully_removed:
+            self._recheck_negative_hp_death(target, mod)
 
     def _tick_dots(self, actor_state: ActorState) -> None:
         """A 类结算：回合开始 DOT 跳伤."""
