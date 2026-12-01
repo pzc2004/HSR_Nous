@@ -29,6 +29,7 @@ zone_refs 共享 + 类别组合静态缓存（`_settle_composition`）。
 from __future__ import annotations
 
 import ast
+import math
 import random
 import types
 from dataclasses import dataclass, field, replace
@@ -45,6 +46,16 @@ MODE_ROLL = "roll"          # 掷骰模式（方差研究主力；种子进配�
 
 # pct 族 stat → 白值字段（modifier "atk_pct: 0.12" = 白值攻击 ×12%；flat 不吃百分比，游戏公式口径）
 _PCT_BASE = {"atk_pct": "atk", "def_pct": "def_", "hp_pct": "hp", "spd_pct": "spd"}
+
+# scoped_override 同一固定值的等价容差：同一值经不同表达式路径求值（0.1+0.2 vs 0.3）
+# 浮点末位不同但语义相同；真冲突（0.3 vs 0.5）仍须报错。两处消费点（携带者内聚合
+# `_scoped_boost` / 跨携带者合并 `_SettleCtx._scoped_total`）共用此判定——口径单一来源。
+_SCOPED_OVERRIDE_EPS = 1e-9
+
+
+def _scoped_override_equal(left: float, right: float) -> bool:
+    """scoped_override 值等价判定（绝对值差 ≤ 容差）——折叠同一固定值的浮点路径差."""
+    return math.fabs(left - right) <= _SCOPED_OVERRIDE_EPS
 
 
 @dataclass
@@ -352,9 +363,10 @@ class SettlementPipeline:
         def fold(value: float) -> None:
             nonlocal total
             if aggregate == "override":
-                if total is not None and total != value:
+                if total is None:
+                    total = value
+                elif not _scoped_override_equal(total, value):
                     raise ValueError(f"scoped_override 存在冲突值：{total!r} / {value!r}")
-                total = value
             elif aggregate == "multiply_complement":
                 total *= 1.0 - value
             else:
@@ -1357,10 +1369,11 @@ class _SettleCtx:
             value = self.pipe._scoped_boost(
                 carrier, self.event, _settle_accept(sd), target=self.tgt, aggregate=aggregate)
             if aggregate == "override":
-                if value is not None and total is not None and total != value:
-                    raise ValueError(f"scoped_override 存在冲突值：{total!r} / {value!r}")
                 if value is not None:
-                    total = value
+                    if total is None:
+                        total = value
+                    elif not _scoped_override_equal(total, value):
+                        raise ValueError(f"scoped_override 存在冲突值：{total!r} / {value!r}")
             else:
                 total = total * value if aggregate == "multiply_complement" else total + value
         return total

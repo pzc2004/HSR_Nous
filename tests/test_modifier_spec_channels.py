@@ -296,6 +296,39 @@ class TestHitStatExprsChannel:
             _engine([{**self._SPEC, "hit_stat_exprs": {"all_dmg": "count_where($event.targets, 'x') * 0.1"}}])
 
 
+class TestScopedOverrideConflict:
+    """scoped_override 冲突判定：同一固定值的不同表达式路径不误报，真冲突仍报错.
+
+    rulebook 暴击区 `fixed_crit_rate` 是唯一覆写输入（同一时刻只允许一个来源固定
+    暴击率）；值经 hit_stat_exprs 现场求值，浮点路径差（0.1+0.2 vs 0.3）曾按精确
+    `!=` 判成「两个不同固定值」抛 ValueError，整局中止。
+    """
+
+    def _engine_with(self, values):
+        return _engine([
+            {"modifier_id": f"FIX_{i}", "name": f"固定暴击{i}", "duration": 0,
+             "hit_stat_exprs": {"fixed_crit_rate": value}}
+            for i, value in enumerate(values)
+        ])
+
+    def test_equal_value_across_expression_paths_does_not_conflict(self):
+        eng = self._engine_with(["0.1 + 0.2", 0.3])
+        hero_st = eng.state.actors["hero"]
+        e1 = eng.state.actors["e1"]
+        eng._execute_action(hero_st, _action(eng, "mark"))
+        r = eng.pipeline.settle_damage("direct", hero_st, e1, action=_action(eng, "basic"))
+        assert math.isclose(r.node["critMulti"], 1.15, rel_tol=1e-9), (
+            "同一固定值（0.3）经不同表达式路径 → 覆写 0.3，暴击乘区 1+0.3×0.5")
+
+    def test_different_values_still_conflict(self):
+        eng = self._engine_with([0.3, 0.5])
+        hero_st = eng.state.actors["hero"]
+        e1 = eng.state.actors["e1"]
+        eng._execute_action(hero_st, _action(eng, "mark"))
+        with pytest.raises(ValueError, match="scoped_override 存在冲突值"):
+            eng.pipeline.settle_damage("direct", hero_st, e1, action=_action(eng, "basic"))
+
+
 class TestHitDomainTargetFields:
     """伤害命中域 $event 目标字段（2026-09-23——target_hp_ratio / target_control_kinds）."""
 
