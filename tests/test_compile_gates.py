@@ -1310,3 +1310,23 @@ class TestOncePerBattlePlacement:
             }], "t")
 
 
+class TestStageScalingExpressionValidation:
+    """关卡敌人倍率/削韧表达式编译期白名单校验（复查档 A④）。
+
+    旧 _scaling_number 保留任意非数值串不做编译校验 → 非法表达式过关卡编译、
+    战中 _resolve_dynamic_action_scaling 物化崩。改为 layer="effect" 白名单校验
+    （与运行时 _hook_amount 物化同层），非法编译期炸；合法动态表达式保留待物化。
+    """
+
+    def test_illegal_scaling_expression_rejected(self):
+        from hsr_nous.sim.compile.stage_compiler import _scaling_number
+        with pytest.raises(ValueError):
+            _scaling_number("atk *")
+
+    def test_legal_expression_preserved_and_numeric_folded(self):
+        from hsr_nous.sim.compile.stage_compiler import _scaling_number
+        assert _scaling_number("$self.atk * 0.5") == "$self.atk * 0.5"
+        assert _scaling_number("3.0") == 3.0
+        assert _scaling_number(2) == 2.0
+
+
