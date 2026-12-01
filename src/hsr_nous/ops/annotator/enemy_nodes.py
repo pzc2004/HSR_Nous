@@ -197,6 +197,11 @@ def smoke_enemy_node(enemy_id: str, staging_root: Optional[Path] = None) -> Node
             engine = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED, seed=1,
                                                 initial_energy_ratio=0.0)
             state = engine.run()
+            if state.truncated:
+                # 截断局没打完（毒数据）——撞 MAX_TURNS_SAFETY 兜底多为行动条死循环
+                # （全队立即行动自触发 + 冷却被立即回合抵消，如 Cirrus Rapid Gambit）。
+                # 原只查 turns>0 会把这类死循环局当合格冒烟放行。
+                raise RuntimeError("冒烟截断：撞 MAX_TURNS_SAFETY 兜底，局未打完（疑似行动条死循环）")
             turns = state.snapshot()["turn_count"]
             if not turns:
                 raise RuntimeError("冒烟零行动")
@@ -476,7 +481,10 @@ def _smoke_gate_enemy_llm_node(n: int, enemy_id: str, llm, budget: int, workdir:
                                          template_roots=_roots(workdir))
             engine = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED, seed=1,
                                                 initial_energy_ratio=0.0)
-            turns = engine.run().snapshot()["turn_count"]
+            state = engine.run()
+            if state.truncated:
+                raise RuntimeError("冒烟截断：撞 MAX_TURNS_SAFETY 兜底，局未打完（疑似行动条死循环）")
+            turns = state.snapshot()["turn_count"]
             if not turns:
                 raise RuntimeError("冒烟零行动")
             return {"ok": True, "tpl": prev["tpl"], "err": "", "path": prev["path"]}

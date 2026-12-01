@@ -4862,6 +4862,39 @@ def test_formation_remove_without_restore_stays_ignored():
                    for effect in modifier.get("on_apply") or [])
 
 
+_PROBE_LOOP_ENEMIES = ["1002021", "2024020", "2024021"]
+
+
+@pytest.mark.skipif(not (enemy_data_available() and enemy_ability_available()),
+                    reason="敌人模板数据缺失")
+def test_smoke_gate_rejects_truncated_battle():
+    # 修复闸：smoke 必须把撞 MAX_TURNS 截断的死循环局判 fail（原只查 turns>0 放行）。
+    from hsr_nous.ops.annotator.enemy_nodes import smoke_enemy_node
+    for eid in _PROBE_LOOP_ENEMIES:
+        node = smoke_enemy_node(eid)
+        result = node.fn({"compile": {"path": "/tmp/x/staging/e.yaml", "tpl": {}, "tpl_text": ""}})
+        assert not result["ok"], f"{eid} 死循环局应被 smoke 闸拦下"
+        assert "截断" in result["err"]
+
+
+@pytest.mark.skipif(not (enemy_data_available() and enemy_ability_available()),
+                    reason="敌人模板数据缺失")
+@pytest.mark.xfail(reason="行动条死循环：SetActionDelay(全队,0) 自触发 + 冷却被立即回合抵消"
+                          "（冷却语义未定稿），待 engine 修复后 XPASS 转正", strict=True)
+@pytest.mark.parametrize("eid", _PROBE_LOOP_ENEMIES)
+def test_enemy_does_not_infinite_loop(eid):
+    # 引擎 bug 登记：Cirrus(2024020/2024021) 全队立即行动自触发死循环、Vagrant(1002021)
+    # 序列无可执行行动卡死，均撞 MAX_TURNS 截断。修好冷却/回合语义后应 XPASS。
+    from pathlib import Path
+    from hsr_nous.sim import CombatEngine, MODE_EXPECTED
+    from hsr_nous.sim.compile import compile_encounter
+    from hsr_nous.ops.annotator.enemy_nodes import _probe_build, _probe_stage, _roots
+    compiled = compile_encounter(_probe_build(), _probe_stage(eid), template_roots=_roots(Path("/tmp/x")))
+    state = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED, seed=1,
+                                       initial_energy_ratio=0.0).run()
+    assert not state.truncated
+
+
 def test_dynamic_loop_preserves_predicate_conditions():
     from hsr_nous.sim_schema.config_ai import dynamic_value_hash
     from tests._builders import engine_vs_dummy, make_dummy
