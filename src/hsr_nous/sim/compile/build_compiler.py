@@ -2237,7 +2237,12 @@ class BuildCompiler:
                 raise ValueError(
                     f"{e_desc} 的 resource_id 'energy' 是内建资源——能量走 gain_energy 钩"
                     f" / action 层 energy_gain（1210 桂乃芬实证——1004/1103 同口径）")
-            for target_slot in ("target", "amount_target", "owner"):
+            # 选择器槽全集 = 运行期 _hook_target_states 消费的槽（复查 B#51：旧只验
+            # target/amount_target/owner，caster/heal_target/near_target/param_entity/
+            # reference 漏验 → 非法选择器编译通过、战中炸）。各槽仅所属 effect 声明，
+            # eff.get 缺省 None 自动跳过，全集枚举不误伤。
+            for target_slot in ("target", "amount_target", "owner", "caster",
+                                "heal_target", "near_target", "param_entity", "reference"):
                 target_sel = eff.get(target_slot)
                 if target_sel is None:
                     continue

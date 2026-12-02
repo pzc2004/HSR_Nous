@@ -1372,3 +1372,24 @@ class TestDurationMaxStackLiteralSlot:
              "duration": "2", "max_stack": "3"}, "t")
 
 
+class TestSelectorSlotGateCompleteness:
+    """B#51：选择器闸须覆盖全部 _hook_target_states 消费槽——旧只验 target/amount_target/
+    owner，caster/heal_target/near_target/param_entity/reference 漏验，非法选择器编译过战中炸。"""
+
+    def test_near_target_unknown_selector_rejected(self):
+        with pytest.raises(ValueError, match="near_target 选择器"):
+            BuildCompiler()._validate_effects([{
+                "effect_type": "set_action_delay", "amount": 0,
+                "near_target": "bogus_selector"}], "t")
+
+    def test_caster_unknown_selector_rejected(self):
+        with pytest.raises(ValueError, match="caster 选择器"):
+            BuildCompiler()._validate_effects([{
+                "effect_type": "trigger_action", "action_id": "x",
+                "caster": "bogus_selector"}], "t")
+
+    def test_reference_unknown_selector_rejected(self):
+        with pytest.raises(ValueError, match="reference 选择器"):
+            BuildCompiler()._validate_effects([{
+                "effect_type": "set_team_location", "position": "after",
+                "reference": "bogus_selector"}], "t")
