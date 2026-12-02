@@ -1912,12 +1912,15 @@ class BuildCompiler:
             value = spec.get(field)
             if isinstance(value, str):
                 value = sub(value, where=f"{where} {field}")
-                spec[field] = value
                 try:
-                    self.expr.compile(value, layer="effect")
-                except Exception as e:
-                    raise ValueError(f"{where} 的 {field} 表达式非法：{e}") from e
-                _check_self_ns_fields(value, where=f"{where} {field}", extra=extra_self_fields)
+                    spec[field] = int(float(value))
+                except ValueError:
+                    # 数值/param 字面量槽：运行期 _parse_duration / max_stack 直接 int()，
+                    # 无任何通道现场求值（hook apply_modifier 也不烘焙这两槽）——残留表达式
+                    # 编译期拒指路，不放到运行期 int(表达式串) 崩（复查 B#34）
+                    raise ValueError(
+                        f"{where} 的 {field} 是数值/param 字面量槽——无运行期表达式求值"
+                        f"（实得 {value!r}）") from None
         dur = spec.get("duration")
         if isinstance(dur, dict):
             d_where = f"{where} duration"

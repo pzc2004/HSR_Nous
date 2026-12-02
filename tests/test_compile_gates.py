@@ -1348,3 +1348,27 @@ class TestEffectExprSlotsCompleteness:
             BuildCompiler()._validate_effects([{
                 "effect_type": "drain_hp", "target": "self",
                 "amount": 100, "drain_ratio": "atk *"}], "t")
+
+
+class TestDurationMaxStackLiteralSlot:
+    """B#34：duration/max_stack 是数值/param 字面量槽——运行期 _parse_duration/max_stack
+    直接 int()，无通道现场求值（hook 也不烘焙）；残留表达式编译期拒，不放运行期崩。"""
+
+    def test_duration_expression_rejected(self):
+        with pytest.raises(ValueError, match="duration.*字面量槽"):
+            BuildCompiler()._validate_modifier_spec(
+                {"modifier_id": "M", "name": "m", "modifier_type": "buff",
+                 "duration": "$self.atk * 0.01"}, "t")
+
+    def test_max_stack_expression_rejected(self):
+        with pytest.raises(ValueError, match="max_stack.*字面量槽"):
+            BuildCompiler()._validate_modifier_spec(
+                {"modifier_id": "M", "name": "m", "modifier_type": "buff",
+                 "duration": 2, "max_stack": "$self.atk"}, "t")
+
+    def test_numeric_duration_accepted(self):
+        BuildCompiler()._validate_modifier_spec(
+            {"modifier_id": "M", "name": "m", "modifier_type": "buff",
+             "duration": "2", "max_stack": "3"}, "t")
+
+
