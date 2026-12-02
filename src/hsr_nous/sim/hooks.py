@@ -2023,29 +2023,6 @@ class HookRuntime:
         self._run_hook_effect(st, dict(option), payload, updates)
 
 
-    def _hook_before_take_damage(
-            self, st: ActorState, t2: ActorState, result: Any, eff: Dict[str, Any], *,
-            dtype: Any, action_id: str, action_type: str, is_indirect: bool = False,
-            damage_tags: Optional[List[int]] = None,
-            damage_custom_name: str = "") -> Dict[str, Any]:
-        """hook 伤害统一 before_take_damage 瀑布（直伤/欢愉/真伤·Atrophy 三分支共用）.
-
-        契约（sim_schema/docs/23_event_hook_system.md §23.4）：结算后、护盾/扣血前
-        发射，waterfall 改写后的 amount 是后续扣账唯一来源——免死 cancel / 分摊·减伤
-        modify_amount / 一次性免伤 Barrier（``_consume_block_damage``）全在此闸。
-        三分支缺一即保护失效（2026-11-30 复查②：欢愉/真伤分支曾绕过本闸）。
-        """
-        return self._engine.bus.waterfall("before_take_damage", {
-            "amount": result.value, "damage_type": dtype,
-            "source": st.actor.actor_id, "target": t2.actor.actor_id,
-            "action_id": action_id, "action_type": action_type,
-            "is_critical": result.node.get("isCrit", False),
-            "split": str(eff.get("split") or ""), "is_indirect": is_indirect,
-            "damage_tags": list(damage_tags or []),
-            "damage_custom_name": damage_custom_name,
-            "block_damage_triggered": any(
-                mod.block_damage for mod in t2.all_modifiers())}, self._engine.state)
-
     def _resolve_hook_damage_target(
             self, st: ActorState, t2: ActorState, pseudo: Action, *,
             category: str, settle_kwargs: Dict[str, Any], eff: Dict[str, Any],
@@ -2072,26 +2049,17 @@ class HookRuntime:
         with self._engine._damage_event():  # 每个 hook 伤害目标一批（月茧同时致死批处理域）
             was_broken = t2.broken   # 超击破快照：破的那一击本身不触发
             result = self._engine.pipeline.settle_damage(category, st, t2, **settle_kwargs)
-            wp = self._hook_before_take_damage(
-                st, t2, result, eff, dtype=pseudo.damage_type, action_id=pseudo.action_id,
-                action_type=pseudo.action_type, is_indirect=pseudo.is_indirect,
-                damage_tags=pseudo.damage_tags, damage_custom_name=pseudo.damage_custom_name)
-            if wp.get("cancel"):
+            core = self._engine._apply_damage_core(
+                st, t2, result,
+                bt_damage_type=pseudo.damage_type, bt_action_id=pseudo.action_id,
+                bt_action_type=pseudo.action_type, bt_split=str(eff.get("split") or ""),
+                bt_is_indirect=pseudo.is_indirect, bt_damage_tags=pseudo.damage_tags,
+                bt_damage_custom_name=pseudo.damage_custom_name, ignore_shield=ignore_shield,
+                hp_damage_type=str(pseudo.damage_type or ""), hp_action_type=pseudo.action_type,
+                hp_crit_from_result=hp_crit_from_result)
+            if core is None:
                 return None
-            final_amount = float(wp.get("amount", result.value))
-            overflow = final_amount if ignore_shield else self._engine._absorb_with_shields(
-                t2, final_amount, st.actor.actor_id)
-            t2.current_hp -= overflow
-            if overflow > 0:
-                self._engine.bus.emit("on_hp_decrease", {
-                    "amount": overflow, "source": st.actor.actor_id,
-                    "reason": "hit", "target": t2.actor.actor_id,
-                    "damage_type": str(pseudo.damage_type or ""),
-                    "action_type": pseudo.action_type,
-                    "is_critical": result.node.get("isCrit", False)
-                    if hp_crit_from_result else False}, self._engine.state)
-            self._engine.state.total_damage += final_amount
-            self._engine.state.damage_by_actor[st.actor.actor_id] += final_amount
+            final_amount, overflow, wp = core
             if log_label is None:
                 self._engine._log(st.actor, pseudo, t2, final_amount, result.node.get("isCrit", False))
             else:
