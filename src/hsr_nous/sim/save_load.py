@@ -572,6 +572,14 @@ def restore_into(engine: Any, save: Dict[str, Any]) -> None:
         raise ValueError(
             f"存档模式 {save.get('mode')!r} 与引擎模式 {engine.pipeline.mode!r} 不符"
             "——roll/expected 结算语义不同，混接 = 世界线必分叉")
+    # 顶层段缺键清晰报错（复查 B#33）：旧档/损坏档缺 state/scheduler/rng/engine 时，
+    # 下方 save["state"] 等会先抛裸 KeyError，_restore_engine_fields 的清晰缺字段报错
+    # 不可达——前置检查同口径指路（格式不兼容需迁移，而非 KeyError 谜语）
+    for key in ("state", "scheduler", "rng", "engine"):
+        if key not in save:
+            raise ValueError(
+                f"存档缺顶层段 {key!r}——格式不兼容（SAVE_VERSION 未随结构演进升级），"
+                "需迁移通道（而非运行期 KeyError 谜语）")
     # ① 战斗全状态（含 actor 全字段、modifier 全字段、日志流——全精度）
     engine.state = _decode(BattleState, save["state"], engine._expr)
     # 形态配置回挂注册表同件（enter_state 挂的是注册表件——恢复同口径；

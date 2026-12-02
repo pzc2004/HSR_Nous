@@ -642,3 +642,20 @@ def test_restore_missing_runtime_field_clear_error():
     d = {k: None for k in fields[1:]}   # 缺第一个字段
     with pytest.raises(ValueError, match="存档缺运行期字段"):
         _restore_engine_fields(object(), d)
+
+
+def test_restore_missing_top_level_key_clear_error():
+    """B#33：旧档/损坏档缺顶层段 state/scheduler/rng/engine → 清晰 ValueError 指路，
+    非裸 KeyError（旧 save["state"] 先抛 KeyError，_restore_engine_fields 清晰报错不可达）。"""
+    from hsr_nous.sim.save_load import restore_into
+    compiled = compile_encounter(_pela_build(), _pela_stage(), template_roots=TEST_TEMPLATE_ROOTS)
+    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED, seed=1)
+    eng.setup()
+    save = eng.save_state()
+    for key in ("state", "scheduler", "rng", "engine"):
+        broken = {k: v for k, v in save.items() if k != key}
+        fresh = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED, seed=1)
+        with pytest.raises(ValueError, match="缺顶层段"):
+            restore_into(fresh, broken)
+
+
