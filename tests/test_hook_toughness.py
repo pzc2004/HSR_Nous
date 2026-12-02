@@ -158,3 +158,61 @@ class TestHookToughnessCompileGates:
                 [{"effect_type": "deal_damage", "target": "enemy_first",
                   "damage_type": "ice", "amount": 100,
                   "toughness_dmg": "$self.atkk * 0.01"}], "t")
+
+
+class TestToughnessHitConditionTargetState:
+    """削韧 hit_condition 目标态字段镜像伤害路径（复查 #28）。
+
+    旧 toughness_damage_amount 硬编 target_broken/target_controlled=False 且漏
+    control_kinds/hp_ratio/custom_name，致「击破/控制时削韧效率」类 hit_condition
+    件永不命中（与伤害语境 _SettleCtx._event_field 不一致）。
+    """
+
+    def _eff_mod(self, eng, condition, value=0.5):
+        eng._apply_modifier_spec(eng.state.actors["hero"], {
+            "modifier_id": "BREAK_EFF", "name": "条件削韧效率", "modifier_type": "buff",
+            "duration": 0, "hit_condition": condition,
+            "hit_stat_exprs": {"break_efficiency_boost": value},
+        }, eng.state.actors["hero"])
+
+    def _amount(self, eng):
+        return eng.pipeline.toughness_damage_amount(
+            eng.state.actors["hero"], 10.0, action_type="basic",
+            damage_type="ice", target=eng.state.actors["e1"])
+
+    def test_target_broken_condition_gates_efficiency(self):
+        eng = _engine()
+        self._eff_mod(eng, "$event.target_broken")
+        e1 = eng.state.actors["e1"]
+        e1.broken = False
+        assert math.isclose(self._amount(eng), 10.0, rel_tol=1e-9), "未击破不命中条件件"
+        e1.broken = True
+        assert math.isclose(self._amount(eng), 15.0, rel_tol=1e-9), "击破命中 → ×(1+0.5)"
+
+    def test_target_controlled_condition_gates_efficiency(self):
+        eng = _engine()
+        self._eff_mod(eng, "$event.target_controlled")
+        e1 = eng.state.actors["e1"]
+        assert math.isclose(self._amount(eng), 10.0, rel_tol=1e-9), "无控制不命中"
+        e1.modifiers["CTRL"] = Modifier(
+            modifier_id="CTRL", name="冻结", modifier_type="debuff",
+            control_kind="freeze", duration=2)
+        assert math.isclose(self._amount(eng), 15.0, rel_tol=1e-9), "受控命中 → ×(1+0.5)"
+
+
+class TestAtrophyExpressionToughness:
+    """atrophy 分支表达式削韧物化（复查档 A②）：旧 int(原始串) 遇表达式 ValueError。
+
+    true 编译期互斥 toughness_dmg，atrophy 允许；grant_action 须与直伤分支同走
+    _hook_amount 物化通道，而非 int(未求值串)。
+    """
+
+    def test_atrophy_expression_toughness_materializes(self):
+        eng = _engine(enemy_weakness=["ice"])
+        hero, e1 = eng.state.actors["hero"], eng.state.actors["e1"]
+        eng._hooks._run_hook_effect(hero, {
+            "effect_type": "deal_damage", "target": "enemy_first",
+            "category": "atrophy", "damage_type": "ice", "amount": 100,
+            "toughness_dmg": "$self.atk * 0.01"}, {})
+        # hero atk 1000 → 表达式削韧 10；冰打冰弱点 → own_element 闸放行
+        assert math.isclose(e1.toughness, 90.0, rel_tol=1e-9), "表达式削韧物化后逐目标各削"

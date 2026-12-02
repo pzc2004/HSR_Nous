@@ -1995,21 +1995,23 @@ class BuildCompiler:
             if not isinstance(on_apply, list):
                 raise ValueError(f"{where} 的 on_apply 须为 effects 数组")
             self._validate_effects(on_apply, f"{where} on_apply",
-                                   extra_self_fields=extra_self_fields, param_ctx=param_ctx)
+                                   extra_self_fields=extra_self_fields, param_ctx=param_ctx,
+                                   is_nested=True)
         on_remove = spec.get("on_remove")
         if on_remove is not None:
             if not isinstance(on_remove, list):
                 raise ValueError(f"{where} 的 on_remove 须为 effects 数组")
             self._validate_effects(on_remove, f"{where} on_remove",
                                    extra_self_fields=extra_self_fields, param_ctx=param_ctx,
-                                   event_ns="after_remove_modifier")
+                                   event_ns="after_remove_modifier", is_nested=True)
 
     def _validate_effects(self, effects: List[Dict[str, Any]], source_desc: str,
                           extra_self_fields: Sequence[str] = (),
                           param_ctx: Optional[_SkillParams] = None,
                           resources_ctx: Optional[Dict[str, Any]] = None,
                           resource_writes: Container[str] = (),
-                          event_ns: Optional[str] = None) -> None:
+                          event_ns: Optional[str] = None,
+                          is_nested: bool = False) -> None:
         """hook effects 编译期闸（与引擎侧 _run_hook_effect（sim/hooks.py HookRuntime）同读 effect_types 单一事实源）.
 
         三道：effect_type 白名单（未实现=编译期炸）→ 参数键 diff（错拼静默丢的防线）
@@ -2056,7 +2058,7 @@ class BuildCompiler:
                 self._validate_effects(
                     nested, f"{e_desc} loop_effects", extra_self_fields=extra_self_fields,
                     param_ctx=param_ctx, resources_ctx=resources_ctx,
-                    resource_writes=resource_writes, event_ns=event_ns)
+                    resource_writes=resource_writes, event_ns=event_ns, is_nested=True)
             if t == "random_choice":
                 options = eff.get("options") or []
                 if not options:
@@ -2213,6 +2215,13 @@ class BuildCompiler:
                     raise ValueError(f"{e_desc} set_modifier_dynamic_value 的 mode 须为 set/add")
             if t == "once_per_battle" and not str(eff.get("latch_id", "")).strip():
                 raise ValueError(f"{e_desc} once_per_battle 的 latch_id 不能为空")
+            if t == "once_per_battle" and is_nested:
+                # spec（05_effects §once_per_battle）：战斗级 latch 置于 hook 效果列表
+                # 首位（顶层），语义=终止当前 hook 剩余效果；嵌套（loop_effects/on_apply/
+                # on_remove）无 _h_once_per_battle 分发会运行期炸，编译期拒（不臆造嵌套语义）
+                raise ValueError(
+                    f"{e_desc} once_per_battle 须置于 hook 效果列表首位（顶层），"
+                    "不支持嵌套于 loop_effects/on_apply/on_remove")
             if t == "absorb_modifier":
                 if not str(eff.get("modifier_name", "")).strip():
                     raise ValueError(f"{e_desc} absorb_modifier 的 modifier_name 不能为空")

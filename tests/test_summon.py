@@ -202,6 +202,16 @@ class TestSummonLifecycle:
         with pytest.raises(ValueError, match="未登记召唤物"):
             eng.summon_actor(hero, "ghost")
 
+    def test_place_raise_keeps_summon(self):
+        """布场分支 raise 不得把已入场召唤物删出战斗——旧 _place_relative_owner 先
+        就地 pop 再校验，formation_record 无记录抛 ValueError 时单位被删出 state.actors
+        而调度仍注册，战斗状态损坏。"""
+        eng = _engine({"s1": _summon_def("s1", "hero")})
+        hero = eng.state.actors["hero"]
+        with pytest.raises(ValueError, match="FormationRecord"):
+            eng.summon_actor(hero, "s1", position="formation_record")
+        assert "s1" in eng.state.actors, "布场失败不得把召唤物删出 state.actors"
+
     def test_partial_inheritance(self):
         eng = _engine({"s1": _summon_def("s1", "hero", inheritance=("atk",), atk=500.0, hp=2000.0)})
         st = eng.summon_actor(eng.state.actors["hero"], "s1")

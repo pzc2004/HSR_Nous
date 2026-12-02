@@ -1289,3 +1289,62 @@ class TestMaxActionValueDefaultF26:
         st["stage"]["termination"] = {"mode": "fixed_av"}  # 省略 max_action_value
         c = compile_encounter(_build(), st, template_roots=TEST_TEMPLATE_ROOTS)
         assert c.stage.max_action_value == float(TerminationConfig.max_action_value)
+
+
+class TestOncePerBattlePlacement:
+    """once_per_battle 须置 hook 效果列表首位（顶层，05_effects §once_per_battle）。
+
+    嵌套（loop_effects/on_apply/on_remove）运行期无 _h_once_per_battle 分发会炸；
+    编译期拒嵌套，不臆造嵌套语义（复查档 A①）。
+    """
+
+    def test_top_level_accepted(self):
+        BuildCompiler()._validate_effects(
+            [{"effect_type": "once_per_battle", "latch_id": "x"}], "t")
+
+    def test_nested_in_loop_effects_rejected(self):
+        with pytest.raises(ValueError, match="once_per_battle 须置于"):
+            BuildCompiler()._validate_effects([{
+                "effect_type": "loop_effects", "count": 2,
+                "effects": [{"effect_type": "once_per_battle", "latch_id": "x"}],
+            }], "t")
+
+
+class TestStageScalingExpressionValidation:
+    """关卡敌人倍率/削韧表达式编译期白名单校验（复查档 A④）。
+
+    旧 _scaling_number 保留任意非数值串不做编译校验 → 非法表达式过关卡编译、
+    战中 _resolve_dynamic_action_scaling 物化崩。改为 layer="effect" 白名单校验
+    （与运行时 _hook_amount 物化同层），非法编译期炸；合法动态表达式保留待物化。
+    """
+
+    def test_illegal_scaling_expression_rejected(self):
+        from hsr_nous.sim.compile.stage_compiler import _scaling_number
+        with pytest.raises(ValueError):
+            _scaling_number("atk *")
+
+    def test_legal_expression_preserved_and_numeric_folded(self):
+        from hsr_nous.sim.compile.stage_compiler import _scaling_number
+        assert _scaling_number("$self.atk * 0.5") == "$self.atk * 0.5"
+        assert _scaling_number("3.0") == 3.0
+        assert _scaling_number(2) == 2.0
+
+
+class TestEffectExprSlotsCompleteness:
+    """B#40：drain_ratio / summon_id_source / value 三槽补登记 EFFECT_EXPR_SLOTS。
+
+    三槽均经 _hook_amount 现场求值，旧漏登记 → 非法表达式过编译、战中崩；
+    补登记后同受编译期 param 替换 + 白名单校验（与 amount 等槽同口径）。
+    """
+
+    def test_emit_custom_event_value_expression_validated(self):
+        with pytest.raises(ValueError):
+            BuildCompiler()._validate_effects([{
+                "effect_type": "emit_modifier_custom_event", "target": "self",
+                "event_type": 1, "value": "atk *"}], "t")
+
+    def test_drain_ratio_expression_validated(self):
+        with pytest.raises(ValueError):
+            BuildCompiler()._validate_effects([{
+                "effect_type": "drain_hp", "target": "self",
+                "amount": 100, "drain_ratio": "atk *"}], "t")

@@ -14,6 +14,7 @@ from hsr_nous.sim.compile.build_compiler import (
     DEFAULT_TEMPLATE_ROOTS, PREFER_TARGETS, _SUMMON_CAPABILITY_KEYS, _check_enum,
     _check_keys, _check_resistance, _check_weakness)
 from hsr_nous.sim.compile.compiled import CompiledEnemyPolicy, CompiledStage, SummonDef
+from hsr_nous.sim.compile.expr_compiler import ExprCompiler
 from hsr_nous.sim_schema.actor import Actor, StatBlock
 from hsr_nous.sim_schema.config_ai import MONSTER_RANK_VALUES
 from hsr_nous.sim_schema.encounter import TerminationConfig
@@ -63,14 +64,22 @@ TERMINATION_MODES = frozenset({"fixed_av", "kill_target", "survival", "wipe"})
 TERMINATION_MODES_IMPLEMENTED = frozenset({"fixed_av", "kill_target", "survival", "wipe"})
 
 
+_STAGE_EXPR = ExprCompiler()
+
+
 def _scaling_number(v: Any) -> Any:
     """倍率/削韧槽：数值转 float，表达式源串保留（引擎 _resolve_dynamic_action_scaling
     运行时物化）——与 build_compiler.compile_number_or_expression 同契约。旧 float(v)
-    对表达式串炸（动态倍率敌人模板经 enemy_template 引用进关卡即崩，F09）。"""
+    对表达式串炸（动态倍率敌人模板经 enemy_template 引用进关卡即崩，F09）。
+
+    非数值串编译期白名单校验（layer="effect"，与运行时 _hook_amount 物化同层）：
+    非法表达式编译期炸，不保留任意串致战中崩。param()/const() 宏需 skill_params
+    上下文，stage inline 无此上下文，白名单拒未知函数即编译期指路（不静默放过）。"""
     if isinstance(v, str):
         try:
             return float(v)
         except ValueError:
+            _STAGE_EXPR.compile(v, layer="effect")
             return v
     return float(v)
 

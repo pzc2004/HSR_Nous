@@ -760,8 +760,11 @@ class CombatEngine:
         actors = self.state.actors
         if summon_id not in actors or owner_id not in actors:
             return
-        st = actors.pop(summon_id)
-        items = list(actors.items())
+        st = actors[summon_id]
+        # 不就地 pop：items 先排除自身再重建，任何分支 raise 都不动 live dict——
+        # 旧 pop 后 raise（formation_record ValueError / first·last 空侧 IndexError 等）
+        # → 召唤物被删出 state.actors 而调度仍注册 → 战斗状态损坏、单位凭空消失
+        items = [(aid, s2) for aid, s2 in actors.items() if aid != summon_id]
         if position == "formation_record":
             team = "dark" if self._is_enemy(st.actor) else "light"
             recorded = self._hooks._hook_amount(
@@ -781,11 +784,15 @@ class CombatEngine:
             self.state.actors = dict(items)
             return
         if position in ("first", "last"):
-            # First/Last（敌方 SummonMonster LocationType）：插入该侧队首/队尾
+            # First/Last（敌方 SummonMonster LocationType）：插入该侧队首/队尾；
+            # 该侧仅召唤物自身（排除自身后 side 空）时队首=0/队尾=末尾，不 IndexError
             owner_enemy = self._is_enemy(st.actor)
             side = [i for i, (_, s2) in enumerate(items)
                     if self._is_enemy(s2.actor) == owner_enemy]
-            at = side[0] if position == "first" else side[-1] + 1
+            if side:
+                at = side[0] if position == "first" else side[-1] + 1
+            else:
+                at = 0 if position == "first" else len(items)
             items.insert(at, (summon_id, st))
             self.state.actors = dict(items)
             return
@@ -859,10 +866,13 @@ class CombatEngine:
             st = self.state.actors.get(actor_id)
             if st is not None:
                 for m in mods:
-                    # 拷贝挂载（replace 浅拷贝）：compiled 的初始件是编译资产——直接挂共享
-                    # 实例会让上一局的 tick/叠层突变（duration/stacks）流入同一 compiled
-                    # 重建的下一台引擎
-                    self._apply_modifier(st, replace(m))
+                    # 拷贝挂载：compiled 初始件是编译资产，直接挂共享实例会让上一局的
+                    # tick/叠层突变流入下一台引擎。replace 浅拷 + **显式复制运行期可变
+                    # 容器** instances/dynamic_values——旧只 replace 致这两容器仍与
+                    # compiled 资产共享（叠层/动态值跨引擎污染）；其余容器只读不复制
+                    self._apply_modifier(st, replace(
+                        m, instances=list(m.instances),
+                        dynamic_values=dict(m.dynamic_values)))
         # 开局满血口径：初始件（行迹/遗器/光锥 hp 族）抬有效上限后 current 顶到有效上限——
         # 否则携 hp% 初始件的角色以残血进场（B-TR① 回填暴露：阿兰天赋失血比
         # 1199.52/1319.472=0.909 误读为已损血；游戏语义=进场恒满血）
@@ -1475,7 +1485,8 @@ class CombatEngine:
         # 含光环辐射，pipeline 统一生效面；固定削韧项无实例，公式内中性 0）
         amount = self.pipeline.toughness_damage_amount(
             src_state, float(action.toughness_dmg),
-            action_type=action.action_type, damage_type=action.damage_type or "", target=target)
+            action_type=action.action_type, damage_type=action.damage_type or "", target=target,
+            damage_custom_name=action.damage_custom_name)
         result = self.pipeline.toughness_damage(target, amount, action.damage_type or "", can_reduce)
         if result.value > 0:
             self.bus.emit("on_toughness_damage", {"amount": result.value, "source": source.actor_id, "target": target.actor.actor_id, "bar_index": target.bar_index}, self.state)
@@ -1592,7 +1603,8 @@ class CombatEngine:
             return
         effective_toughness = self.pipeline.toughness_damage_amount(
             actor_state, float(action.toughness_dmg),
-            action_type=action.action_type, damage_type=action.damage_type or "", target=target)
+            action_type=action.action_type, damage_type=action.damage_type or "", target=target,
+            damage_custom_name=action.damage_custom_name)
         dmg = self.pipeline.settle_damage(
             "super_break", actor_state, target,
             element=action.damage_type or "physical",
@@ -2043,6 +2055,50 @@ class CombatEngine:
             self.bus.emit("monster_phase_changed", {
                 "actor": actor_id, "from_phase": from_phase, "to_phase": to_phase}, self.state)
 
+    def _apply_damage_core(
+            self, source: ActorState, target: ActorState, result: Any, *,
+            bt_damage_type: Any, bt_action_id: str, bt_action_type: str, bt_split: str,
+            bt_is_indirect: bool, bt_damage_tags: Optional[List[int]],
+            bt_damage_custom_name: str, ignore_shield: bool,
+            hp_damage_type: Any, hp_action_type: str,
+            hp_crit_from_result: bool) -> Optional[tuple]:
+        """单目标伤害核心漏斗（行动层 _execute_action 与 hook _resolve_hook_damage_target 共用）.
+
+        结算后、扣血前的不变核心只此一份：受击闸 before_take_damage（免死 cancel /
+        分摊减伤 modify_amount / 一次性屏障）→ 护盾吸收 → 扣 HP → on_hp_decrease →
+        总伤/分_actor 记账。旧行动层与 hook 各抄一份，漏改即保护失效（复查②）。
+        差异参数注入：bt_* = 受击闸载荷字段；hp_* = HP 事件载荷；ignore_shield（hook
+        可声明无视护盾，行动层恒吸收）；hp_crit_from_result（真伤 HP 事件暴击恒 False）。
+        返回 (final_amount, overflow, wp)；受击闸 cancel 返回 None（调用方跳过本目标）。
+        削韧/死亡/回能/收尾事件因路径而异，留调用方（行动层多段/split、hook 类别尾巴）。
+        """
+        wp = self.bus.waterfall("before_take_damage", {
+            "amount": result.value, "damage_type": bt_damage_type,
+            "source": source.actor.actor_id, "target": target.actor.actor_id,
+            "action_id": bt_action_id, "action_type": bt_action_type,
+            "is_critical": result.node.get("isCrit", False),
+            "split": bt_split, "is_indirect": bt_is_indirect,
+            "damage_tags": list(bt_damage_tags or []),
+            "damage_custom_name": bt_damage_custom_name,
+            "block_damage_triggered": any(
+                mod.block_damage for mod in target.all_modifiers())}, self.state)
+        if wp.get("cancel"):
+            return None
+        final_amount = float(wp.get("amount", result.value))
+        overflow = final_amount if ignore_shield else self._absorb_with_shields(
+            target, final_amount, source.actor.actor_id)
+        target.current_hp -= overflow
+        if overflow > 0:
+            self.bus.emit("on_hp_decrease", {
+                "amount": overflow, "source": source.actor.actor_id,
+                "reason": "hit", "target": target.actor.actor_id,
+                "damage_type": hp_damage_type, "action_type": hp_action_type,
+                "is_critical": result.node.get("isCrit", False)
+                if hp_crit_from_result else False}, self.state)
+        self.state.total_damage += final_amount
+        self.state.damage_by_actor[source.actor.actor_id] += final_amount
+        return final_amount, overflow, wp
+
     def _execute_action(self, actor_state: ActorState, action: Action, *, _insert: bool = False,
                         forced_target: Optional[ActorState] = None,
                         _action_broadcast: Optional[Dict[str, Any]] = None) -> None:
@@ -2321,38 +2377,19 @@ class CombatEngine:
                                 skill_level=self._skill_level_of(actor, eff),
                                 params={"target_broken": target.broken})
                         was_broken = target.broken   # 超击破快照：破的那一击本身不触发
-                        # 伤害入口 waterfall（before_take_damage）：免死 cancel / 分摊·减伤改写 amount 的总入口
-                        wp = self.bus.waterfall("before_take_damage", {
-                            "amount": result.value, "damage_type": eff.damage_type,
-                            "source": actor.actor_id, "target": target.actor.actor_id,
-                            "action_id": eff.action_id,
-                            "action_type": eff.action_type, "is_critical": result.node.get("isCrit", False),
-                            "split": eff.split, "is_indirect": eff.is_indirect,
-                            "damage_tags": list(eff.damage_tags),
-                            "damage_custom_name": eff.damage_custom_name,
-                            "block_damage_triggered": any(
-                                mod.block_damage for mod in target.all_modifiers()),
-                        }, self.state)
-                        if wp.get("cancel"):
+                        # 伤害核心漏斗（与 hook 伤害共用 _apply_damage_core）：受击闸 →
+                        # 护盾 → 扣 HP → on_hp_decrease → 记账。行动层恒吸收（无 ignore_shield）。
+                        core = self._apply_damage_core(
+                            actor_state, target, result,
+                            bt_damage_type=eff.damage_type, bt_action_id=eff.action_id,
+                            bt_action_type=eff.action_type, bt_split=eff.split,
+                            bt_is_indirect=eff.is_indirect, bt_damage_tags=eff.damage_tags,
+                            bt_damage_custom_name=eff.damage_custom_name, ignore_shield=False,
+                            hp_damage_type=eff.damage_type or "", hp_action_type=eff.action_type,
+                            hp_crit_from_result=True)
+                        if core is None:
                             continue  # 伤害被取消（免死类 hook 侧已自理回血/反击）
-                        final_amount = float(wp.get("amount", result.value))
-                        # 护盾吸收层：乘区结算后、扣 HP 前（并行吸收，本体只承溢出；真伤同走本层）
-                        overflow = self._absorb_with_shields(target, final_amount, actor.actor_id)
-                        target.current_hp -= overflow
-                        if overflow > 0:
-                            # HP 下降发射点（mechanics 11 §11.3：受击是 HP 降低来源之一）
-                            # reason 词表：spec 仅钉 drain_hp 的 'drain'（05_effects §生命汲取/生命流失），
-                            # 其余按扣血路径名冻结（hit/dot/break/set_hp）——spec 未写，勿扩
-                            # damage_type 仅 'hit' 族携带（昔涟结界真伤防递归闸——"非真伤才触发"过滤）；
-                            # action_type 同族携带（"指定技能造成的伤害"族过滤——遐蝶 E1 四技限定）
-                            self.bus.emit("on_hp_decrease", {
-                                "amount": overflow, "source": actor.actor_id,
-                                "reason": "hit", "target": target.actor.actor_id,
-                                "damage_type": eff.damage_type or "",
-                                "action_type": eff.action_type,
-                                "is_critical": result.node.get("isCrit", False)}, self.state)
-                        self.state.total_damage += final_amount
-                        self.state.damage_by_actor[actor.actor_id] += final_amount
+                        final_amount, overflow, wp = core
                         self._log(actor, eff, target, final_amount, result.node.get("isCrit", False))
                         if self._is_enemy(target.actor):
                             self._apply_toughness_damage(actor, eff, target)

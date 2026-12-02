@@ -29,6 +29,7 @@ zone_refs 共享 + 类别组合静态缓存（`_settle_composition`）。
 from __future__ import annotations
 
 import ast
+import math
 import random
 import types
 from dataclasses import dataclass, field, replace
@@ -45,6 +46,16 @@ MODE_ROLL = "roll"          # 掷骰模式（方差研究主力；种子进配�
 
 # pct 族 stat → 白值字段（modifier "atk_pct: 0.12" = 白值攻击 ×12%；flat 不吃百分比，游戏公式口径）
 _PCT_BASE = {"atk_pct": "atk", "def_pct": "def_", "hp_pct": "hp", "spd_pct": "spd"}
+
+# scoped_override 同一固定值的等价容差：同一值经不同表达式路径求值（0.1+0.2 vs 0.3）
+# 浮点末位不同但语义相同；真冲突（0.3 vs 0.5）仍须报错。两处消费点（携带者内聚合
+# `_scoped_boost` / 跨携带者合并 `_SettleCtx._scoped_total`）共用此判定——口径单一来源。
+_SCOPED_OVERRIDE_EPS = 1e-9
+
+
+def _scoped_override_equal(left: float, right: float) -> bool:
+    """scoped_override 值等价判定（绝对值差 ≤ 容差）——折叠同一固定值的浮点路径差."""
+    return math.fabs(left - right) <= _SCOPED_OVERRIDE_EPS
 
 
 @dataclass
@@ -352,9 +363,10 @@ class SettlementPipeline:
         def fold(value: float) -> None:
             nonlocal total
             if aggregate == "override":
-                if total is not None and total != value:
+                if total is None:
+                    total = value
+                elif not _scoped_override_equal(total, value):
                     raise ValueError(f"scoped_override 存在冲突值：{total!r} / {value!r}")
-                total = value
             elif aggregate == "multiply_complement":
                 total *= 1.0 - value
             else:
@@ -564,7 +576,8 @@ class SettlementPipeline:
 
     def toughness_damage_amount(self, source: Optional[ActorState], base_toughness: float,
                                 *, action_type: str = "", damage_type: str = "",
-                                target: Optional[ActorState] = None) -> float:
+                                target: Optional[ActorState] = None,
+                                damage_custom_name: str = "") -> float:
         """实际削韧量 = rulebook toughness_damage 公式求值（调用点在 engine._apply_toughness_damage）.
 
         攻击侧双池乘算后，再乘目标侧 (1 + toughness_taken)；缺省目标槽为 0。
@@ -579,10 +592,24 @@ class SettlementPipeline:
         target_se = self.effective_stats(target) if target is not None else {}
         scoped_eff = 0.0
         if source is not None and action_type:
+            # 命中域目标态字段镜像伤害路径（_SettleCtx._event_field）——旧硬编
+            # target_broken/target_controlled=False 且漏 control_kinds/hp_ratio/custom_name，
+            # 致「击破/控制时削韧效率」类 hit_condition 件永不命中（与伤害语境不一致）。
+            hit_ctx: Dict[str, Any] = {"action_type": action_type, "damage_type": damage_type,
+                                       "damage_custom_name": damage_custom_name}
+            if target is not None:
+                hit_ctx.update({
+                    "target_broken": target.broken,
+                    "target_controlled": any(m.control_kind for m in target.all_modifiers()),
+                    "target_control_kinds": [m.control_kind for m in target.all_modifiers()
+                                             if m.control_kind],
+                    "target_hp_ratio": (target.current_hp / target_se["hp"])
+                    if target_se.get("hp") else 0.0,
+                })
+            else:
+                hit_ctx.update({"target_broken": False, "target_controlled": False})
             scoped_eff = self._scoped_boost(
-                source,
-                {"action_type": action_type, "damage_type": damage_type,
-                 "target_broken": False, "target_controlled": False},
+                source, hit_ctx,
                 lambda s: s == "break_efficiency_boost", target=target)
         return evaluate(self._rb.formulas["toughness_damage"], context={
             "base_toughness": base_toughness,
@@ -1322,7 +1349,10 @@ class _SettleCtx:
     def _resolve(self, name: str) -> float:
         """具名解析原语：target_def（覆写优先/白板兜底）/ base_res（弱点→面板抗性→非弱点默认）."""
         if name == "target_def":
-            has_override = any("def_" in m.override_effects
+            # def_ 覆写优先：静态 override_effects **或**动态 override_exprs 把 def_ 设 0
+            # 时用覆写后的 0，不误判"无防御"回落 default_target_def（旧只查静态 → 动态
+            # def_=0 被当 1000 防、伤害约翻倍）
+            has_override = any("def_" in m.override_effects or "def_" in m.override_exprs
                                for m in self.tgt.all_modifiers())
             if self.te["def_"] > 0 or has_override:
                 return self.te["def_"]
@@ -1354,10 +1384,11 @@ class _SettleCtx:
             value = self.pipe._scoped_boost(
                 carrier, self.event, _settle_accept(sd), target=self.tgt, aggregate=aggregate)
             if aggregate == "override":
-                if value is not None and total is not None and total != value:
-                    raise ValueError(f"scoped_override 存在冲突值：{total!r} / {value!r}")
                 if value is not None:
-                    total = value
+                    if total is None:
+                        total = value
+                    elif not _scoped_override_equal(total, value):
+                        raise ValueError(f"scoped_override 存在冲突值：{total!r} / {value!r}")
             else:
                 total = total * value if aggregate == "multiply_complement" else total + value
         return total

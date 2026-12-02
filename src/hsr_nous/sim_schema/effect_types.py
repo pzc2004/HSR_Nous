@@ -118,4 +118,9 @@ EFFECT_EXPR_SLOTS = frozenset({
     "amount", "ratio", "scaling_atk", "scaling_hp", "delta", "percent", "floor",
     "toughness_dmg", "punchline_source", "pool_override", "elation",
     "instances_expr", "repeat_scaling_atk", "scale", "apply_chance", "count",
+    # 漏登记补全（复查 B#40）：三槽均经 _hook_amount 现场求值，须同受编译期
+    # param 替换 + 白名单校验——drain_hp.drain_ratio / summon.summon_id_source /
+    # emit_modifier_custom_event.value（value 在 effect 层仅本效果用，duration/
+    # state_config 的 value 是嵌套键不经此闸）
+    "drain_ratio", "summon_id_source", "value",
 })
