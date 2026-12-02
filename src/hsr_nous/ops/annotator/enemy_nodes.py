@@ -185,26 +185,49 @@ def compile_enemy_node(enemy_id: str, workdir: Path,
     return Node("compile", fn, deps=("draft",), service="compile", kind="gate", shape=shape)
 
 
+def _smoke_battle(enemy_id: str, workdir: Path, timeout_s: float = 120.0) -> "tuple[int, str]":
+    """子进程跑 probe 战斗（超时强杀，防 hook 无限递归/死循环把闸门挂死）。
+
+    返回 (turns, err)：err 非空即失败（含超时、截断、零行动、子进程异常）。"""
+    import json as _json
+    import subprocess as _sp
+    import sys as _sys
+    code = (
+        "import json;"
+        "from pathlib import Path;"
+        "from hsr_nous.sim import CombatEngine, MODE_EXPECTED;"
+        "from hsr_nous.sim.compile import compile_encounter;"
+        "from hsr_nous.ops.annotator.enemy_nodes import _probe_build,_probe_stage,_roots;"
+        f"wd=Path({str(workdir)!r});"
+        f"compiled=compile_encounter(_probe_build(),_probe_stage({str(enemy_id)!r}),template_roots=_roots(wd));"
+        "eng=CombatEngine.from_compiled(compiled,mode=MODE_EXPECTED,seed=1,initial_energy_ratio=0.0);"
+        "st=eng.run();"
+        "print(json.dumps({'turns':st.snapshot()['turn_count'],'truncated':st.truncated}))"
+    )
+    try:
+        proc = _sp.run([_sys.executable, "-c", code], capture_output=True, text=True,
+                       timeout=timeout_s)
+    except _sp.TimeoutExpired:
+        return 0, f"冒烟超时（>{timeout_s}s，疑似 hook 无限递归/死循环）"
+    if proc.returncode != 0:
+        tail = proc.stderr.strip().splitlines()
+        return 0, tail[-1] if tail else f"子进程退出码 {proc.returncode}"
+    data = _json.loads(proc.stdout.strip().splitlines()[-1])
+    if data["truncated"]:
+        return 0, "冒烟截断：撞 MAX_TURNS_SAFETY 兜底，局未打完（疑似行动条死循环）"
+    if not data["turns"]:
+        return 0, "冒烟零行动"
+    return data["turns"], ""
+
+
 def smoke_enemy_node(enemy_id: str, staging_root: Optional[Path] = None) -> Node:
     def fn(inputs: Dict[str, Any]) -> Dict[str, Any]:
         previous = inputs["compile"]
         try:
-            from hsr_nous.sim import CombatEngine, MODE_EXPECTED
-            from hsr_nous.sim.compile import compile_encounter
             workdir = Path(previous["path"]).parent.parent
-            compiled = compile_encounter(_probe_build(), _probe_stage(str(enemy_id)),
-                                         template_roots=_roots(workdir))
-            engine = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED, seed=1,
-                                                initial_energy_ratio=0.0)
-            state = engine.run()
-            if state.truncated:
-                # 截断局没打完（毒数据）——撞 MAX_TURNS_SAFETY 兜底多为行动条死循环
-                # （全队立即行动自触发 + 冷却被立即回合抵消，如 Cirrus Rapid Gambit）。
-                # 原只查 turns>0 会把这类死循环局当合格冒烟放行。
-                raise RuntimeError("冒烟截断：撞 MAX_TURNS_SAFETY 兜底，局未打完（疑似行动条死循环）")
-            turns = state.snapshot()["turn_count"]
-            if not turns:
-                raise RuntimeError("冒烟零行动")
+            turns, err = _smoke_battle(str(enemy_id), workdir)
+            if err:
+                raise RuntimeError(err)
         except Exception as exc:  # noqa: BLE001
             return {"ok": False, "tpl": previous["tpl"], "tpl_text": previous["tpl_text"],
                     "err": f"{type(exc).__name__}: {exc}", "path": previous["path"]}
@@ -475,18 +498,9 @@ def _smoke_gate_enemy_llm_node(n: int, enemy_id: str, llm, budget: int, workdir:
     def fn(inputs: Dict[str, Any]) -> Dict[str, Any]:
         prev = inputs[f"compile{n}"]
         try:
-            from hsr_nous.sim import CombatEngine, MODE_EXPECTED
-            from hsr_nous.sim.compile import compile_encounter
-            compiled = compile_encounter(_probe_build(), _probe_stage(str(enemy_id)),
-                                         template_roots=_roots(workdir))
-            engine = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED, seed=1,
-                                                initial_energy_ratio=0.0)
-            state = engine.run()
-            if state.truncated:
-                raise RuntimeError("冒烟截断：撞 MAX_TURNS_SAFETY 兜底，局未打完（疑似行动条死循环）")
-            turns = state.snapshot()["turn_count"]
-            if not turns:
-                raise RuntimeError("冒烟零行动")
+            turns, err = _smoke_battle(str(enemy_id), workdir)
+            if err:
+                raise RuntimeError(err)
             return {"ok": True, "tpl": prev["tpl"], "err": "", "path": prev["path"]}
         except Exception as exc:
             return {"ok": False, "tpl": prev["tpl"],
