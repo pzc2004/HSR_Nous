@@ -358,7 +358,8 @@ class TestSourceProvenance:
     """F2 施加通道逐点记账：action / hook / trace / relic / state；零行为差（snapshot 不含新字段）。"""
 
     def test_action_apply_modifiers(self):
-        """action apply_modifiers → kind=action、ref=action_id；snapshot 键集不变（全等口径零差异）。"""
+        """action apply_modifiers → kind=action、ref=action_id；snapshot 键集钉死
+        （含等价比对补全的 dynamic_values/instances，全等口径零差异）。"""
         hero = _hero()
         buff_action = Action(action_id="a_buff", name="激励", action_type="basic",
                              target_type="single", damage_type="fire", scaling=[{"atk": 1.0}],
@@ -370,7 +371,8 @@ class TestSourceProvenance:
         mod = eng.state.actors["hero"].modifiers["M1"]
         assert mod.source_kind == "action" and mod.source_ref == "a_buff"
         assert mod.source_id == "hero"
-        assert set(mod.snapshot()) == {"modifier_id", "type", "duration", "stacks", "source_id"}
+        assert set(mod.snapshot()) == {"modifier_id", "type", "duration", "stacks", "source_id",
+                                       "dynamic_values", "instances"}
 
     def test_hook_apply_modifier(self, tmp_path):
         """hook apply_modifier（模板 hooks 块）→ kind=hook、ref=修饰件可展示名。"""

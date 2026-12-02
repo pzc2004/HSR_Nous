@@ -156,6 +156,11 @@ class Modifier:
             "duration": self.duration,
             "stacks": self.stacks,
             "source_id": self.source_id,
+            # 等价比对补全（复查 B#45）：multiple 额外实例与动态值旧漏投影 → 两局在这些
+            # 维度分歧查不出。dynamic_values 运行期为 JSON 纯值（save 同 _CODEC_PLAIN）。
+            "dynamic_values": {k: (round(v, 4) if isinstance(v, float) else v)
+                               for k, v in sorted(self.dynamic_values.items())},
+            "instances": [inst.snapshot() for inst in self.instances],
         }
 
 
@@ -254,6 +259,8 @@ class ActorState:
                                for e in self.banger_entries],
             "state": self.state_config.state if self.state_config else "normal",
             "shields": [s.snapshot() for s in self.shields],
+            # 行动条锁进投影（复查 B#45）：来源/方向白名单是战斗状态，两局等价须可见
+            "action_delay_locks": {k: dict(v) for k, v in sorted(self.action_delay_locks.items())},
         }
 
 

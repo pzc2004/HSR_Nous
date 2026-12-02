@@ -659,3 +659,16 @@ def test_restore_missing_top_level_key_clear_error():
             restore_into(fresh, broken)
 
 
+def test_snapshot_projects_instances_dynamic_values_action_delay_locks():
+    """B#45：两局等价比对投影须含 multiple 额外实例/动态值/行动条锁——旧漏投影，
+    两局在这些维度分歧查不出（盲区）。"""
+    child = Modifier(modifier_id="M_inst", name="inst", modifier_type="buff", duration=1)
+    mod = Modifier(modifier_id="M", name="m", modifier_type="buff", duration=2,
+                   dynamic_values={"k": 1.5}, instances=[child])
+    snap = mod.snapshot()
+    assert snap["dynamic_values"] == {"k": 1.5}
+    assert len(snap["instances"]) == 1 and snap["instances"][0]["modifier_id"] == "M_inst"
+    actor = Actor(actor_id="a", name="测试员", level=80, stats=StatBlock(hp=100))
+    st = ActorState(actor=actor, current_hp=100.0)
+    st.action_delay_locks["a:delay"] = {"source": "x", "direction": "up"}
+    assert st.snapshot()["action_delay_locks"] == {"a:delay": {"source": "x", "direction": "up"}}
