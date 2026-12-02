@@ -34,7 +34,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          .venv/bin/python scripts/buh_mirror.py build \
+          PYTHONPATH="$GITHUB_WORKSPACE" .venv/bin/python scripts/buh_mirror.py build \
             --with-fandom \
             --tag "${{ inputs.tag }}" \
             --out-dir "$RUNNER_TEMP" \
@@ -45,7 +45,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          .venv/bin/python scripts/buh_mirror.py publish \
+          PYTHONPATH="$GITHUB_WORKSPACE" .venv/bin/python scripts/buh_mirror.py publish \
             --tag "${{ steps.pack.outputs.tag }}" \
             --file "$RUNNER_TEMP/data-snapshot.tar.gz" \
             --out-dir "$RUNNER_TEMP"
@@ -54,11 +54,11 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          .venv/bin/python scripts/buh_mirror.py bump \
+          PYTHONPATH="$GITHUB_WORKSPACE" .venv/bin/python scripts/buh_mirror.py bump \
             --tag "${{ steps.pack.outputs.tag }}"
 
       - name: 留存清理(只保留最新 2 个 data-full-* 快照)
         if: always()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: .venv/bin/python scripts/buh_mirror.py prune --keep 2
+        run: PYTHONPATH="$GITHUB_WORKSPACE" .venv/bin/python scripts/buh_mirror.py prune --keep 2
