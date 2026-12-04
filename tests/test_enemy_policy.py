@@ -183,7 +183,7 @@ def test_policy_rejects_wrong_shapes_and_duplicate_actions(tmp_path):
         ]})
     with pytest.raises(ValueError, match="非法阶段号"):
         StageCompiler().compile({"enemies": [
-            {"actor_id": "e", "policy": {"sequence": ["a"], "skill_phases": {"a": [0]}}},
+            {"actor_id": "e", "policy": {"sequence": ["a"], "skill_phases": {"a": [-1]}}},
         ]})
     with pytest.raises(ValueError, match="action_id.*重复"):
         _compiled(tmp_path, [_action("a"), _action("a")])
