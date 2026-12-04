@@ -189,7 +189,7 @@ def _parse_enemy_policy(value: Any, *, where: str) -> Optional[CompiledEnemyPoli
     for action_id, phase_list in raw_phases.items():
         if not isinstance(phase_list, (list, tuple)) or not phase_list:
             raise ValueError(f"{where} skill_phases[{action_id!r}] 必须是非空阶段数组")
-        if any(isinstance(phase, bool) or not isinstance(phase, int) or phase <= 0
+        if any(isinstance(phase, bool) or not isinstance(phase, int) or phase < 0
                for phase in phase_list):
             raise ValueError(f"{where} skill_phases[{action_id!r}] 含非法阶段号")
         skill_phases[str(action_id)] = tuple(phase_list)
