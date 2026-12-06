@@ -664,15 +664,17 @@ _ENEMY_MISSING_RATIO_DIRECT = {
 def _enemy_missing_ratio_direct_action(
     raw: Dict[str, Any], semantic: Dict[str, Any],
 ) -> Optional[Dict[str, Any]]:
-    """已核 ID 的纯直伤省略倍率：用唯一 ParamList 槽补齐后复用直接攻击转换."""
+    """已核 ID 的纯直伤：原文省略倍率时用唯一参数槽补齐，原文补齐后直接校验."""
     entry = _ENEMY_MISSING_RATIO_DIRECT.get(str(raw.get("skill_id")))
     if entry is None or semantic.get("name") != entry[0]:
         return None
     ratio = entry[1]
     params = raw.get("param_list") or []
     desc = semantic.get("desc") or ""
-    if len(params) != 1 or abs(float(params[0]) - ratio) > 1e-9 or " DMG to " not in desc:
+    if len(params) != 1 or abs(float(params[0]) - ratio) > 1e-9:
         return None
+    if " DMG to " not in desc:
+        return _enemy_direct_action(raw, semantic)
     enriched = dict(semantic)
     enriched["desc"] = desc.replace(" DMG to ", f" DMG ({ratio * 100:g}% ATK) to ", 1)
     return _enemy_direct_action(raw, enriched)
@@ -985,6 +987,8 @@ def _enemy_saturation_cleaning_action(
     """Saturation Cleaning!：Quantum AoE + 队伍共享 Punchline 单次发放."""
     if semantic.get("type") != "AoE ATK" or raw.get("damage_type") != "Quantum":
         return None
+    if semantic.get("name") != "Saturation Cleaning!":
+        return None
     match = re.fullmatch(
         r"Deals massive Quantum DMG \((\d+(?:\.\d+)?)% ATK\) to all targets "
         r"and grants the target team Punchline \((\d+(?:\.\d+)?)\)\.",
@@ -994,11 +998,11 @@ def _enemy_saturation_cleaning_action(
     if (not match or sp_hit_base is None or sp_hit_base < 0
             or not float(sp_hit_base).is_integer() or len(params) != 2):
         return None
-    ratio = float(match.group(1)) / 100.0
-    punchline = float(match.group(2))
-    if (abs(float(params[0]) - punchline) > 1e-9
-            or abs(float(params[1]) - ratio) > 1e-9):
+    text_values = sorted([float(match.group(1)) / 100.0, float(match.group(2))])
+    if any(abs(float(param) - value) > 1e-9 for param, value in zip(sorted(params), text_values)):
         return None
+    # Ability 的伤害读取 ParamList[0]，Punchline 读取 ParamList[1]；文本只作结构校验。
+    ratio, punchline = (float(param) for param in params)
     action_id = str(raw["skill_id"])
     action = {
         "action_id": action_id,
