@@ -128,6 +128,7 @@ class Modifier:
     effect_scope: str = "self"  # 数值作用范围：self（默认，仅携带者）/ team（光环——挂源辐射全队，阮梅弦外音/缇宝族；计时仍走 tick_anchor）
     # ---- 生存处置件（受击链末段分工，条目自枚举；详见 engine._check_death docstring）----
     hp_lock: bool = False        # 锁血：HP 不会降至 1 以下（伤害照算、致命留 1 血；区别于免死 cancel 与复活回拉）
+    lock_threshold: float = 0.0  # 锁血地板比例（>0 时 HP 钳到 MaxHP×本值，不论是否致死——敌人 LockHP 比例阈值；0=布尔钳 1 老口径）
     allow_negative_hp: bool = False  # 允许负 HP 存活：父件存在时不做真死定论
     block_damage: bool = False   # 一次性免伤 Barrier：下次受击 amount=0 并消耗，目标侧结算
     fixed_hp_bars: int = 0       # 固定 HP 条数：>0 时每段伤害固定扣 1/N 条（N 为本值）

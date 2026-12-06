@@ -458,6 +458,7 @@ class ModifierBook:
             dot_ratio_expr=dot_ratio_expr,
             dot_base_chance=float(spec.get("dot_base_chance", 1.0)),
             hp_lock=bool(spec.get("hp_lock", False)),
+            lock_threshold=float(spec.get("lock_threshold", 0.0)),
             allow_negative_hp=bool(spec.get("allow_negative_hp", False)),
             block_damage=bool(spec.get("block_damage", False)),
             fixed_hp_bars=int(spec.get("fixed_hp_bars", 0)),

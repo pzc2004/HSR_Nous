@@ -14471,7 +14471,9 @@ def test_lock_target_hp_and_unlock_target_hp_pair():
     eng._hooks._run_hook_effect(source, lock, {})
     source.current_hp = 0
     eng._check_death(source, "hero", action_id="hit")
-    assert source.alive and source.current_hp == 1
+    # lock_threshold=0.001 → 地板 = MaxHP×0.001 = 1e9×0.001 = 1e6（比例阈值收编后）。
+    # 旧断言 ==1 锁死了「阈值被引擎丢弃、只布尔钳 1」的错行为，随本次修复更正。
+    assert source.alive and source.current_hp == 1e6
     eng._hooks._run_hook_effect(source, unlock, {})
     source.current_hp = 0
     eng._check_death(source, "hero", action_id="hit")

@@ -145,7 +145,7 @@ _MODIFIER_SPEC_KEYS = frozenset({
     "enable_if", "stat_exprs", "override_exprs",  # 条件光环（04_modifier §4.16 已落地原语）
     "hit_stat_exprs",  # 命中域表达式值（04_modifier §hit_condition——per-hit 值槽）
     "weakness_add", "weakness_override", "secret_weakness", "protected_weakness", "grants_immune", "behavior_flags",
-    "tick_anchor", "effect_scope", "hp_lock", "allow_negative_hp", "block_damage", "fixed_hp_bars", "revive_percent", "moon_cocoon",
+    "tick_anchor", "effect_scope", "hp_lock", "lock_threshold", "allow_negative_hp", "block_damage", "fixed_hp_bars", "revive_percent", "moon_cocoon",
     "forced_taunt", "toughness_lock", "custom_unselectable", "lock_on", "prevent_action", "locked_action_types", "remove_on_source_death", "remove_on_source_exit", "shield", "target", "target_resource",
     "max_override", "dynamic_values", "debuff_kind", "control_kind", "on_apply", "on_remove",
     "dot_element", "dot_ratio", "dot_ratio_expr", "dot_base_chance",  # DoT 运行时载体（modifier_type=="dot"——dot_source_atk/dot_snapshot_ctx 由引擎施加时结算，不经声明；dot_ratio/dot_base_chance 字符串值走 param() 取档，hook 侧现场求值烘焙）
