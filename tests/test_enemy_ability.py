@@ -18624,3 +18624,16 @@ def test_param_entity_retarget_copy_f14():
     spec["where"] = "actor_alive($it)"
     spec["include_dead"] = False
     assert ctx.retarget == {"pool": "allies"}, "调用方就地写污染了共享 ctx.retarget"
+
+
+@_need_ability
+def test_real_sunday_skill07_shield_maxhp_scaling():
+    """Sunday Skill07（Allargando）盾值 = SkillParam(0.125) × MDF_MaxHP（运行时供给键，
+    读实体最大生命）——识别为 scaling:{hp:0.125}（12.5%MaxHP 固定盾，施放时定格），
+    不再往 flat 塞表达式被拒。实证：技能文本「护盾(最大生命12.5%)」与参数 0.125 吻合。"""
+    out = _real_compiler("3025010").compile_skill("Skill07")
+    scalings = [e["modifier"]["shield"].get("scaling")
+                for h in out.get("hooks", []) for e in h.get("effects", [])
+                if e.get("effect_type") == "apply_modifier"
+                and "shield" in (e.get("modifier") or {})]
+    assert {"hp": 0.125} in scalings

@@ -6892,16 +6892,65 @@ class AbilityCompiler:
             **({"grants_immune": grants_immune} if grants_immune else {}), **defaults,
         }
 
+    def _shield_maxhp_scaling(self, raw: Any) -> Optional[Dict[str, float]]:
+        """识别「比例 × MDF_MaxHP」动态盾值 → scaling:{hp:比例}（等价 ShieldByCasterMaxHP）。
+
+        上游把「最大生命百分比」盾写成 PostfixExpr「SkillParam/固定值 × MDF_MaxHP」
+        （MDF_MaxHP=运行时供给键，读实体最大生命），而非 FormulaType=ShieldByCasterMaxHP。
+        实证：Sunday Skill07 = SkillParam(0.125) × MDF_MaxHP = 12.5%MaxHP（固定，施放时定格）。
+        仅匹配「两操作数相乘、其一为 MDF_MaxHP、另一为可解析数值」这一已证实模式；
+        其余动态盾值（MDF_ShowValue / 嵌套 AddShield 等）未解析，返回 None 照旧走 flat/拒。
+        """
+        if not isinstance(raw, dict) or not raw.get("IsDynamic"):
+            return None
+        expr = raw.get("PostfixExpr") or {}
+        try:
+            code = base64.b64decode(str(expr.get("OpCodes") or ""))
+        except Exception:
+            return None
+        fixed = expr.get("FixedValues") or []
+        dyn = expr.get("DynamicHashes") or []
+        maxhp_hash = dynamic_value_hash("MDF_MaxHP")
+
+        def operand(op: int, slot: int) -> Any:
+            if op == 0:
+                return (fixed[slot] or {}).get("Value") if slot < len(fixed) else None
+            if op == 1:
+                if slot >= len(dyn):
+                    return None
+                h = int(dyn[slot])
+                if h == maxhp_hash:
+                    return "maxhp"
+                v = self.dynamic_symbols.get(h)
+                return v if _is_number(v) else None
+            return None
+
+        # 字节码形如 [读A, 读B, 乘(0x04), 结束(0x11)]
+        if (len(code) == 6 and code[4] == 4 and code[5] == 17
+                and code[0] in (0, 1) and code[2] in (0, 1)):
+            a = operand(code[0], code[1])
+            b = operand(code[2], code[3])
+            if a == "maxhp" and _is_number(b):
+                return {"hp": float(b)}
+            if b == "maxhp" and _is_number(a):
+                return {"hp": float(a)}
+        return None
+
     def _compile_init_shield(self, task: Dict[str, Any], ctx: _Context,
                              path: str, stack: Tuple[str, ...]) -> None:
         target = self._hook_target(self._alias(task) or "Caster", ctx)
         shield: Dict[str, Any] = {}
         if "ShieldValue" in task:
-            value = self._value(task.get("ShieldValue"), ctx, f"{path}/ShieldValue")
-            if value is None:
-                self._issue(ctx, path, str(task.get("$type")), "ShieldValue 未注册")
-                return
-            shield["flat"] = value
+            raw_shield_value = task.get("ShieldValue")
+            maxhp_scaling = self._shield_maxhp_scaling(raw_shield_value)
+            if maxhp_scaling is not None:
+                shield["scaling"] = maxhp_scaling
+            else:
+                value = self._value(raw_shield_value, ctx, f"{path}/ShieldValue")
+                if value is None:
+                    self._issue(ctx, path, str(task.get("$type")), "ShieldValue 未注册")
+                    return
+                shield["flat"] = value
         formula = task.get("FormulaType")
         if formula is not None:
             if formula != "ShieldByCasterMaxHP":
