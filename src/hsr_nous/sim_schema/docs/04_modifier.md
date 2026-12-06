@@ -787,11 +787,12 @@ scale_stat: {source: "$resource.x", rate: 0.08, cap: 80, live: true}   # 资源�
     duration: 3
     stat_effects: {"taunt": 500}       # 附带效果（嘲讽值提升）——破盾连带移除
   shield:
-    scaling: {"def": 0.48}             # 属性×倍率（def/hp/atk，读施加者有效面板）
-    flat: 640                          # 固定值
+    scaling: {"def": 0.48}             # 属性×倍率（def/hp/atk，读施加者有效面板；只收数值/param 字面量）
+    flat: 640                          # 固定值（数值/param 字面量，或动态值表达式——见下）
 ```
 
 - **护盾值** = (属性×倍率 + 固定值) × (1 + 施加者 Shield_Bonus%)（mechanics `01_base_stats.md` §1.3 / `02_damage_formula.md` §2.13）
+- **flat 动态值表达式槽**（敌人 `InitShield` 读运行时动态值——Shell 盾=1.5×CasterBaseAttack、Sunday LightTeam=4.0×韧性计数器×基础攻击，适配器已产表达式）：`flat` 可写 effect 层表达式（如 `"1.5 * dynamic_of($self.actor_id, 'CasterBaseAttack')"`），编译期过白名单闸后保留字符串，`_attach_shield` 物化时以**施加者语境**（`$self`=source 施加者，非受盾 target）现场求值为数值再入公式；`scaling` 仍只收数值/param 字面量（动态值统一走 flat 表达式槽，不开 scaling）
 - **多盾不叠加**：有效护盾 = 所有实例中最高剩余值；受击时**所有实例同时吸收全额伤害**（各扣 min(自身剩余, 伤害)）；本体承伤 = max(0, 伤害 − 最高剩余)（溢出扣 HP）
 - **后台破盾级联**：实例归零 → 发 `shield_broken` → 关联 modifier 连带摘除（`after_remove_modifier` 带 `reason: "shield_broken"`）；反向同样成立——modifier 被摘除（过期/驱散/净化），其实例一并移除
 - **真伤同走护盾层**（`02_damage_formula.md` §2.13：护盾非乘区，是乘区结算后的吸收层）；DoT 跳伤同走

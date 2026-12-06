@@ -540,6 +540,24 @@ class ModifierBook:
             "target": owner.actor.actor_id,
         }, self._engine.state)
 
+    def _resolve_shield_flat_expr(self, spec: Dict[str, Any], target: ActorState,
+                                  source: Optional[ActorState], mod: Modifier) -> Dict[str, Any]:
+        """盾 flat 动态值表达式槽现场求值（敌人 InitShield 读运行时动态值）.
+
+        flat 为字符串表达式（如 `1.5*dynamic_of($self.actor_id,'CasterBaseAttack')`）时，
+        以施加者语境求值（$self=source 施加者——CasterBaseAttack/韧性计数器皆施加者侧
+        动态值；source 缺省退 target），替换为数值后交 shield_value 公式。数值 flat 原样返回。
+        """
+        flat = spec.get("flat")
+        if not isinstance(flat, str):
+            return spec
+        st = source if source is not None else target
+        payload = {"source": mod.source_id, "target": target.actor.actor_id,
+                   "modifier_id": mod.modifier_id}
+        out = dict(spec)
+        out["flat"] = float(self._engine._hooks._hook_amount(flat, st, payload))
+        return out
+
     def _attach_shield(self, target: ActorState, mod: Modifier, shield_spec: Dict[str, Any],
                        source: Optional[ActorState]) -> None:
         """护盾物化：值 = rulebook `shield` 公式求值（pipeline.shield_value 唯一路径）.
@@ -549,7 +567,9 @@ class ModifierBook:
         跨件加算，同 modifier 旧剩余并入新实例；cap 授予时闸 = multiplier × cap 子块
         按施加者当前有效面板走 shield 公式求值（"当前战技护盾量"随面板浮动），池合计
         超帽部分截断留痕（战中面板回落不回溯）。
+        flat 动态值表达式槽（敌人 InitShield）先以施加者语境求值为数值再入公式。
         """
+        shield_spec = self._resolve_shield_flat_expr(shield_spec, target, source, mod)
         value = self._engine.pipeline.shield_value(source, shield_spec)
         pool = str(shield_spec.get("accumulate") or "")
         src_id = source.actor.actor_id if source is not None else mod.source_id
@@ -563,6 +583,7 @@ class ModifierBook:
             room = math.inf
             cap_spec = shield_spec.get("cap")
             if cap_spec is not None:
+                cap_spec = self._resolve_shield_flat_expr(cap_spec, target, source, mod)
                 cap = (float(cap_spec.get("multiplier", 1.0))
                        * self._engine.pipeline.shield_value(source, cap_spec))
                 room = max(0.0, cap - others)

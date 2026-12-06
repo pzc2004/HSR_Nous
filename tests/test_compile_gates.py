@@ -871,6 +871,25 @@ class TestShieldBlockGates:
         assert c is not None
 
 
+    def test_flat_dynamic_expr_compiles(self):
+        """flat 动态值表达式槽接线（敌人 InitShield 读运行时动态值）：编译放行、保留表达式."""
+        c = compile_encounter(self._with_shield(
+            {"flat": "1.5 * dynamic_of($self.actor_id, 'CasterBaseAttack')"}), _stage())
+        assert c is not None
+
+    def test_flat_invalid_expr_rejected(self):
+        """flat 表达式仍过白名单闸：非法函数编译期炸（不静默放运行期）."""
+        with pytest.raises(ValueError):
+            compile_encounter(self._with_shield(
+                {"flat": "1.5 * nope_func($self.actor_id)"}), _stage())
+
+    def test_scaling_expr_still_literal_only(self):
+        """scaling 仍只收数值/param 字面量（动态值走 flat 表达式槽，不开 scaling）."""
+        with pytest.raises(ValueError, match="字面量槽"):
+            compile_encounter(self._with_shield(
+                {"scaling": {"atk": "dynamic_of($self.actor_id, 'X')"}}), _stage())
+
+
 class TestResRefGate:
     """res_<rid> 平铺键对账闸：hook condition 与 effects 表达式槽引用的资源须已声明——
     错拼进 B8 运行期按不触发=静默写废（万敌 res__charge 病灶实证：编译放行冒烟绿、
