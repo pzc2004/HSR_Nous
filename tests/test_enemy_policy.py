@@ -6159,7 +6159,7 @@ def test_banascary_semester_consumes_flat_energy_and_requires_classroom(tmp_path
 
 
 def test_saturation_cleaning_grants_punchline_once_per_action(tmp_path):
-    """King Pom-Pom：Saturation Cleaning 的 AoE 只给队伍池发 5 笑点一次."""
+    """King Pom-Pom：Saturation Cleaning 的 AoE 只给队伍池发 8 笑点一次."""
     from hsr_nous.adapters.template_generator import (
         _enemy_saturation_cleaning_action, generate_enemy_template)
     from hsr_nous.pipeline.enemies.loader import get_enemy_mechanics, get_enemy_skills, get_monster_meta
@@ -6201,7 +6201,7 @@ def test_saturation_cleaning_grants_punchline_once_per_action(tmp_path):
 
     engine._enemy_turn(engine.state.actors["5014020"])
 
-    assert engine.state.punchline == before + 5.0
+    assert engine.state.punchline == before + 8.0
 
 
 def test_windmill_defacer_grants_punchline_and_strong_reverberation(tmp_path):
@@ -11355,9 +11355,9 @@ def test_mirage_rush_team_marker_unlocks_rumination_extra_hit(tmp_path):
     ("5013012", "501301204", "Time to Rock!", "aoe", "imaginary", 5.0),
     ("8015030", "801503009", "May This Journey Lead You to Destruction", "aoe", "quantum", 5.6),
 ])
-def test_missing_ratio_direct_action_uses_whitelisted_param(
+def test_verified_direct_action_handles_omitted_or_explicit_ratio(
         tmp_path, enemy_id, skill_id, semantic_name, target_type, damage_type, ratio):
-    """已核纯直伤 ID 可用唯一参数槽补足原文省略的倍率."""
+    """已核纯直伤 ID：原文省略倍率时由参数槽补齐，补齐倍率时直接校验."""
     from hsr_nous.adapters.template_generator import _enemy_missing_ratio_direct_action
     from hsr_nous.pipeline.enemies.loader import get_enemy_mechanics, get_enemy_skills, get_monster_meta
 
