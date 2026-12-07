@@ -82,23 +82,47 @@ def test_update_downloads_character_and_ability_configs(tmp_path, monkeypatch):
         "MonsterSkillConfig.json": [], "EliteGroup.json": [], "HardLevelGroup.json": [],
         "BattleTargetConfig.json": [],
     }
+    contents = {name: json.dumps(value).encode() for name, value in tables.items()}
+    for name in (config, ability, *enemy_update.GLOBAL_MODIFIER_FILES,
+                 *enemy_update.GLOBAL_TASK_LIST_FILES):
+        contents[name] = b"{}"
 
-    def fake_download(url, *, timeout):
-        filename = url.rsplit("/main/", 1)[1].removeprefix("ExcelOutput/")
-        if filename in tables:
-            return json.dumps(tables[filename]).encode(), "etag"
-        if filename in {config, ability, *enemy_update.GLOBAL_MODIFIER_FILES,
-                        *enemy_update.GLOBAL_TASK_LIST_FILES}:
-            return b"{}", "etag"
-        raise AssertionError(f"未预期下载 {filename}")
+    class FakeArchive:
+        def __init__(self, timeout):
+            pass
 
-    monkeypatch.setattr("hsr_nous.pipeline.build.update.download_with_etag", fake_download)
-    monkeypatch.setattr(enemy_update, "_remote_ability_file_index", lambda _timeout: {ability})
+        def read(self, filename):
+            if filename in contents:
+                return contents[filename]
+            raise AssertionError(f"未预期下载 {filename}")
+
+        def list_files(self, prefix):
+            return {ability}
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(enemy_update, "_Archive", FakeArchive)
+    monkeypatch.setattr(enemy_update, "_head_sha", lambda timeout: "fake-sha")
     assert enemy_update.run_update(data_dir=str(tmp_path)) == 0
     assert (tmp_path / config).is_file() and (tmp_path / ability).is_file()
     for filename in (*enemy_update.GLOBAL_MODIFIER_FILES,
                      *enemy_update.GLOBAL_TASK_LIST_FILES):
         assert (tmp_path / filename).is_file()
+
+
+def test_update_skips_download_when_head_unchanged(tmp_path, monkeypatch):
+    # HEAD commit SHA 与 manifest 一致 → 上游未变，整包免下（不构造 _Archive）。
+    import json
+    from hsr_nous.pipeline.enemies import update as enemy_update
+    (tmp_path / "manifest.json").write_text(json.dumps({"head_sha": "same-sha"}), encoding="utf-8")
+
+    def _forbidden(timeout):
+        raise AssertionError("HEAD 未变时不应下载整包")
+
+    monkeypatch.setattr(enemy_update, "_Archive", _forbidden)
+    monkeypatch.setattr(enemy_update, "_head_sha", lambda timeout: "same-sha")
+    assert enemy_update.run_update(data_dir=str(tmp_path)) == 0
 
 
 def test_global_modifier_index_reads_modifier_map(tmp_path):

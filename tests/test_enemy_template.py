@@ -912,19 +912,28 @@ class TestEnemyAIConfig:
         for filename in (*enemies_update.GLOBAL_MODIFIER_FILES,
                          *enemies_update.GLOBAL_TASK_LIST_FILES):
             configs[filename] = {}
+        contents = {name: json.dumps(value).encode() for name, value in
+                    {**tables, **configs}.items()}
         calls = []
 
-        def _fake_download(url, *, timeout):
-            filename = url.rsplit("/main/", 1)[1].removeprefix("ExcelOutput/")
-            calls.append(filename)
-            if filename in tables:
-                return json.dumps(tables[filename]).encode(), "etag"
-            if filename in configs:
-                return json.dumps(configs[filename]).encode(), "etag"
-            raise AssertionError(f"不应下载未引用文件 {filename}")
+        class FakeArchive:
+            def __init__(self, timeout):
+                pass
 
-        monkeypatch.setattr(
-            "hsr_nous.pipeline.build.update.download_with_etag", _fake_download)
+            def read(self, filename):
+                if filename in contents:
+                    calls.append(filename)
+                    return contents[filename]
+                raise FileNotFoundError(filename)
+
+            def list_files(self, prefix):
+                return set()
+
+            def close(self):
+                pass
+
+        monkeypatch.setattr(enemies_update, "_Archive", FakeArchive)
+        monkeypatch.setattr(enemies_update, "_head_sha", lambda timeout: "fake-sha")
         assert enemies_update.run_update(data_dir=str(tmp_path)) == 0
         assert (tmp_path / "Config" / "ConfigAI" / "A.json").exists()
         assert (tmp_path / "Config" / "ConfigAI" / "B.json").exists()

@@ -16,16 +16,63 @@ from tests.test_research_mcp import _payload, _server_parameters
 
 async def _wait_terminal(session, task_id):
     cursor = ""
+    events = []
     for _ in range(300):
         waited = _payload(await session.call_tool(
             "wait_candidate_task",
             {"task_id": task_id, "after_event_id": cursor, "timeout_s": 1},
         ))
         if waited["events"]:
+            events.extend(waited["events"])
             cursor = waited["events"][-1]["event_id"]
-        if waited["task"]["status"] in {"completed", "failed", "cancelled"}:
-            return waited
-    raise AssertionError("candidate task did not finish")
+        status = waited["task"]["status"]
+        if (status in {"completed", "failed", "cancelled"}
+                and any(event["kind"] == status for event in events)):
+            return {**waited, "events": events}
+    raise AssertionError("candidate task did not finish with a terminal event")
+
+
+def test_wait_terminal_drains_event_and_preserves_incremental_history():
+    responses = iter([
+        {
+            "task": {"status": "running"},
+            "events": [{"event_id": "event-1", "kind": "candidate_finished"}],
+        },
+        {
+            "task": {"status": "completed", "completed_runs": 192},
+            "events": [],
+        },
+        {
+            "task": {"status": "completed", "completed_runs": 192},
+            "events": [{"event_id": "event-2", "kind": "completed"}],
+        },
+    ])
+
+    class Result:
+        isError = False
+
+        def __init__(self, payload):
+            self.structuredContent = {"result": payload}
+
+    class Session:
+        def __init__(self):
+            self.cursors = []
+
+        async def call_tool(self, name, arguments):
+            assert name == "wait_candidate_task"
+            self.cursors.append(arguments["after_event_id"])
+            return Result(next(responses))
+
+    async def scenario():
+        session = Session()
+        completed = await _wait_terminal(session, "task-1")
+        assert completed["task"]["status"] == "completed"
+        assert [event["event_id"] for event in completed["events"]] == [
+            "event-1", "event-2",
+        ]
+        assert session.cursors == ["", "event-1", "event-1"]
+
+    anyio.run(scenario)
 
 
 def test_mcp_candidate_task_start_query_cancel_resume_and_notify(tmp_path):
