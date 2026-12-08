@@ -326,8 +326,10 @@ class HookRuntime:
                 src = m.source_id if m is not None else ""
             ctx["modifier"] = types.SimpleNamespace(
                 modifier_id=str(payload["modifier_id"]), source=src,
-                stacks=m.stacks if m is not None else 0,
-                duration=m.duration if m is not None else 0,
+                # 事件载荷带主体 stacks/duration 时优先（B 档 L47：multiple 额外实例
+                # 事件读实例值，非恒读 primary）；无载荷值回落 primary 查找
+                stacks=payload.get("stacks", m.stacks if m is not None else 0),
+                duration=payload.get("duration", m.duration if m is not None else 0),
                 max_stacks=m.max_stack if m is not None else 0)
         return ctx
 

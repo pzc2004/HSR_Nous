@@ -130,12 +130,18 @@ class ModifierBook:
         # （倒置的火炬"HP≥50% 速度+40%"族——有条件件才在 HP 事件后跑 _sync_speed）
         if mod.enable_if_expr is not None or mod.stat_exprs or mod.override_exprs:
             self._engine._cond_aura_present = True
+        # 事件主体 stacks/duration（B 档 L47）：multiple 额外实例事件主体=新实例 mod，
+        # 其余=操作后主件——$modifier 命名空间据此读实例值，旧恒读 primary 致额外实例
+        # 事件读到主件层数/时长
+        subject = (mod if mod.stack_mode == "multiple" and existing is not None
+                   else target.modifiers.get(mod.modifier_id, mod))
         self._engine.bus.emit("after_apply_modifier", {
             "modifier_id": mod.modifier_id, "modifier_type": mod.modifier_type,
             "stat": sorted(set(mod.stat_effects) | set(mod.scaling_effects)
                            | set(mod.override_effects) | set(mod.override_exprs)),
             "target": target.actor.actor_id, "source": mod.source_id,
-            "behavior_flags": list(mod.behavior_flags)}, self._engine.state)
+            "behavior_flags": list(mod.behavior_flags),
+            "stacks": subject.stacks, "duration": subject.duration}, self._engine.state)
         self._sync_speed(target)
         return True
 

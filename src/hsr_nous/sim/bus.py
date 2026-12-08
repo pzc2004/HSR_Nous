@@ -84,7 +84,7 @@ DEFAULT_CONTRACT: Dict[str, str] = {
 DEFAULT_PAYLOAD_FIELDS: Dict[str, frozenset] = {
     "actor_enter": frozenset({'actor', 'actor_type', 'reason', 'wave_index'}),
     "actor_exit": frozenset({'actor', 'reason'}),
-    "after_apply_modifier": frozenset({'behavior_flags', 'modifier_id', 'modifier_type', 'source', 'stat', 'target'}),
+    "after_apply_modifier": frozenset({'behavior_flags', 'modifier_id', 'modifier_type', 'source', 'stat', 'target', 'stacks', 'duration'}),
     "after_being_hit": frozenset({'absorbed', 'action_id', 'action_type', 'actor_type', 'amount', 'block_damage_triggered', 'damage_custom_name', 'damage_tags', 'damage_type', 'hit_targets', 'is_critical', 'is_indirect', 'max_hit_split_count', 'primary_target', 'seg_index', 'source', 'split', 'target'}),
     "after_consume": frozenset({'actor', 'amount', 'current', 'resource_id'}),
     "after_remove_modifier": frozenset({'behavior_flags', 'modifier_id', 'reason', 'source', 'target'}),

@@ -1135,6 +1135,26 @@ class TestNestedLoopRollScope:
         assert _scoped_roll_key("k", {"loop_index": 2}) == "k@loop:2"
 
 
+class TestModifierNsInstance:
+    def test_modifier_ns_reads_instance_stacks(self):
+        """L47：multiple 额外实例的 after_apply_modifier 事件，$modifier.stacks 读实例值
+        非 primary（旧恒读主件层数/时长）。"""
+        from hsr_nous.sim.state import Modifier
+        eng = _au_engine()
+        hero = eng.state.actors["hero"]
+        seen = []
+        eng.bus.subscribe("after_apply_modifier", lambda et, p, ctx: seen.append(
+            eng._hooks._hook_ctx(hero, p)["modifier"].stacks))
+        eng._apply_modifier(hero, Modifier(
+            modifier_id="M", name="M", modifier_type="buff", duration=3,
+            stack_mode="multiple", stacks=3, max_stack=5))
+        eng._apply_modifier(hero, Modifier(
+            modifier_id="M", name="M", modifier_type="buff", duration=3,
+            stack_mode="multiple", stacks=2, max_stack=5))
+        assert seen[0] == 3, "首次主件事件读主件 stacks=3"
+        assert seen[-1] == 2, "额外实例事件读实例 stacks=2（非主件 3）"
+
+
 class TestGainResourceSourceAndMaxHpOf:
     def test_source_event_channel_records_provenance(self):
         """gain_resource source '$event.<字段>'：provenance 记事件方（Future 消耗=行动队友族）."""
