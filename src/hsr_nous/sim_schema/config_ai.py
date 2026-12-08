@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import copy
+from functools import lru_cache
 from typing import Any, Dict, Iterable, Optional
 
 #: 上游 MonsterTemplateConfig.Rank → ConfigAI CompareValue 数值枚举。
@@ -96,8 +97,13 @@ def _signed_int32(value: int) -> int:
     return value - 0x100000000 if value >= 0x80000000 else value
 
 
+@lru_cache(maxsize=None)
 def dynamic_value_hash(text: str) -> int:
-    """上游 DynamicHashes 的 .NET Framework 字符串哈希（AISequence 三值实证）."""
+    """上游 DynamicHashes 的 .NET Framework 字符串哈希（AISequence 三值实证）.
+
+    纯函数（text→int32），敌人编译反复对同一键名求哈希（profile 8.98M 次/112s）——
+    lru_cache  memoize，键名集合有限（游戏数据键），无界缓存安全。
+    """
     hash1 = hash2 = 5381
     for index in range(0, len(text), 2):
         hash1 = _signed_int32((hash1 << 5) + hash1) ^ ord(text[index])
