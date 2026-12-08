@@ -1621,7 +1621,7 @@ class HookRuntime:
                     raise ValueError("条件循环超过安全上限 10000 轮（谓词未收敛）")
                 nested_payload = {**payload, "loop_index": index}
                 for nested in eff.get("effects") or []:
-                    self._run_hook_effect(st, nested, nested_payload)
+                    self._run_hook_effect(st, nested, nested_payload, updates)
                 index += 1
             return
         count = self._hook_amount(eff["count"], st, payload)
@@ -1632,7 +1632,7 @@ class HookRuntime:
         for index in range(int(count)):
             nested_payload = {**payload, "loop_index": index}
             for nested in eff.get("effects") or []:
-                self._run_hook_effect(st, nested, nested_payload)
+                self._run_hook_effect(st, nested, nested_payload, updates)
 
 
     def _h_record_formation_index(self, st, eff, payload, updates):

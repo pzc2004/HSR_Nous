@@ -942,6 +942,49 @@ class TestHookDamageBeforeTakeDamageWaterfall:
         assert eng.state.total_damage == total0, "真伤同样被 Barrier 免伤且不入账"
 
 
+class TestLoopEffectsUpdatesPropagation:
+    """loop_effects 嵌套效果须继承 updates（B 档 L31）：循环内 cancel_event/modify_amount
+    旧不传 updates → 静默失效（waterfall 免死/减伤在循环里写不进）。"""
+
+    def test_count_loop_modify_amount_reaches_updates(self):
+        eng = _au_engine()
+        hero = eng.state.actors["hero"]
+        updates: dict = {}
+        eng._run_hook_effect(hero, {
+            "effect_type": "loop_effects", "count": 1,
+            "effects": [{"effect_type": "modify_amount", "amount": 0.0}],
+        }, {}, updates)
+        assert updates.get("amount") == 0.0, "循环内 modify_amount 须写进 updates"
+
+    def test_count_loop_cancel_event_reaches_updates(self):
+        eng = _au_engine()
+        hero = eng.state.actors["hero"]
+        updates: dict = {}
+        eng._run_hook_effect(hero, {
+            "effect_type": "loop_effects", "count": 1,
+            "effects": [{"effect_type": "cancel_event"}],
+        }, {}, updates)
+        assert updates.get("cancel") is True, "循环内 cancel_event 须写进 updates"
+
+    def test_condition_loop_modify_amount_reaches_updates(self):
+        eng = _au_engine()
+        hero = eng.state.actors["hero"]
+        updates: dict = {}
+        # 条件循环：dynamic_of 读 _loop_probe，首轮写 0 终止（一次迭代）
+        eng._enemy_policy_state.setdefault("hero", {}).setdefault(
+            "dynamic_values", {})["_loop_probe"] = 1.0
+        eng._run_hook_effect(hero, {
+            "effect_type": "loop_effects",
+            "condition": "dynamic_of($self.actor_id, '_loop_probe')",
+            "effects": [
+                {"effect_type": "modify_amount", "amount": 7.0},
+                {"effect_type": "set_dynamic_value", "target": "self",
+                 "dynamic_key": "_loop_probe", "amount": 0},
+            ],
+        }, {}, updates)
+        assert updates.get("amount") == 7.0, "条件循环内 modify_amount 须写进 updates"
+
+
 class TestGainResourceSourceAndMaxHpOf:
     def test_source_event_channel_records_provenance(self):
         """gain_resource source '$event.<字段>'：provenance 记事件方（Future 消耗=行动队友族）."""
