@@ -33,6 +33,7 @@ from hsr_nous.sim_schema.effect_types import (
     POLICY_SELECTOR_DICT_TYPES,
     POLICY_TARGET_SELECTORS,
 )
+from hsr_nous.sim_schema.expression import parse
 # 模板根唯一事实源在 sim_schema/templates.py（此处 re-export：adapters 侧受边界闸
 # 限制只能 import sim_schema，本模块与 stage_compiler 历史引用路径保持不变）
 from hsr_nous.sim_schema.templates import RUNTIME_TEMPLATE_ROOTS
@@ -145,7 +146,7 @@ _MODIFIER_SPEC_KEYS = frozenset({
     "enable_if", "stat_exprs", "override_exprs",  # 条件光环（04_modifier §4.16 已落地原语）
     "hit_stat_exprs",  # 命中域表达式值（04_modifier §hit_condition——per-hit 值槽）
     "weakness_add", "weakness_override", "secret_weakness", "protected_weakness", "grants_immune", "behavior_flags",
-    "tick_anchor", "effect_scope", "hp_lock", "allow_negative_hp", "block_damage", "fixed_hp_bars", "revive_percent", "moon_cocoon",
+    "tick_anchor", "effect_scope", "hp_lock", "lock_threshold", "allow_negative_hp", "block_damage", "fixed_hp_bars", "revive_percent", "moon_cocoon",
     "forced_taunt", "toughness_lock", "custom_unselectable", "lock_on", "prevent_action", "locked_action_types", "remove_on_source_death", "remove_on_source_exit", "shield", "target", "target_resource",
     "max_override", "dynamic_values", "debuff_kind", "control_kind", "on_apply", "on_remove",
     "dot_element", "dot_ratio", "dot_ratio_expr", "dot_base_chance",  # DoT 运行时载体（modifier_type=="dot"——dot_source_atk/dot_snapshot_ctx 由引擎施加时结算，不经声明；dot_ratio/dot_base_chance 字符串值走 param() 取档，hook 侧现场求值烘焙）
@@ -1861,8 +1862,9 @@ class BuildCompiler:
                 stacklevel=3,
             )
         # shield 结构槽 param() 取档（三月七 1304 护盾随档实证）：scaling/flat
-        # （与 cap 的 scaling/flat）字符串值先替换；**只收数值/param 字面量**——替换后仍非
-        # 字面量=表达式槽未接线，编译期炸指路（护盾公式形状走 scaling+flat 声明，不写表达式）
+        # （与 cap 的 scaling/flat）字符串值先替换。scaling **只收数值/param 字面量**
+        # （替换后仍非字面量=编译期炸指路）；flat 收数值/param 字面量**或动态值表达式**
+        # （敌人 InitShield 读运行时动态值——白名单校验后保留，_attach_shield 现场求值）
         if sh is not None:
             for blk in ([sh] + ([sh["cap"]] if isinstance(sh.get("cap"), dict) else [])):
                 b_where = f"{where} shield" + (" cap" if blk is not sh else "")
@@ -1873,9 +1875,11 @@ class BuildCompiler:
                         try:
                             blk[key] = float(v2)
                         except ValueError:
-                            raise ValueError(
-                                f"{b_where} 的 {key} 是数值/param 字面量槽——替换后仍非字面量"
-                                f"（实得 {v2!r}；表达式槽未接线，护盾公式走 scaling+flat 声明）") from None
+                            # 动态盾值表达式槽（敌人 InitShield 读运行时动态值，如
+                            # 1.5*dynamic_of($self.actor_id,'CasterBaseAttack')）——白名单
+                            # 校验后保留字符串，运行时 _attach_shield 以施加者语境现场求值
+                            parse(v2, layer="effect")
+                            blk[key] = v2
                 for stat, v in list((blk.get("scaling") or {}).items()):
                     if isinstance(v, str):
                         v2 = sub(v, where=f"{b_where} scaling[{stat!r}]")
@@ -1912,12 +1916,15 @@ class BuildCompiler:
             value = spec.get(field)
             if isinstance(value, str):
                 value = sub(value, where=f"{where} {field}")
-                spec[field] = value
                 try:
-                    self.expr.compile(value, layer="effect")
-                except Exception as e:
-                    raise ValueError(f"{where} 的 {field} 表达式非法：{e}") from e
-                _check_self_ns_fields(value, where=f"{where} {field}", extra=extra_self_fields)
+                    spec[field] = int(float(value))
+                except ValueError:
+                    # 数值/param 字面量槽：运行期 _parse_duration / max_stack 直接 int()，
+                    # 无任何通道现场求值（hook apply_modifier 也不烘焙这两槽）——残留表达式
+                    # 编译期拒指路，不放到运行期 int(表达式串) 崩（复查 B#34）
+                    raise ValueError(
+                        f"{where} 的 {field} 是数值/param 字面量槽——无运行期表达式求值"
+                        f"（实得 {value!r}）") from None
         dur = spec.get("duration")
         if isinstance(dur, dict):
             d_where = f"{where} duration"
@@ -1995,21 +2002,23 @@ class BuildCompiler:
             if not isinstance(on_apply, list):
                 raise ValueError(f"{where} 的 on_apply 须为 effects 数组")
             self._validate_effects(on_apply, f"{where} on_apply",
-                                   extra_self_fields=extra_self_fields, param_ctx=param_ctx)
+                                   extra_self_fields=extra_self_fields, param_ctx=param_ctx,
+                                   is_nested=True)
         on_remove = spec.get("on_remove")
         if on_remove is not None:
             if not isinstance(on_remove, list):
                 raise ValueError(f"{where} 的 on_remove 须为 effects 数组")
             self._validate_effects(on_remove, f"{where} on_remove",
                                    extra_self_fields=extra_self_fields, param_ctx=param_ctx,
-                                   event_ns="after_remove_modifier")
+                                   event_ns="after_remove_modifier", is_nested=True)
 
     def _validate_effects(self, effects: List[Dict[str, Any]], source_desc: str,
                           extra_self_fields: Sequence[str] = (),
                           param_ctx: Optional[_SkillParams] = None,
                           resources_ctx: Optional[Dict[str, Any]] = None,
                           resource_writes: Container[str] = (),
-                          event_ns: Optional[str] = None) -> None:
+                          event_ns: Optional[str] = None,
+                          is_nested: bool = False) -> None:
         """hook effects 编译期闸（与引擎侧 _run_hook_effect（sim/hooks.py HookRuntime）同读 effect_types 单一事实源）.
 
         三道：effect_type 白名单（未实现=编译期炸）→ 参数键 diff（错拼静默丢的防线）
@@ -2056,7 +2065,7 @@ class BuildCompiler:
                 self._validate_effects(
                     nested, f"{e_desc} loop_effects", extra_self_fields=extra_self_fields,
                     param_ctx=param_ctx, resources_ctx=resources_ctx,
-                    resource_writes=resource_writes, event_ns=event_ns)
+                    resource_writes=resource_writes, event_ns=event_ns, is_nested=True)
             if t == "random_choice":
                 options = eff.get("options") or []
                 if not options:
@@ -2213,6 +2222,13 @@ class BuildCompiler:
                     raise ValueError(f"{e_desc} set_modifier_dynamic_value 的 mode 须为 set/add")
             if t == "once_per_battle" and not str(eff.get("latch_id", "")).strip():
                 raise ValueError(f"{e_desc} once_per_battle 的 latch_id 不能为空")
+            if t == "once_per_battle" and is_nested:
+                # spec（05_effects §once_per_battle）：战斗级 latch 置于 hook 效果列表
+                # 首位（顶层），语义=终止当前 hook 剩余效果；嵌套（loop_effects/on_apply/
+                # on_remove）无 _h_once_per_battle 分发会运行期炸，编译期拒（不臆造嵌套语义）
+                raise ValueError(
+                    f"{e_desc} once_per_battle 须置于 hook 效果列表首位（顶层），"
+                    "不支持嵌套于 loop_effects/on_apply/on_remove")
             if t == "absorb_modifier":
                 if not str(eff.get("modifier_name", "")).strip():
                     raise ValueError(f"{e_desc} absorb_modifier 的 modifier_name 不能为空")
@@ -2225,7 +2241,12 @@ class BuildCompiler:
                 raise ValueError(
                     f"{e_desc} 的 resource_id 'energy' 是内建资源——能量走 gain_energy 钩"
                     f" / action 层 energy_gain（1210 桂乃芬实证——1004/1103 同口径）")
-            for target_slot in ("target", "amount_target", "owner"):
+            # 选择器槽全集 = 运行期 _hook_target_states 消费的槽（复查 B#51：旧只验
+            # target/amount_target/owner，caster/heal_target/near_target/param_entity/
+            # reference 漏验 → 非法选择器编译通过、战中炸）。各槽仅所属 effect 声明，
+            # eff.get 缺省 None 自动跳过，全集枚举不误伤。
+            for target_slot in ("target", "amount_target", "owner", "caster",
+                                "heal_target", "near_target", "param_entity", "reference"):
                 target_sel = eff.get(target_slot)
                 if target_sel is None:
                     continue

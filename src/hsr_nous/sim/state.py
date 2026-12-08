@@ -128,6 +128,7 @@ class Modifier:
     effect_scope: str = "self"  # 数值作用范围：self（默认，仅携带者）/ team（光环——挂源辐射全队，阮梅弦外音/缇宝族；计时仍走 tick_anchor）
     # ---- 生存处置件（受击链末段分工，条目自枚举；详见 engine._check_death docstring）----
     hp_lock: bool = False        # 锁血：HP 不会降至 1 以下（伤害照算、致命留 1 血；区别于免死 cancel 与复活回拉）
+    lock_threshold: float = 0.0  # 锁血地板比例（>0 时 HP 钳到 MaxHP×本值，不论是否致死——敌人 LockHP 比例阈值；0=布尔钳 1 老口径）
     allow_negative_hp: bool = False  # 允许负 HP 存活：父件存在时不做真死定论
     block_damage: bool = False   # 一次性免伤 Barrier：下次受击 amount=0 并消耗，目标侧结算
     fixed_hp_bars: int = 0       # 固定 HP 条数：>0 时每段伤害固定扣 1/N 条（N 为本值）
@@ -156,6 +157,11 @@ class Modifier:
             "duration": self.duration,
             "stacks": self.stacks,
             "source_id": self.source_id,
+            # 等价比对补全（复查 B#45）：multiple 额外实例与动态值旧漏投影 → 两局在这些
+            # 维度分歧查不出。dynamic_values 运行期为 JSON 纯值（save 同 _CODEC_PLAIN）。
+            "dynamic_values": {k: (round(v, 4) if isinstance(v, float) else v)
+                               for k, v in sorted(self.dynamic_values.items())},
+            "instances": [inst.snapshot() for inst in self.instances],
         }
 
 
@@ -254,6 +260,8 @@ class ActorState:
                                for e in self.banger_entries],
             "state": self.state_config.state if self.state_config else "normal",
             "shields": [s.snapshot() for s in self.shields],
+            # 行动条锁进投影（复查 B#45）：来源/方向白名单是战斗状态，两局等价须可见
+            "action_delay_locks": {k: dict(v) for k, v in sorted(self.action_delay_locks.items())},
         }
 
 

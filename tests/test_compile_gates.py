@@ -871,6 +871,25 @@ class TestShieldBlockGates:
         assert c is not None
 
 
+    def test_flat_dynamic_expr_compiles(self):
+        """flat 动态值表达式槽接线（敌人 InitShield 读运行时动态值）：编译放行、保留表达式."""
+        c = compile_encounter(self._with_shield(
+            {"flat": "1.5 * dynamic_of($self.actor_id, 'CasterBaseAttack')"}), _stage())
+        assert c is not None
+
+    def test_flat_invalid_expr_rejected(self):
+        """flat 表达式仍过白名单闸：非法函数编译期炸（不静默放运行期）."""
+        with pytest.raises(ValueError):
+            compile_encounter(self._with_shield(
+                {"flat": "1.5 * nope_func($self.actor_id)"}), _stage())
+
+    def test_scaling_expr_still_literal_only(self):
+        """scaling 仍只收数值/param 字面量（动态值走 flat 表达式槽，不开 scaling）."""
+        with pytest.raises(ValueError, match="字面量槽"):
+            compile_encounter(self._with_shield(
+                {"scaling": {"atk": "dynamic_of($self.actor_id, 'X')"}}), _stage())
+
+
 class TestResRefGate:
     """res_<rid> 平铺键对账闸：hook condition 与 effects 表达式槽引用的资源须已声明——
     错拼进 B8 运行期按不触发=静默写废（万敌 res__charge 病灶实证：编译放行冒烟绿、
@@ -1289,3 +1308,107 @@ class TestMaxActionValueDefaultF26:
         st["stage"]["termination"] = {"mode": "fixed_av"}  # 省略 max_action_value
         c = compile_encounter(_build(), st, template_roots=TEST_TEMPLATE_ROOTS)
         assert c.stage.max_action_value == float(TerminationConfig.max_action_value)
+
+
+class TestOncePerBattlePlacement:
+    """once_per_battle 须置 hook 效果列表首位（顶层，05_effects §once_per_battle）。
+
+    嵌套（loop_effects/on_apply/on_remove）运行期无 _h_once_per_battle 分发会炸；
+    编译期拒嵌套，不臆造嵌套语义（复查档 A①）。
+    """
+
+    def test_top_level_accepted(self):
+        BuildCompiler()._validate_effects(
+            [{"effect_type": "once_per_battle", "latch_id": "x"}], "t")
+
+    def test_nested_in_loop_effects_rejected(self):
+        with pytest.raises(ValueError, match="once_per_battle 须置于"):
+            BuildCompiler()._validate_effects([{
+                "effect_type": "loop_effects", "count": 2,
+                "effects": [{"effect_type": "once_per_battle", "latch_id": "x"}],
+            }], "t")
+
+
+class TestStageScalingExpressionValidation:
+    """关卡敌人倍率/削韧表达式编译期白名单校验（复查档 A④）。
+
+    旧 _scaling_number 保留任意非数值串不做编译校验 → 非法表达式过关卡编译、
+    战中 _resolve_dynamic_action_scaling 物化崩。改为 layer="effect" 白名单校验
+    （与运行时 _hook_amount 物化同层），非法编译期炸；合法动态表达式保留待物化。
+    """
+
+    def test_illegal_scaling_expression_rejected(self):
+        from hsr_nous.sim.compile.stage_compiler import _scaling_number
+        with pytest.raises(ValueError):
+            _scaling_number("atk *")
+
+    def test_legal_expression_preserved_and_numeric_folded(self):
+        from hsr_nous.sim.compile.stage_compiler import _scaling_number
+        assert _scaling_number("$self.atk * 0.5") == "$self.atk * 0.5"
+        assert _scaling_number("3.0") == 3.0
+        assert _scaling_number(2) == 2.0
+
+
+class TestEffectExprSlotsCompleteness:
+    """B#40：drain_ratio / summon_id_source / value 三槽补登记 EFFECT_EXPR_SLOTS。
+
+    三槽均经 _hook_amount 现场求值，旧漏登记 → 非法表达式过编译、战中崩；
+    补登记后同受编译期 param 替换 + 白名单校验（与 amount 等槽同口径）。
+    """
+
+    def test_emit_custom_event_value_expression_validated(self):
+        with pytest.raises(ValueError):
+            BuildCompiler()._validate_effects([{
+                "effect_type": "emit_modifier_custom_event", "target": "self",
+                "event_type": 1, "value": "atk *"}], "t")
+
+    def test_drain_ratio_expression_validated(self):
+        with pytest.raises(ValueError):
+            BuildCompiler()._validate_effects([{
+                "effect_type": "drain_hp", "target": "self",
+                "amount": 100, "drain_ratio": "atk *"}], "t")
+
+
+class TestDurationMaxStackLiteralSlot:
+    """B#34：duration/max_stack 是数值/param 字面量槽——运行期 _parse_duration/max_stack
+    直接 int()，无通道现场求值（hook 也不烘焙）；残留表达式编译期拒，不放运行期崩。"""
+
+    def test_duration_expression_rejected(self):
+        with pytest.raises(ValueError, match="duration.*字面量槽"):
+            BuildCompiler()._validate_modifier_spec(
+                {"modifier_id": "M", "name": "m", "modifier_type": "buff",
+                 "duration": "$self.atk * 0.01"}, "t")
+
+    def test_max_stack_expression_rejected(self):
+        with pytest.raises(ValueError, match="max_stack.*字面量槽"):
+            BuildCompiler()._validate_modifier_spec(
+                {"modifier_id": "M", "name": "m", "modifier_type": "buff",
+                 "duration": 2, "max_stack": "$self.atk"}, "t")
+
+    def test_numeric_duration_accepted(self):
+        BuildCompiler()._validate_modifier_spec(
+            {"modifier_id": "M", "name": "m", "modifier_type": "buff",
+             "duration": "2", "max_stack": "3"}, "t")
+
+
+class TestSelectorSlotGateCompleteness:
+    """B#51：选择器闸须覆盖全部 _hook_target_states 消费槽——旧只验 target/amount_target/
+    owner，caster/heal_target/near_target/param_entity/reference 漏验，非法选择器编译过战中炸。"""
+
+    def test_near_target_unknown_selector_rejected(self):
+        with pytest.raises(ValueError, match="near_target 选择器"):
+            BuildCompiler()._validate_effects([{
+                "effect_type": "set_action_delay", "amount": 0,
+                "near_target": "bogus_selector"}], "t")
+
+    def test_caster_unknown_selector_rejected(self):
+        with pytest.raises(ValueError, match="caster 选择器"):
+            BuildCompiler()._validate_effects([{
+                "effect_type": "trigger_action", "action_id": "x",
+                "caster": "bogus_selector"}], "t")
+
+    def test_reference_unknown_selector_rejected(self):
+        with pytest.raises(ValueError, match="reference 选择器"):
+            BuildCompiler()._validate_effects([{
+                "effect_type": "set_team_location", "position": "after",
+                "reference": "bogus_selector"}], "t")

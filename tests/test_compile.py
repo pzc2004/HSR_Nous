@@ -96,6 +96,29 @@ class TestCompileEndToEnd:
         assert st2.modifiers["INIT_BUF"].duration == 2, \
             "第二台引擎开局 duration 必须为原值 2（不是第一台 tick 残骸）"
 
+    def test_initial_modifier_mutable_containers_isolated(self):
+        """初始 modifier 的 instances/dynamic_values 也逐引擎拷贝——旧 replace 浅拷
+        致两容器与 compiled 资产共享，一局叠层/动态值流入另一局同 compiled 引擎。"""
+        from dataclasses import replace
+        from hsr_nous.sim.state import Modifier
+        compiled = compile_encounter(HERO_YAML, STAGE_YAML)
+        compiled = replace(compiled, modifiers_by_actor={"hero": [Modifier(
+            modifier_id="INIT_BUF", name="初始增益", modifier_type="buff",
+            duration=99, dispellable=False, stack_mode="multiple")]})
+        asset = compiled.modifiers_by_actor["hero"][0]
+        eng1 = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED, initial_energy_ratio=0.0)
+        eng1.setup()
+        m1 = eng1.state.actors["hero"].modifiers["INIT_BUF"]
+        assert m1.instances is not asset.instances, "instances 容器须逐引擎拷贝"
+        assert m1.dynamic_values is not asset.dynamic_values, "dynamic_values 容器须逐引擎拷贝"
+        m1.instances.append(Modifier(modifier_id="EXTRA", name="x", modifier_type="buff"))
+        m1.dynamic_values["k"] = 1.0
+        assert not asset.instances and not asset.dynamic_values, "编译资产不得被就地改"
+        eng2 = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED, initial_energy_ratio=0.0)
+        eng2.setup()
+        m2 = eng2.state.actors["hero"].modifiers["INIT_BUF"]
+        assert not m2.instances and not m2.dynamic_values, "第二局不带第一局 phantom 叠层/动态值"
+
 
 class TestSugarDesugar:
     """v0.3 糖 API 三用例（per_turn/custom_reset/未知窗口）已随 51993a1 糖重写退役——

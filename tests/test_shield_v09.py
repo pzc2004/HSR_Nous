@@ -62,6 +62,40 @@ def _hit_ally(eng):
     eng._execute_action(eng.state.actors["e"], _enemy_atk())
 
 
+class TestShieldFlatExpr:
+    """盾 flat 动态值表达式槽（敌人 InitShield 读运行时动态值）：编译期保留表达式、
+    施加时以施加者语境（$self=source）求值。实证：Shell 盾=1.5×CasterBaseAttack、
+    Sunday LightTeam=4.0×韧性计数器×基础攻击——适配器已产表达式，旧编译闸拒
+    「表达式槽未接线」，本次接线（build_compiler flat 闸 + _attach_shield 求值）。
+    """
+
+    def test_flat_arith_expr_resolved_at_attach(self):
+        eng = _engine()
+        st = eng.state.actors["h"]
+        eng._apply_modifier_spec(st, _shield_spec("SH_E", "2.0 * 500"), st)
+        assert st.shields[0].remaining == 1000.0
+
+    def test_flat_dynamic_of_caster_base_attack(self):
+        eng = _engine()
+        st = eng.state.actors["e"]
+        eng._enemy_policy_state.setdefault("e", {}).setdefault(
+            "dynamic_values", {})["CasterBaseAttack"] = 1000.0
+        eng._apply_modifier_spec(
+            st, _shield_spec("SH_DYN", "1.5 * dynamic_of($self.actor_id, 'CasterBaseAttack')"), st)
+        assert st.shields[0].remaining == 1500.0
+
+    def test_flat_expr_binds_self_to_caster_not_target(self):
+        """盾给队友、值读施加者动态值（$self=source 施加者，非 target 受盾者）."""
+        eng = _engine()
+        src = eng.state.actors["e"]
+        tgt = eng.state.actors["h"]
+        eng._enemy_policy_state.setdefault("e", {}).setdefault(
+            "dynamic_values", {})["CasterBaseAttack"] = 800.0
+        eng._apply_modifier_spec(
+            tgt, _shield_spec("SH_X", "dynamic_of($self.actor_id, 'CasterBaseAttack')"), src)
+        assert tgt.shields[0].remaining == 800.0
+
+
 class TestModifyShieldBreakF12:
     def test_set_zero_triggers_break_cascade(self):
         """F12：modify_shield 设 0 走破裂级联——盾离场 + 关联 modifier 摘 + shield_broken."""

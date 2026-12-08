@@ -40,7 +40,7 @@ cancel 只写当前 attempt 的独立取消请求，并产生 cancel_requested �
 
 事件包含稳定 event_id、task_id、attempt、kind、status、时间和可选 contract/report 引用。候选完成、取消请求和任务终局均可产生事件；每次终局 attempt 必须有明确的 completed/failed/cancelled 事件。
 
-`wait(task_id, after_event_id, timeout_s)` 在服务端等待新事件：有事件立即返回，超时只返回当前快照。事件按 cursor 增量读取且不按单一消费者删除，多个读取方可以收到同一通知，worker/MCP 退出后仍可恢复读取。
+`wait(task_id, after_event_id, timeout_s)` 在服务端等待新事件：有事件立即返回，超时只返回当前快照。终态迁移在同一个 `state.lock` 临界区内写入任务状态并幂等发射终局事件，`wait` 也在同一状态锁下读取，正常路径不会暴露中间态。若进程在两次写入之间崩溃，或旧任务已有终态但缺事件，`wait` 会用幂等 `emit` 补写恢复。事件按 cursor 增量读取且不按单一消费者删除，多个读取方可以收到同一通知，worker/MCP 退出后仍可恢复读取。增量调用方仍需跨轮累计事件，不能假定终局事件必在最后一次响应中。
 
 completed 事件只携带报告身份，宿主仍须独立重算。当前 one-shot DSH 通过 wait 工具或宿主等待器接收通知；已退出进程的主动消息推送不冒充为已实现能力。
 

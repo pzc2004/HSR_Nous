@@ -90,3 +90,33 @@ class TestDeathImmunity:
         st = state.actors["1408"]
         assert used["flag"] is True
         assert not st.alive, "第二次致死攻击应正常死亡"
+
+
+def test_allow_negative_hp_removal_rechecks_death():
+    """B#37：负血放行件驱散后复检死亡——件在场 HP≤0 存活，摘除后 HP≤0 须真死。"""
+    from hsr_nous.sim.state import Modifier
+    eng, _ = _engine(av=100.0)
+    st = eng.state.actors["1408"]
+    eng._apply_modifier(st, Modifier(
+        modifier_id="NEG_HP", name="负血放行", modifier_type="buff",
+        duration=2, dispellable=False, allow_negative_hp=True))
+    st.current_hp = -500.0
+    eng._check_death(st, "boss")
+    assert st.alive, "allow_negative_hp 件在场：HP 负仍存活"
+    eng._remove_modifier(st, "NEG_HP", "dispel")
+    assert not st.alive, "负血件驱散后 HP≤0 须复检真死（旧无复检仍 alive）"
+
+
+def test_allow_negative_hp_expiry_rechecks_death():
+    """B#37：负血放行件到期（_remove_instance 路径）同样复检死亡。"""
+    from hsr_nous.sim.state import Modifier
+    eng, _ = _engine(av=100.0)
+    st = eng.state.actors["1408"]
+    eng._apply_modifier(st, Modifier(
+        modifier_id="NEG_HP", name="负血放行", modifier_type="buff",
+        duration=1, dispellable=False, allow_negative_hp=True))
+    st.current_hp = -500.0
+    eng._check_death(st, "boss")
+    assert st.alive
+    eng._tick_modifiers(st)  # duration 1→0 到期摘除 → 复检
+    assert not st.alive, "负血件到期后 HP≤0 须复检真死"

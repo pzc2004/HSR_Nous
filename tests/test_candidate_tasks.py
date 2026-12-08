@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 import signal
 import time
+from dataclasses import replace
 
 import pytest
 
@@ -50,6 +51,45 @@ def test_candidate_task_background_completion_events_and_dedup(tmp_path):
         final["task_id"], after_event_id=completed[0].event_id, timeout_s=0
     )["events"] == []
     assert CandidateTaskManager(store).read(final["task_id"])["report_id"] == final["report_id"]
+
+
+def test_candidate_task_terminal_transition_emits_event_immediately(tmp_path):
+    manager = CandidateTaskManager(ArtifactStore(tmp_path / "artifacts"))
+    task = manager.tasks.create(make_candidate_set((600.0, 550.0)))
+    task = manager.tasks.transition(
+        task,
+        "completed",
+        artifact_status="complete",
+        report_id="report-1",
+        note="terminal transition",
+    )
+    events = manager.tasks.events(task.task_id)
+    assert [(event.kind, event.status, event.report_id) for event in events] == [
+        ("completed", "completed", "report-1"),
+    ]
+
+
+def test_candidate_task_wait_repairs_missing_terminal_event(tmp_path):
+    manager = CandidateTaskManager(ArtifactStore(tmp_path / "artifacts"))
+    task = manager.tasks.create(make_candidate_set((600.0, 550.0)))
+    task = replace(
+        task,
+        status="completed",
+        artifact_status="complete",
+        report_id="report-1",
+        revision=task.revision + 1,
+    )
+    manager.tasks.write(task)
+    assert manager.tasks.events(task.task_id) == []
+
+    waited = manager.wait(task.task_id, timeout_s=0)
+    assert waited["task"]["status"] == "completed"
+    assert [event["kind"] for event in waited["events"]] == ["completed"]
+    assert waited["events"][0]["report_id"] == "report-1"
+
+    event_ids = [event.event_id for event in manager.tasks.events(task.task_id)]
+    manager.wait(task.task_id, timeout_s=0)
+    assert [event.event_id for event in manager.tasks.events(task.task_id)] == event_ids
 
 
 def test_candidate_task_cancel_resume_preserves_partial_evidence(tmp_path):

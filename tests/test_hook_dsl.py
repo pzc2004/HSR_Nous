@@ -882,6 +882,66 @@ class TestTrueDamageCategory:
         assert hit and hit[-1].get("damage_type") == "ice"
 
 
+class TestHookDamageBeforeTakeDamageWaterfall:
+    """hook 三分支伤害同走 before_take_damage 瀑布（23 章 §23.4：结算后、护盾/扣血前
+    发射；waterfall 改写后的 amount 是后续扣账唯一来源）。免死 cancel / 分摊减伤 /
+    一次性免伤 Barrier 三条保护曾只对直伤分支生效，欢愉/真伤·Atrophy 分支整体绕过。
+    """
+
+    def test_elation_hook_damage_blocked_by_barrier(self):
+        from hsr_nous.sim.state import Modifier
+
+        eng = _au_engine()
+        hero, e1 = eng.state.actors["hero"], eng.state.actors["e1"]
+        e1.modifiers["BARRIER"] = Modifier(
+            modifier_id="BARRIER", name="Barrier", modifier_type="buff", block_damage=True)
+        hp0, total0 = e1.current_hp, eng.state.total_damage
+        eng._run_hook_effect(hero, {
+            "effect_type": "deal_damage", "name": "欢愉附伤", "target": "enemy_first",
+            "category": "elation", "damage_type": "fire", "amount": 2.0}, {})
+        assert e1.current_hp == hp0, "欢愉 hook 伤害须被一次性免伤 Barrier 挡下"
+        assert "BARRIER" not in e1.modifiers, "Barrier 须被本次命中消耗"
+        assert eng.state.total_damage == total0, "免伤命中不入总伤账"
+
+    def test_elation_hook_damage_cancelled_by_death_immunity(self):
+        eng = _au_engine()
+        hero, e1 = eng.state.actors["hero"], eng.state.actors["e1"]
+        eng.bus.subscribe_waterfall(
+            "before_take_damage", lambda _et, _p, _ctx: {"cancel": True})
+        hp0, log0 = e1.current_hp, len(eng.state.log)
+        eng._run_hook_effect(hero, {
+            "effect_type": "deal_damage", "name": "欢愉附伤", "target": "enemy_first",
+            "category": "elation", "damage_type": "fire", "amount": 2.0}, {})
+        assert e1.current_hp == hp0, "cancel 的欢愉 hook 伤害不扣血"
+        assert len(eng.state.log) == log0, "cancel 的命中不落伤害日志"
+
+    def test_elation_hook_damage_amount_rewrite_is_accounting_source(self):
+        eng = _au_engine()
+        hero, e1 = eng.state.actors["hero"], eng.state.actors["e1"]
+        eng.bus.subscribe_waterfall(
+            "before_take_damage", lambda _et, _p, _ctx: {"amount": 0.0})
+        hp0, total0 = e1.current_hp, eng.state.total_damage
+        eng._run_hook_effect(hero, {
+            "effect_type": "deal_damage", "name": "欢愉附伤", "target": "enemy_first",
+            "category": "elation", "damage_type": "fire", "amount": 2.0}, {})
+        assert e1.current_hp == hp0 and eng.state.total_damage == total0, (
+            "waterfall 改写后的 amount 是后续扣账唯一来源（减伤归零不带幻影伤害）")
+
+    def test_true_hook_damage_blocked_by_barrier(self):
+        from hsr_nous.sim.state import Modifier
+
+        eng = _au_engine()
+        hero, e1 = eng.state.actors["hero"], eng.state.actors["e1"]
+        e1.modifiers["BARRIER"] = Modifier(
+            modifier_id="BARRIER", name="Barrier", modifier_type="buff", block_damage=True)
+        hp0, total0 = e1.current_hp, eng.state.total_damage
+        eng._run_hook_effect(hero, {
+            "effect_type": "deal_damage", "name": "结界真伤", "target": "enemy_first",
+            "category": "true", "damage_type": "true", "amount": 1200}, {})
+        assert e1.current_hp == hp0 and "BARRIER" not in e1.modifiers
+        assert eng.state.total_damage == total0, "真伤同样被 Barrier 免伤且不入账"
+
+
 class TestGainResourceSourceAndMaxHpOf:
     def test_source_event_channel_records_provenance(self):
         """gain_resource source '$event.<字段>'：provenance 记事件方（Future 消耗=行动队友族）."""

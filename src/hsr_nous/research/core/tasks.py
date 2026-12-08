@@ -134,9 +134,11 @@ class CandidateTaskStore:
         error: str | None = None,
         note: str,
     ) -> CandidateTask:
+        """状态迁移；终态迁移在同一状态锁临界区内幂等写入终局事件。"""
         with _locked(self.task_dir(task.task_id) / "control" / "state.lock"):
             current = self.read(task.task_id)
             if current.status in _TERMINAL:
+                self.emit(current, current.status)
                 return current
             if current.status == "cancel_requested" and status == "running":
                 return current
@@ -156,7 +158,10 @@ class CandidateTaskStore:
                     "note": note,
                 }),
             )
-            return self.write(updated)
+            written = self.write(updated)
+            if written.status in _TERMINAL:
+                self.emit(written, written.status)
+            return written
 
     def emit(
         self,
@@ -363,11 +368,10 @@ class CandidateTaskManager:
         try:
             pid = self._launcher(task, log_path)
         except Exception as error:
-            failed = self.tasks.transition(
+            self.tasks.transition(
                 task, "failed", error=f"{type(error).__name__}: {error}",
                 note="worker launch failed",
             )
-            self.tasks.emit(failed, "failed")
             return
         self.tasks.write_worker(task, pid=pid, attempt=task.attempt, started_at=_now())
 
@@ -393,7 +397,6 @@ class CandidateTaskManager:
                 task, "failed", error="worker exited before a terminal event",
                 note="stale worker reconciled",
             )
-            self.tasks.emit(task, "failed")
         return task
 
     def start(self, candidate_set: CandidateSet) -> dict[str, Any]:
@@ -479,7 +482,6 @@ class CandidateTaskManager:
                     task, "cancelled", error="cancelled before execution",
                     note="candidate task cancelled",
                 )
-                self.tasks.emit(task, "cancelled")
                 return self.tasks.view(task)
             task = self.tasks.transition(task, "running", note="candidate worker started")
             self.tasks.emit(task, "started")
@@ -507,13 +509,11 @@ class CandidateTaskManager:
                 task = self.tasks.transition(
                     task, "cancelled", error=str(error), note="candidate task cancelled safely",
                 )
-                self.tasks.emit(task, "cancelled")
             except Exception as error:
                 task = self.tasks.transition(
                     task, "failed", error=f"{type(error).__name__}: {error}",
                     note="candidate worker failed; retained evidence preserved",
                 )
-                self.tasks.emit(task, "failed")
             else:
                 status = "completed" if report["status"] in {"accepted", "inconclusive"} else "failed"
                 task = self.tasks.transition(
@@ -524,7 +524,6 @@ class CandidateTaskManager:
                     error=None if status == "completed" else "all candidates failed",
                     note="candidate report composed",
                 )
-                self.tasks.emit(task, status, report_id=report["report_id"])
             return self.tasks.view(task)
 
     def wait(
@@ -538,13 +537,18 @@ class CandidateTaskManager:
             raise ValueError("timeout_s must be between 0 and 300")
         deadline = time.monotonic() + timeout_s
         while True:
-            task = self._reconcile(self.tasks.read(task_id))
-            events = self.tasks.events(task_id, after_event_id)
-            if events or task.status in _TERMINAL or time.monotonic() >= deadline:
-                return {
-                    "task": self.tasks.view(task),
-                    "events": [event.to_dict() for event in events],
-                }
+            self._reconcile(self.tasks.read(task_id))
+            with _locked(self.tasks.task_dir(task_id) / "control" / "state.lock"):
+                task = self.tasks.read(task_id)
+                if task.status in _TERMINAL:
+                    # 幂等 emit 同时兜底恢复旧任务和两次写入之间的进程崩溃。
+                    self.tasks.emit(task, task.status)
+                events = self.tasks.events(task_id, after_event_id)
+                if events or task.status in _TERMINAL or time.monotonic() >= deadline:
+                    return {
+                        "task": self.tasks.view(task),
+                        "events": [event.to_dict() for event in events],
+                    }
             time.sleep(min(0.05, max(0, deadline - time.monotonic())))
 
     def wait_terminal(self, task_id: str, *, timeout_s: float | None = None) -> dict[str, Any]:

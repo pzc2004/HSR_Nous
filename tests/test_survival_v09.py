@@ -104,6 +104,66 @@ class TestHpLock:
         assert not st.alive
 
 
+class TestHpLockThreshold:
+    """lock_threshold 比例地板（敌人 LockHP/LockTargetHP 直译）：HP 钳到 MaxHP×阈值.
+
+    与布尔钳 1 的分工：阈值件是**地板**——HP 低于 MaxHP×阈值即钳住，不论是否致死
+    （旧引擎只致死钳 1、阈值被丢，300万血 Boss 该锁 3万实锁 1）。数据锚：
+    Monster_SW_Boss_01 LockHP Threshold=0.01 + OnLockHPThresholdReached。
+    """
+
+    def _grant(self, eng, threshold):
+        st = eng.state.actors["h"]  # MaxHP 3000
+        eng._apply_modifier(st, Modifier(
+            modifier_id="LOCK", name="锁血", modifier_type="buff", duration=0,
+            hp_lock=True, lock_threshold=threshold))
+        return st
+
+    def test_lethal_hit_clamps_to_threshold_not_one(self):
+        eng = _engine()
+        st = self._grant(eng, 0.3)
+        _hit(eng)  # 灭世一击致死
+        assert st.alive and math.isclose(st.current_hp, 900.0), \
+            "应钳到 30%MaxHP=900，而非布尔口径的 1"
+        assert any("锁血" in l and "900" in l for l in eng.state.log)
+        _hit(eng)  # 第二击仍钳地板
+        assert st.alive and math.isclose(st.current_hp, 900.0)
+
+    def test_floor_clamps_non_lethal_hp(self):
+        """正血但低于地板也钳（地板语义，区别于只在致死时钳）."""
+        eng = _engine()
+        st = self._grant(eng, 0.3)
+        st.current_hp = 800.0  # >0 但 < 地板 900
+        eng._check_death(st, "e")
+        assert st.alive and math.isclose(st.current_hp, 900.0)
+
+    def test_above_floor_untouched(self):
+        eng = _engine()
+        st = self._grant(eng, 0.3)
+        st.current_hp = 1500.0  # 高于地板
+        eng._check_death(st, "e")
+        assert math.isclose(st.current_hp, 1500.0), "高于地板不钳"
+
+    def test_threshold_zero_keeps_bool_clamp_one(self):
+        """阈值 0（缺省）= 布尔老口径：致死钳 1（遐蝶族回归 guard）."""
+        eng = _engine()
+        st = self._grant(eng, 0.0)
+        _hit(eng)
+        assert st.alive and math.isclose(st.current_hp, 1.0)
+
+    def test_multiple_locks_take_highest_floor(self):
+        eng = _engine()
+        st = eng.state.actors["h"]
+        eng._apply_modifier(st, Modifier(
+            modifier_id="L1", name="锁血甲", modifier_type="buff", duration=0,
+            hp_lock=True, lock_threshold=0.3))
+        eng._apply_modifier(st, Modifier(
+            modifier_id="L2", name="锁血乙", modifier_type="buff", duration=0,
+            hp_lock=True, lock_threshold=0.5))
+        _hit(eng)
+        assert st.alive and math.isclose(st.current_hp, 1500.0), "多件取最高地板 50%=1500"
+
+
 class TestRevive:
     def test_revive_consumes_modifier_and_pulls_hp(self):
         """复活：HP 归零 → 消费复活件 → 按生命上限 50% 回拉 + on_revive 载荷."""

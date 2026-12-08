@@ -26,8 +26,6 @@ import time
 from pathlib import Path
 from typing import Dict, List
 
-from hsr_nous.pipeline.build.update import download_file
-
 _GITLAB_RAW = (
     "https://gitlab.com/Dimbreath/turnbasedgamedata/-/raw/main/ExcelOutput/{filename}"
 )
@@ -40,6 +38,86 @@ def _download_url(filename: str) -> str:
     """ExcelOutput 表与仓库根部 Config 树分属两个 URL 命名空间."""
     template = _GITLAB_CONFIG_RAW if filename.startswith("Config/") else _GITLAB_RAW
     return template.format(filename=filename)
+
+
+#: 整包下载（一次请求替代上千个 raw 请求，根治 GitLab 429 限流）。
+_ARCHIVE_URL = (
+    "https://gitlab.com/Dimbreath/turnbasedgamedata/-/archive/main/"
+    "turnbasedgamedata-main.tar.gz"
+)
+_ARCHIVE_TOP = "turnbasedgamedata-main"
+_API_HEAD = (
+    "https://gitlab.com/api/v4/projects/Dimbreath%2Fturnbasedgamedata/"
+    "repository/commits/main"
+)
+
+
+def _head_sha(timeout: float) -> str:
+    """上游 main 的 HEAD commit SHA（一次 API 请求），用于增量跳过：SHA 未变则整包免下."""
+    import urllib.request
+    req = urllib.request.Request(
+        _API_HEAD, headers={"User-Agent": "HSR_Nous data-mirror"})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        row = json.load(resp)
+    sha = str(row.get("id") or "")
+    if not sha:
+        raise ValueError("GitLab HEAD commit 查询返回无 id")
+    return sha
+
+
+def _download_archive(dest: Path, timeout: float, retries: int = 4) -> None:
+    """整包下载（带退避重试；429/5xx/网络抖动按指数退避再试）."""
+    import urllib.request
+    for attempt in range(retries):
+        try:
+            req = urllib.request.Request(
+                _ARCHIVE_URL, headers={"User-Agent": "HSR_Nous data-mirror"})
+            with urllib.request.urlopen(req, timeout=timeout) as resp, \
+                    dest.open("wb") as handle:
+                while True:
+                    chunk = resp.read(1 << 20)
+                    if not chunk:
+                        break
+                    handle.write(chunk)
+            return
+        except Exception as exc:
+            if attempt == retries - 1:
+                raise
+            wait = 5 * (attempt + 1)
+            print(f"[warn] 整包下载第 {attempt + 1} 次失败（{exc}），{wait}s 后重试",
+                  file=sys.stderr)
+            time.sleep(wait)
+
+
+class _Archive:
+    """整包数据源：下载一次、解压到临时目录，按文件名读字节/列文件（零额外请求）."""
+
+    def __init__(self, timeout: float):
+        import tempfile
+        self._tmp = tempfile.TemporaryDirectory(prefix="tbgd-archive-")
+        work = Path(self._tmp.name)
+        tarball = work / "repo.tar.gz"
+        _download_archive(tarball, timeout)
+        import tarfile
+        with tarfile.open(tarball, "r:gz") as handle:
+            handle.extractall(work / "x")
+        self.root = work / "x" / _ARCHIVE_TOP
+        if not self.root.is_dir():
+            raise ValueError(f"整包解压后缺少顶层目录 {_ARCHIVE_TOP}")
+
+    def read(self, filename: str) -> bytes:
+        path = self.root / ("ExcelOutput/" if not filename.startswith("Config/") else "") / filename
+        return path.read_bytes()
+
+    def list_files(self, prefix: str) -> set[str]:
+        base = self.root / prefix
+        if not base.is_dir():
+            return set()
+        return {str(p.relative_to(self.root)) for p in base.rglob("*.json")
+                if not p.name.endswith(".layout.json")}
+
+    def close(self) -> None:
+        self._tmp.cleanup()
 
 #: 六件清单（文件名 = GitLab ExcelOutput 原文件名）
 TBGD_FILES = [
@@ -142,31 +220,6 @@ def _ability_companions(configs: List[str], available: set[str]) -> List[str]:
     return sorted(targets)
 
 
-def _remote_ability_file_index(timeout: float) -> set[str]:
-    """GitLab 实际上游文件索引；只取清单，不下载整仓或盲试文件名."""
-    import urllib.parse
-    import urllib.request
-
-    files: set[str] = set()
-    base = "https://gitlab.com/api/v4/projects/Dimbreath%2Fturnbasedgamedata/repository/tree?"
-    for page in range(1, 1000):
-        query = urllib.parse.urlencode({
-            "path": "Config/ConfigAbility/Monster", "per_page": 100, "page": page,
-        })
-        with urllib.request.urlopen(base + query, timeout=timeout) as response:
-            rows = json.load(response)
-        if not isinstance(rows, list):
-            raise ValueError("GitLab Ability 文件索引返回非数组")
-        for row in rows:
-            path = str(row.get("path") or "")
-            if (row.get("type") == "blob" and path.endswith(".json")
-                    and not path.endswith(".layout.json")):
-                files.add(path)
-        if len(rows) < 100:
-            break
-    return files
-
-
 def run_update(
     *,
     data_dir: str,
@@ -174,68 +227,88 @@ def run_update(
     timeout: float = 30.0,
     dry_run: bool = False,
 ) -> int:
-    """拉取六表、公共 Modifier/TaskListTemplate 与实际引用 ConfigAI（文件级断点；单件失败不阻塞他件）."""
-    from hsr_nous.pipeline.build.update import download_with_etag
+    """整包拉取六表、公共 Modifier/TaskListTemplate 与实际引用 ConfigAI.
 
+    一次整包下载替代上千个 raw 请求（根治 GitLab 429 限流）。HEAD commit SHA 未变
+    则整包免下（增量）；单件失败不阻塞他件。"""
     root = Path(data_dir)
     root.mkdir(parents=True, exist_ok=True)
+    manifest_path = root / "manifest.json"
+    old_manifest: Dict = {}
+    if manifest_path.exists():
+        try:
+            old_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except Exception:
+            old_manifest = {}
     targets = (list(files) if files else
                [*TBGD_FILES, *GLOBAL_MODIFIER_FILES, *GLOBAL_TASK_LIST_FILES])
+
+    # 增量快检：上游 HEAD commit SHA 未变 → 本地即最新，整包免下（一次 API 请求）。
+    head = ""
+    if not files and not dry_run:
+        try:
+            head = _head_sha(timeout)
+        except Exception as exc:
+            print(f"[warn] HEAD commit 查询失败（{exc}），按全量整包处理", file=sys.stderr)
+        if head and old_manifest.get("head_sha") == head:
+            print(f"[skip] 上游 HEAD 未变（{head[:12]}），本地已是最新，整包免下")
+            return 0
 
     updated: List[str] = []
     skipped: List[str] = []
     failed: List[str] = []
-    etags: Dict[str, str] = {}
+    absent: List[str] = []
 
-    def _download(filename: str) -> None:
-        url = _download_url(filename)
-        try:
-            raw, etag = download_with_etag(url, timeout=timeout)
-        except Exception as exc:
-            print(f"[error] {filename}: {exc}", file=sys.stderr)
-            failed.append(filename)
-            return
-        try:
-            json.loads(raw)
-        except json.JSONDecodeError as exc:
-            print(f"[error] {filename}: invalid JSON - {exc}", file=sys.stderr)
-            failed.append(filename)
-            return
-
-        if etag:
-            etags[filename] = etag
-
-        local_path = root / filename
-        if local_path.exists() and local_path.read_bytes() == raw:
-            print(f"[skip] {filename}: identical to local")
-            skipped.append(filename)
-            return
-        if dry_run:
-            print(f"[would update] {filename}: {len(raw)} bytes")
-            return
-        local_path.parent.mkdir(parents=True, exist_ok=True)
-        local_path.write_bytes(raw)
-        print(f"[updated] {filename}: {len(raw)} bytes")
-        updated.append(filename)
-
-    for filename in targets:
-        _download(filename)
-    if not files:
-        # 必须在五表之后：CharacterConfig/Ability 与 ConfigAI 都按实际引用顺序下载，避免 429。
-        character_configs = _referenced_character_configs(root)
-        available: set[str] = set()
-        if character_configs:
+    archive = _Archive(timeout)
+    try:
+        def _download(filename: str) -> None:
             try:
-                available = _remote_ability_file_index(timeout)
+                raw = archive.read(filename)
+            except FileNotFoundError:
+                # 上游引用悬空（MonsterTemplateConfig/ConfigAI 引用了上游并不存在的文件）：
+                # raw 与整包皆 404——warn 跳过，不让上游的悬空引用拖垮整份快照。
+                print(f"[warn] {filename}: 上游不存在（引用悬空），跳过", file=sys.stderr)
+                absent.append(filename)
+                return
             except Exception as exc:
-                print(f"[error] Config/ConfigAbility 文件索引: {exc}", file=sys.stderr)
-                failed.append("Config/ConfigAbility index")
-        for filename in _ability_companions(character_configs, available):
-            targets.append(filename)
+                print(f"[error] {filename}: {exc}", file=sys.stderr)
+                failed.append(filename)
+                return
+            try:
+                json.loads(raw)
+            except json.JSONDecodeError as exc:
+                print(f"[error] {filename}: invalid JSON - {exc}", file=sys.stderr)
+                failed.append(filename)
+                return
+
+            local_path = root / filename
+            if local_path.exists() and local_path.read_bytes() == raw:
+                print(f"[skip] {filename}: identical to local")
+                skipped.append(filename)
+                return
+            if dry_run:
+                print(f"[would update] {filename}: {len(raw)} bytes")
+                return
+            local_path.parent.mkdir(parents=True, exist_ok=True)
+            local_path.write_bytes(raw)
+            print(f"[updated] {filename}: {len(raw)} bytes")
+            updated.append(filename)
+
+        for filename in targets:
             _download(filename)
-        for filename in _referenced_ai_paths(root):
-            targets.append(filename)
-            _download(filename)
+        if not files:
+            # 五表之后：CharacterConfig/Ability 与 ConfigAI 按实际引用补齐（整包内读，无额外请求）。
+            character_configs = _referenced_character_configs(root)
+            available = archive.list_files("Config/ConfigAbility/Monster") \
+                if character_configs else set()
+            for filename in _ability_companions(character_configs, available):
+                targets.append(filename)
+                _download(filename)
+            for filename in _referenced_ai_paths(root):
+                targets.append(filename)
+                _download(filename)
+    finally:
+        archive.close()
 
     # 红线版本对齐校验（warn-only）：模板表在更新范围内且成功落盘（或本就在盘）才比对
     unreleased: List[str] = []
@@ -246,23 +319,15 @@ def run_update(
             print(f"[warn] 疑似未发布内容: MonsterTemplateConfig id={mid} "
                   f"不在 Hakushin 已上线怪物花名册", file=sys.stderr)
 
-    # ETag 表并入 manifest（--incr HEAD 快检用）：本跑新抓的覆盖，未抓的沿旧表
-    manifest_path = root / "manifest.json"
-    old_etags: Dict[str, str] = {}
-    if manifest_path.exists():
-        try:
-            old_etags = dict(json.loads(manifest_path.read_text(encoding="utf-8")).get("etags") or {})
-        except Exception:
-            old_etags = {}
-    old_etags.update(etags)
     manifest = {
         "source": "https://gitlab.com/Dimbreath/turnbasedgamedata",
         "updated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "head_sha": head or old_manifest.get("head_sha", ""),
         "updated": updated,
         "skipped": skipped,
         "failed": failed,
+        "absent": absent,
         "unreleased_warnings": unreleased,
-        "etags": old_etags,
     }
     if not dry_run:
         manifest_path.write_text(
@@ -271,7 +336,7 @@ def run_update(
         from hsr_nous.pipeline.enemies.loader import clear_data_cache
         clear_data_cache()
     print(f"\n[summary] total={len(targets)}, updated={len(updated)}, "
-          f"skipped={len(skipped)}, failed={len(failed)}")
+          f"skipped={len(skipped)}, failed={len(failed)}, absent={len(absent)}")
     return 1 if failed else 0
 
 
