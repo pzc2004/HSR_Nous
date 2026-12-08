@@ -1080,6 +1080,19 @@ class TestEventPseudoEntity:
             assert result and result[0].actor.actor_id == ref, f"{ref} 经 $event 载荷须可达"
 
 
+class TestSideAliveCanonical:
+    """_side_alive 与规范存活池同口径（B 档 L32）：position_of/side_size/neighbor_of
+    排除 banished/系统旗，与 blast 邻接（_allies_alive）一致。"""
+
+    def test_side_size_excludes_banished(self):
+        eng = _au_engine()
+        hero, ally = eng.state.actors["hero"], eng.state.actors["ally"]
+        fns = eng._hooks._hook_functions(hero, {})
+        assert fns["side_size"](hero, "light") == 2.0
+        ally.banished = True
+        assert fns["side_size"](hero, "light") == 1.0, "banished 不计站位"
+
+
 class TestGainResourceSourceAndMaxHpOf:
     def test_source_event_channel_records_provenance(self):
         """gain_resource source '$event.<字段>'：provenance 记事件方（Future 消耗=行动队友族）."""

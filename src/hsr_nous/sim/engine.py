@@ -778,8 +778,15 @@ class CombatEngine:
                 f"dynamic_of($level, '_FormationRecord:{team}')", actors[owner_id], {})
             if recorded < 1 or int(recorded) != recorded:
                 raise ValueError("FormationRecord 召唤需要已记录的正整数编队位置")
-            side = [i for i, (_, s2) in enumerate(items)
-                    if self._is_enemy(s2.actor) == self._is_enemy(st.actor)]
+            # side 只数存活规范池（B 档 L27）：recorded 来自 position_of（_side_alive
+            # 存活口径），旧 side 含死者/放逐/系统旗 → 死单位在前时槽位错位
+            if self._is_enemy(st.actor):
+                side = [i for i, (_, s2) in enumerate(items)
+                        if s2.alive and self._is_enemy(s2.actor)]
+            else:
+                side = [i for i, (_, s2) in enumerate(items)
+                        if s2.alive and not s2.banished and not self._is_enemy(s2.actor)
+                        and not (s2.actor.system_flags & _ALLY_EXCLUDE_FLAGS)]
             slot = min(int(recorded) - 1, len(side))
             at = side[slot] if slot < len(side) else len(items)
             items.insert(at, (summon_id, st))

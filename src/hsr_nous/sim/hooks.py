@@ -859,9 +859,11 @@ class HookRuntime:
             return 0.0 if st2 is None else float(len(st2.extra_bars) + 1)
 
         def _side_alive(st2: ActorState, team: str) -> list:
-            want_enemy = str(team) == "dark"
-            return [s for s in self._engine.state.actors.values()
-                    if s.alive and self._engine._is_enemy(s.actor) == want_enemy]
+            # 与规范存活池同口径（B 档 L32）：light 走 _allies_alive（排除 banished/
+            # 系统旗），dark 走 _enemies_alive——旧自过滤含 banished/系统旗，与 blast
+            # 邻接（_allies_alive）不一致，position_of/side_size/neighbor_of 槽位错位
+            return (self._engine._enemies_alive() if str(team) == "dark"
+                    else self._engine._allies_alive())
 
         def has_pending_one_more(target: Any) -> float:
             """目标是否有挂起的额外回合（ByTurnOwnerHasPendingOneMore 直译通道）。"""

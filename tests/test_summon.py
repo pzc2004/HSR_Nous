@@ -199,6 +199,21 @@ class TestResummonRecordsGroup:
         assert eng.state.last_summon_ids == ["s1"]
 
 
+class TestFormationRecordDeadSlot:
+    def test_formation_record_slot_skips_dead(self):
+        """L27：formation_record 的 side 只数存活规范池——recorded 来自 position_of
+        （存活口径），死单位在前时旧 side 含死者致槽位错位。"""
+        eng = _engine({"s1": _summon_def("s1", "hero")}, allies=2)
+        hero, ally2 = eng.state.actors["hero"], eng.state.actors["ally2"]
+        ally2.alive = False
+        eng.state.actors = {"ally2": ally2, "hero": hero, "e1": eng.state.actors["e1"]}
+        eng._enemy_policy_state.setdefault("$level", {}).setdefault(
+            "dynamic_values", {})["_FormationRecord:light"] = 1.0
+        eng.summon_actor(hero, "s1", position="formation_record")
+        order = list(eng.state.actors)
+        assert order.index("s1") == 1, "recorded=1 指首个存活槽（hero 前、死 ally2 后）"
+
+
 class TestSummonLifecycle:
     def test_spawn_inherit_and_actor_enter(self):
         eng = _engine({"s_inde": _summon_def("s_inde", "hero", inheritance="full")})
