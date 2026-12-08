@@ -187,6 +187,18 @@ def _engine(summon_defs=None, av=400.0, allies=1):
     return eng
 
 
+class TestResummonRecordsGroup:
+    def test_noop_resummon_updates_latest_group(self):
+        """L48：重召唤已存活召唤虽 no-op，仍记最新召唤组（last_summons 取最新组）."""
+        eng = _engine({"s1": _summon_def("s1", "hero")})
+        hero = eng.state.actors["hero"]
+        eng.summon_actor(hero, "s1", summon_group="G1")
+        assert eng.state.last_summon_group == "G1"
+        eng.summon_actor(hero, "s1", summon_group="G2")  # s1 已存活 → no-op
+        assert eng.state.last_summon_group == "G2", "no-op 重召唤须记最新组"
+        assert eng.state.last_summon_ids == ["s1"]
+
+
 class TestSummonLifecycle:
     def test_spawn_inherit_and_actor_enter(self):
         eng = _engine({"s_inde": _summon_def("s_inde", "hero", inheritance="full")})
