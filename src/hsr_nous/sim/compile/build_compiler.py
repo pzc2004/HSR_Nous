@@ -2224,6 +2224,10 @@ class BuildCompiler:
                 raise ValueError(
                     f"{e_desc} modify_shield 缺 amount（盾值改写量必填——"
                     "缺省 0+set 会误破盾摘件，typo 危险）")
+            if t == "set_action_delay" and "near_target" not in eff and eff.get("amount") is None:
+                raise ValueError(
+                    f"{e_desc} set_action_delay 缺 amount（行动条百分数必填——"
+                    "缺省 0 会误立即行动，typo 反效果；near_target 模式除外）")
             if t == "once_per_battle" and not str(eff.get("latch_id", "")).strip():
                 raise ValueError(f"{e_desc} once_per_battle 的 latch_id 不能为空")
             if t == "once_per_battle" and is_nested:

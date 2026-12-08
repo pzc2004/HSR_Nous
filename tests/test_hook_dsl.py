@@ -985,6 +985,26 @@ class TestLoopEffectsUpdatesPropagation:
         assert updates.get("amount") == 7.0, "条件循环内 modify_amount 须写进 updates"
 
 
+class TestSetActionDelayLockGate:
+    """set_action_delay 须过行动条锁闸（B 档 L108，同 delay_action/advance_action）：
+    被锁单位（异源）gauge 不被绝对设值覆写；解锁后生效。"""
+
+    def test_locked_unit_gauge_not_overwritten(self):
+        eng = _au_engine()
+        hero, e1 = eng.state.actors["hero"], eng.state.actors["e1"]
+        sched = eng.scheduler
+        handle = sched.handle_of("e1")
+        e1.action_delay_locks["L"] = {"source_id": "other", "change_type": ""}
+        before = sched._remaining[handle]
+        eng._run_hook_effect(hero, {
+            "effect_type": "set_action_delay", "target": "enemy_first", "amount": 50}, {})
+        assert sched._remaining[handle] == before, "异源锁须挡 set_action_delay"
+        e1.action_delay_locks.clear()
+        eng._run_hook_effect(hero, {
+            "effect_type": "set_action_delay", "target": "enemy_first", "amount": 50}, {})
+        assert sched._remaining[handle] != before, "解锁后 set_action_delay 生效"
+
+
 class TestGainResourceSourceAndMaxHpOf:
     def test_source_event_channel_records_provenance(self):
         """gain_resource source '$event.<字段>'：provenance 记事件方（Future 消耗=行动队友族）."""

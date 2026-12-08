@@ -2680,9 +2680,16 @@ class HookRuntime:
                 self._engine.scheduler.set_action_delay_near(t2.actor, near_targets[0].actor)
             return
         pct = self._hook_amount(eff.get("amount", 0), st, payload) / 100.0
+        scheduler = self._engine.scheduler
+        assert scheduler is not None
         for t2 in self._hook_target_states(eff.get("target", "self"), st, payload):
-            assert self._engine.scheduler is not None
-            self._engine.scheduler.set_action_delay(t2.actor, pct)
+            # 锁定闸（同 delay_action/advance_action，B 档 L108）：set 是绝对设值，
+            # 方向按新值 vs 当前剩余判定——被锁单位（异源/方向不符）不覆写 gauge
+            handle = scheduler.handle_of(t2.actor.actor_id)
+            current_pct = scheduler._remaining[handle] / DISTANCE
+            change_type = "increase" if pct > current_pct else "decrease"
+            if self._engine._action_delay_change_allowed(t2, st.actor.actor_id, change_type):
+                scheduler.set_action_delay(t2.actor, pct)
 
 
     def _h_delay_action(self, st, eff, payload, updates):
