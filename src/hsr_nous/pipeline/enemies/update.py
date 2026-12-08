@@ -5,7 +5,7 @@ ExcelOutput 表走 `/ExcelOutput/` raw 命名空间；Config 树走仓库根部 
 CharacterConfig 来自 MonsterTemplateConfig.JsonConfig，同族 Ability 须经 GitLab 实际文件索引
 确认后才下载；不扫全仓，也不对猜测文件名发起 404 重试。
 
-五表（Dimbreath/turnbasedgamedata ExcelOutput，官方配置表镜像）：
+六表（Dimbreath/turnbasedgamedata ExcelOutput，官方配置表镜像）：
 - MonsterConfig.json（2722 实例：模板回挂/修正系数/弱点/抗性/技能表/AI 覆写/召唤链）
 - MonsterTemplateConfig.json（632 模板：base 值/Rank/默认 AI——与 hakushin monstervalue
   顶层一一对应，632×6 字段全量对拍全等在案）
@@ -169,7 +169,7 @@ def _check_monster_alignment(out_dir: Path, timeout: float) -> List[str]:
 
 
 def _referenced_ai_paths(out_dir: Path) -> List[str]:
-    """五表落盘后扫描实际引用的 ConfigAI 相对路径，避免全目录盲目下载."""
+    """六表落盘后扫描实际引用的 ConfigAI 相对路径，避免全目录盲目下载."""
     paths = set()
     for filename, fields in (
         ("MonsterTemplateConfig.json", ("AIPath",)),
@@ -297,7 +297,7 @@ def run_update(
         for filename in targets:
             _download(filename)
         if not files:
-            # 五表之后：CharacterConfig/Ability 与 ConfigAI 按实际引用补齐（整包内读，无额外请求）。
+            # 六表之后：CharacterConfig/Ability 与 ConfigAI 按实际引用补齐（整包内读，无额外请求）。
             character_configs = _referenced_character_configs(root)
             available = archive.list_files("Config/ConfigAbility/Monster") \
                 if character_configs else set()
@@ -347,7 +347,7 @@ def main() -> int:
     parser.add_argument("--data-dir", default=str(_default_data_dir()),
                         help="落盘目录（缺省 = paths.turnbasedgamedata_dir()）")
     parser.add_argument("--files", default=None,
-                        help="逗号分隔的文件清单（缺省 = 五件全量）")
+                        help="逗号分隔的文件清单（缺省 = 六件全量）")
     parser.add_argument("--timeout", type=float, default=30.0)
     parser.add_argument("--dry-run", action="store_true", help="只检查不写入")
     args = parser.parse_args()
