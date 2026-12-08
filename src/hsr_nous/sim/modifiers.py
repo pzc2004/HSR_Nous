@@ -632,9 +632,15 @@ class ModifierBook:
         shield_owners = [(target, shield) for shield in target.shields]
         # F11：队伍盾只辐射真实我方战斗员；伪实体（$dark_team/$battle_event/$level，
         # actor_id 带 $ 前缀）非敌方但不是我方可吸盾成员，二分敌我会误吸——显式排除
-        team = (self._engine._light_team_state_obj
-                if not self._engine._is_enemy(target.actor)
-                and not str(target.actor.actor_id).startswith("$") else None)
+        # 队伍盾对称辐射（B 档 L49）：真实战斗员吸本阵营队伍盾——我方吸 light_team、
+        # 敌方吸 dark_team（旧只查 light_team，敌人 InitShield on DarkTeam/Level 写而不读）；
+        # 伪实体（$ 前缀）仍排除（F11：非可吸盾成员，二分敌我会误吸）
+        if str(target.actor.actor_id).startswith("$"):
+            team = None
+        elif self._engine._is_enemy(target.actor):
+            team = self._engine._dark_team_state_obj
+        else:
+            team = self._engine._light_team_state_obj
         if team is not None and team is not target:
             shield_owners.extend((team, shield) for shield in team.shields)
         if amount <= 0 or not shield_owners:
