@@ -1349,8 +1349,9 @@ class CombatEngine:
         与免死（before_take_damage waterfall cancel 伤害本身，test_death_immunity）的分工：
         - 免死：伤害根本不落账（cancel；140805"受到致命攻击不死"族）
         - allow_negative_hp（modifier 旗标）：允许 HP 为负，直接放行不做死亡检查（前置闸）
-        - 锁血（modifier.hp_lock）：伤害照算，HP 钳 1 不死（发 on_hp_lock——
-          "无法被继续削减生命值"族挂载点，遐蝶 1407102 死龙半支）
+        - 锁血（modifier.hp_lock）：伤害照算，HP 钳住不死（发 on_hp_lock——
+          "无法被继续削减生命值"族挂载点，遐蝶 1407102 死龙半支）；lock_threshold>0
+          时钳到 MaxHP×阈值（地板，不论致死与否——敌人 LockHP 比例阈值），否则致死钳 1
         - 月茧（modifier.moon_cocoon 授予件 + state.moon_cocoon_used 战斗级次数）：
           留 1 血进月茧态，下次回合开始前受治疗/获得护盾则解除存活，否则到期真死
           （mechanics 11 §11.1）。次数语义（实战确认 2026-08-22）：
@@ -1366,12 +1367,31 @@ class CombatEngine:
         过滤锚）；无行动来源（dot/hook 非行动触发伤害）为 ""（hook 伤害由调用方
         继承触发事件的 action_id 传入）。
         """
-        if target.current_hp > 0 or not target.alive:
+        if not target.alive:
             return
         if any(m.allow_negative_hp for m in target.all_modifiers()):
             return
-        # 锁血层：致命伤留 1 血
-        if any(m.hp_lock for m in target.all_modifiers()):
+        lock_mods = [m for m in target.all_modifiers() if m.hp_lock]
+        # 锁血地板（比例阈值型）：HP 低于 MaxHP×阈值即钳住，不论是否致死——敌人 LockHP
+        # 比例阈值（14_policy.md 收编；旧引擎只布尔钳 1、阈值被丢，300万血 Boss 该锁 3万
+        # 实锁 1）。触底发 on_hp_lock（OnLockHPThresholdReached 直译）。bool-only（阈值 0）
+        # 仍走下方致死钳 1 老口径（遐蝶 1407102 死龙半支不变）。
+        floor = 0.0
+        if lock_mods:
+            max_hp = float(self.pipeline.effective_stats(target)["hp"])
+            floor = max((max_hp * m.lock_threshold for m in lock_mods
+                         if m.lock_threshold > 0), default=0.0)
+        if floor > 0 and target.current_hp < floor:
+            target.current_hp = floor
+            self.bus.emit("on_hp_lock", {
+                "source": source_id, "target": target.actor.actor_id,
+                "action_id": action_id}, self.state)
+            self.state.log.append(f"AV{self.state.clock:.1f}: {target.actor.name} 锁血，HP 保持 {floor:,.0f}")
+            return
+        if target.current_hp > 0:
+            return
+        # 锁血层（bool-only）：致命伤留 1 血
+        if lock_mods:
             target.current_hp = 1.0
             self.bus.emit("on_hp_lock", {
                 "source": source_id, "target": target.actor.actor_id,

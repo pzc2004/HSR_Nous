@@ -787,11 +787,12 @@ scale_stat: {source: "$resource.x", rate: 0.08, cap: 80, live: true}   # 资源�
     duration: 3
     stat_effects: {"taunt": 500}       # 附带效果（嘲讽值提升）——破盾连带移除
   shield:
-    scaling: {"def": 0.48}             # 属性×倍率（def/hp/atk，读施加者有效面板）
-    flat: 640                          # 固定值
+    scaling: {"def": 0.48}             # 属性×倍率（def/hp/atk，读施加者有效面板；只收数值/param 字面量）
+    flat: 640                          # 固定值（数值/param 字面量，或动态值表达式——见下）
 ```
 
 - **护盾值** = (属性×倍率 + 固定值) × (1 + 施加者 Shield_Bonus%)（mechanics `01_base_stats.md` §1.3 / `02_damage_formula.md` §2.13）
+- **flat 动态值表达式槽**（敌人 `InitShield` 读运行时动态值——Shell 盾=1.5×CasterBaseAttack、Sunday LightTeam=4.0×韧性计数器×基础攻击，适配器已产表达式）：`flat` 可写 effect 层表达式（如 `"1.5 * dynamic_of($self.actor_id, 'CasterBaseAttack')"`），编译期过白名单闸后保留字符串，`_attach_shield` 物化时以**施加者语境**（`$self`=source 施加者，非受盾 target）现场求值为数值再入公式；`scaling` 仍只收数值/param 字面量（动态值统一走 flat 表达式槽，不开 scaling）
 - **多盾不叠加**：有效护盾 = 所有实例中最高剩余值；受击时**所有实例同时吸收全额伤害**（各扣 min(自身剩余, 伤害)）；本体承伤 = max(0, 伤害 − 最高剩余)（溢出扣 HP）
 - **后台破盾级联**：实例归零 → 发 `shield_broken` → 关联 modifier 连带摘除（`after_remove_modifier` 带 `reason: "shield_broken"`）；反向同样成立——modifier 被摘除（过期/驱散/净化），其实例一并移除
 - **真伤同走护盾层**（`02_damage_formula.md` §2.13：护盾非乘区，是乘区结算后的吸收层）；DoT 跳伤同走
@@ -819,6 +820,7 @@ scale_stat: {source: "$resource.x", rate: 0.08, cap: 80, live: true}   # 资源�
 | 字段 | 类型 | 说明 |
 |------|------|------|
 | `hp_lock` | bool | **锁血**：HP 不会降至 1 以下（伤害照算、致命留 1 血；区别于免死 `before_take_damage` cancel 与复活回拉） |
+| `lock_threshold` | float | **锁血地板比例**：>0 时 HP 钳到 `MaxHP×本值`（伤害照算，不论是否致死——HP 低于地板即钳住并发 `on_hp_lock`），敌人 `LockHP`/`LockTargetHP` 比例阈值直译；0（缺省）= 布尔钳 1 老口径。多件取最高地板 |
 | `block_damage` | bool | **一次性免伤 Barrier**：每次受击结算前由目标侧引擎检查；存在本件时当前命中 `amount=0` 并消耗携带者全部 `block_damage` 件。不是 HP 护盾，不依赖施加者存活或 hook 所有权；所有 `before_take_damage` 路径共用 |
 | `fixed_hp_bars` | int | **固定 HP 条**：>0 时每段伤害固定为有效 Max HP 的 1/N（N 为本值），覆盖常规伤害公式；直伤、DoT、击破共用 `settle_damage` 覆写路径 |
 | `revive_percent` | float | **复活**：>0 时携带者 HP 归零消费本件，以生命上限×该比例回拉（发 `on_revive`，见 §23.4） |

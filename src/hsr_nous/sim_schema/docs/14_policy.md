@@ -506,7 +506,7 @@ dispellable=false 防误驱散）；任务位 `StackWeakness` 分流——OPType
 仅内容唯一时接受，多份不同局部定义继续报歧义；无局部引用时再按来源文件与内容唯一性消歧。
 `SequenceConfig` 是顺序执行容器，直接按原 TaskList 顺序递归编译，不展开为循环，
 不引入额外时序或重复效果。其余未注册任务节点经 `_UNREGISTERED_TASK_REASONS`
-逐型写理由（LockHP 比例阈值 vs 引擎钳 1 血/CreateBattleEvent 战斗事件体系/RetargetList
+逐型写理由（CreateBattleEvent 战斗事件体系/RetargetList
 多目标重定向/DefineHPSharedGroup HP 共享组等未收编机制/
 AttachEntityUnselectable 不可选标记/
 AttachSkillTypeDisable 技能类型禁用/SetModifierValue
@@ -698,7 +698,9 @@ TargetBattleEventID 直译 `$event.event_id`，ParamEntity.GetCreator 直译 `$e
 `SetDynamicValueByCopying`（自指目标）编译为 `amount: dynamic_of($self, '<FromKey>')`
 的 `set_dynamic_value`；`SetDynamicValueByAddValue` 的 Min/Max 钳制用表达式
 `min(max(dynamic_of + AddValue, Min), Max)` 内联组合（AddValue/Min/Max 可为已解析表达式，
-`LockTargetHP` 复用 `LockHP` 的阈值锁血 modifier，`UnlockTargetHP` 按同一
+`LockHP`/`LockTargetHP` 编译为 `hp_lock` + `lock_threshold`（比例阈值）锁血 modifier，
+引擎 `_check_death` 按 `MaxHP×阈值` 钳地板（不论致死与否，触底发 `on_hp_lock`——
+`OnLockHPThresholdReached` 直译）；`UnlockTargetHP` 按同一
 `ENEMY_LOCK_HP_<enemy_id>` 摘除；无法解析的事件目标仍拒绝。`LayerAddWhenStack` 允许 `dynamic_of` 等运行时表达式，复用 hook `apply_modifier.stacks`
 逐目标求值与取整；`MaxLayer` 仍须静态，未知哈希不猜固定层数。
 `ModifyTeamBoostPointMax(ModifyFunction=Set)` 复用 `set_sp_max` 设置全队战技点上限；
