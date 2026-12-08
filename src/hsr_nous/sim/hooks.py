@@ -1584,10 +1584,11 @@ class HookRuntime:
     def _h_create_battle_event(self, st, eff, payload, updates):
         event_id = int(eff["event_id"])
         actor_id = f"$battle_event:{event_id}"
-        actor_state = ActorState(actor=Actor(
-            actor_id=actor_id, name=f"Battle Event {event_id}", actor_type="battle_event",
-            summoner_id=st.actor.actor_id,
-            stats=StatBlock(hp=1, spd=100, max_energy=0)), current_hp=1.0)
+        # 伪实体单一构造点（C65/F26）：复用 _pseudo_state（常数 hp/spd/max_energy），
+        # 补 summoner_id——旧手搓 StatBlock 与 _pseudo_state 重复（漂移风险）
+        actor_state = self._engine._pseudo_state(
+            actor_id, f"Battle Event {event_id}", "battle_event")
+        actor_state.actor.summoner_id = st.actor.actor_id
         self._engine.battle_events[event_id] = {
             "team": str(eff.get("team") or ""), "created": True,
             "actor_state": actor_state}
