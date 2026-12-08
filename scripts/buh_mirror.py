@@ -247,18 +247,26 @@ def cmd_bump(args) -> None:
 
 
 def cmd_prune(args) -> None:
-    """留存上限：只保留最新 keep 个 data-full-* 快照 release，其余连 release 带 tag 删除."""
+    """留存上限：只保留最新 keep 个 data-full-* 快照 release，其余连 release 带 tag 删除。
+
+    当前钉版（pins.py SNAPSHOT_TAG）**永远豁免**——防钉版被删致 CI 下载 404、挪钉 PR
+    的 CI 也 404 合不了的死锁（钉版任何时刻可下载，挪钉慢一点也不怕）。
+    """
     releases = _gh_api(f"repos/{MIRROR_REPO}/releases?per_page=100")
     data_releases = sorted(
         (r for r in releases if r["tag_name"].startswith("data-full-")),
         key=lambda r: r["created_at"], reverse=True,
     )
-    for rel in data_releases[args.keep:]:
+    pinned = PINS_PATH.read_text(encoding="utf-8").split('SNAPSHOT_TAG = "')[1].split('"')[0]
+    keep_tags = {r["tag_name"] for r in data_releases[:args.keep]} | {pinned}
+    for rel in data_releases:
         tag = rel["tag_name"]
+        if tag in keep_tags:
+            continue
         _run(["gh", "release", "delete", tag, "--repo", MIRROR_REPO, "--yes"])
         _run(["git", "push", "origin", "--delete", tag])
         print(f"[prune] 删除旧快照 {tag}", file=sys.stderr)
-    print(f"[prune] 保留 {[r['tag_name'] for r in data_releases[:args.keep]]}", file=sys.stderr)
+    print(f"[prune] 保留 {sorted(keep_tags)}（含钉版 {pinned}）", file=sys.stderr)
 
 
 # ----------------------------------------------------------------- 入口
