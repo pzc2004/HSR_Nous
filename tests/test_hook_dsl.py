@@ -1117,6 +1117,24 @@ class TestHookPoolCustomUnselectable:
         assert "ally" in [s.actor.actor_id for s in pool2]
 
 
+class TestNestedLoopRollScope:
+    """嵌套循环 roll 绑定按完整路径 scope（B 档 L38）：旧只按单值 loop_index，
+    内层复写致外层各迭代复用同一绑定（相关性随机）。"""
+
+    def test_nested_loop_roll_key_uses_full_path(self):
+        from hsr_nous.sim.hooks import _scoped_roll_key
+        p01 = {"loop_index": 1, "loop_path": (0, 1)}
+        p11 = {"loop_index": 1, "loop_path": (1, 1)}
+        assert _scoped_roll_key("k", p01) != _scoped_roll_key("k", p11), \
+            "外层不同迭代须不同 roll 绑定键"
+
+    def test_single_loop_roll_key_unchanged(self):
+        from hsr_nous.sim.hooks import _scoped_roll_key
+        # 单层 loop_path=(i,) 与旧 loop_index=i 同键（向后兼容）
+        assert _scoped_roll_key("k", {"loop_index": 2, "loop_path": (2,)}) == "k@loop:2"
+        assert _scoped_roll_key("k", {"loop_index": 2}) == "k@loop:2"
+
+
 class TestGainResourceSourceAndMaxHpOf:
     def test_source_event_channel_records_provenance(self):
         """gain_resource source '$event.<字段>'：provenance 记事件方（Future 消耗=行动队友族）."""

@@ -31,6 +31,11 @@ if TYPE_CHECKING:
 
 def _scoped_roll_key(key: Any, payload: Dict[str, Any]) -> str:
     name = str(key)
+    # 嵌套循环按完整路径 scope（B 档 L38）：旧只按单值 loop_index，内层复写致外层
+    # 各迭代复用同一绑定（相关性随机）；loop_path 记逐层索引 tuple
+    path = payload.get("loop_path")
+    if path:
+        return f"{name}@loop:{'.'.join(str(i) for i in path)}"
     index = payload.get("loop_index")
     return f"{name}@loop:{index}" if index is not None else name
 
@@ -1621,7 +1626,8 @@ class HookRuntime:
             while bool(self._hook_amount(condition, st, payload)):
                 if index >= 10000:
                     raise ValueError("条件循环超过安全上限 10000 轮（谓词未收敛）")
-                nested_payload = {**payload, "loop_index": index}
+                nested_payload = {**payload, "loop_index": index,
+                              "loop_path": payload.get("loop_path", ()) + (index,)}
                 for nested in eff.get("effects") or []:
                     self._run_hook_effect(st, nested, nested_payload, updates)
                 index += 1
@@ -1632,7 +1638,8 @@ class HookRuntime:
         if count > 10000:
             raise ValueError(f"动态循环次数 {int(count)} 超过安全上限 10000")
         for index in range(int(count)):
-            nested_payload = {**payload, "loop_index": index}
+            nested_payload = {**payload, "loop_index": index,
+                              "loop_path": payload.get("loop_path", ()) + (index,)}
             for nested in eff.get("effects") or []:
                 self._run_hook_effect(st, nested, nested_payload, updates)
 
