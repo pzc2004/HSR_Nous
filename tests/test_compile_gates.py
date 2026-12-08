@@ -91,6 +91,17 @@ class TestEffectTypeWhitelist:
                 "effect_type": "set_dynamic_value", "dynamic_key": "Phase_Flag",
             }], "模板 X")
 
+    def test_modify_shield_required_amount(self):
+        """modify_shield 缺 amount 编译期拒（缺省 0+set 会误破盾摘件，B 档 L42）."""
+        compiler = BuildCompiler()
+        compiler._validate_effects([{
+            "effect_type": "modify_shield", "amount": 100, "mode": "set",
+        }], "模板 X")
+        with pytest.raises(ValueError, match="modify_shield 缺 amount"):
+            compiler._validate_effects([{
+                "effect_type": "modify_shield", "mode": "set",
+            }], "模板 X")
+
     def test_set_dynamic_value_amount_target_validation(self):
         compiler = BuildCompiler()
         compiler._validate_effects([{

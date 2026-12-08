@@ -2220,6 +2220,10 @@ class BuildCompiler:
                     raise ValueError(f"{e_desc} set_modifier_dynamic_value 缺 amount")
                 if eff.get("mode", "set") not in {"set", "add"}:
                     raise ValueError(f"{e_desc} set_modifier_dynamic_value 的 mode 须为 set/add")
+            if t == "modify_shield" and eff.get("amount") is None:
+                raise ValueError(
+                    f"{e_desc} modify_shield 缺 amount（盾值改写量必填——"
+                    "缺省 0+set 会误破盾摘件，typo 危险）")
             if t == "once_per_battle" and not str(eff.get("latch_id", "")).strip():
                 raise ValueError(f"{e_desc} once_per_battle 的 latch_id 不能为空")
             if t == "once_per_battle" and is_nested:
