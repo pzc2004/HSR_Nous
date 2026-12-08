@@ -26,6 +26,21 @@ def _build() -> Scheduler:
     return sch
 
 
+class TestSetActionDelayNearEta:
+    def test_near_orders_by_eta_across_speeds(self):
+        """L25：紧随近目标按到达时刻（eta）排序，异速也成立（旧按 remaining 距离仅同速）."""
+        import math
+        fast = _actor("fast", 200)
+        near = _actor("near", 100)
+        sch = Scheduler([fast, near])
+        sch.set_action_delay(near, 0.5)
+        sch.set_action_delay_near(fast, near)
+        eta_fast = sch._eta(sch.handle_of("fast"))
+        eta_near = sch._eta(sch.handle_of("near"))
+        assert eta_fast == math.nextafter(eta_near, math.inf), "异速下仍紧随近目标 eta"
+        assert eta_fast > eta_near
+
+
 class TestSchedulerSnapshot:
     def test_snapshot_contains_countdown_and_spd_now(self):
         snap = snapshot(_build())
