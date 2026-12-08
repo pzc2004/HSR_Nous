@@ -1,6 +1,11 @@
 name: tests
 
-on: [push, pull_request]
+# push 只触发保护分支（main/sim-dev）；PR 分支走 pull_request——避免每次 push 到
+# PR 分支同时触发 push+pull_request 两个完全相同的 run（纯重复，省一半等待）
+on:
+  push:
+    branches: [main, sim-dev]
+  pull_request:
 
 jobs:
   pytest:
@@ -19,4 +24,6 @@ jobs:
       - name: 统一测试环境准备
         run: bash scripts/setup_test_env.sh
       - name: 全量回归
-        run: .venv/bin/python -m pytest tests/ -q -rs
+        # -n auto：xdist 按 runner 核数并行（本地 -n16 实证 47:45→9:49，零偶发失败）；
+        # --dist load 逐测试均衡。串行回退去掉 -n auto 即可
+        run: .venv/bin/python -m pytest tests/ -q -rs -n auto --dist load
