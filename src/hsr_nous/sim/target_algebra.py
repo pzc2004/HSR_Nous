@@ -156,6 +156,8 @@ def resolve_pool(spec: Any, *, engine: Any, st: Any, payload: Dict[str, Any],
                 flag = "enemy_targetable" if is_enemy else "ally_targetable"
                 if not state.actor.summon_flags.get(flag, True):
                     continue
+                if not engine._custom_targetable(st, state):
+                    continue
             result.append(state)
         return result
     if spec == "enemy_targets":
@@ -163,14 +165,16 @@ def resolve_pool(spec: Any, *, engine: Any, st: Any, payload: Dict[str, Any],
                 if include_unselectable or s.actor.summon_flags.get("enemy_targetable", True)]
     if spec == "allies":
         return [s for s in engine._allies_alive()
-                if include_unselectable or s.actor.summon_flags.get("ally_targetable", True)]
+                if (include_unselectable or s.actor.summon_flags.get("ally_targetable", True))
+                and (include_unselectable or engine._custom_targetable(st, s))]
     if spec == "enemies":
         if include_unselectable:
             return [s for s in engine._enemies_alive() if not s.banished]
         return engine._hostile_target_pool(st.actor)
     if spec == "all":
         return ([s for s in engine._allies_alive()
-                 if include_unselectable or s.actor.summon_flags.get("ally_targetable", True)]
+                 if (include_unselectable or s.actor.summon_flags.get("ally_targetable", True))
+                 and (include_unselectable or engine._custom_targetable(st, s))]
                 + ([s for s in engine._enemies_alive() if not s.banished]
                    if include_unselectable else engine._hostile_target_pool(st.actor)))
     if isinstance(spec, str) and spec.startswith(UNIQUE_TARGET_PREFIX):

@@ -1093,6 +1093,30 @@ class TestSideAliveCanonical:
         assert fns["side_size"](hero, "light") == 1.0, "banished 不计站位"
 
 
+class TestHookPoolCustomUnselectable:
+    """custom_unselectable 须在 hook 目标池设防（B 档 L29）：allies/all/include_dead
+    旧漏 _custom_targetable，hook/deal_damage 选目标绕开「不可选」标记。"""
+
+    def test_allies_pool_respects_custom_unselectable(self):
+        from hsr_nous.sim.state import Modifier
+        from hsr_nous.sim.target_algebra import resolve_pool
+        eng = _au_engine()
+        hero, ally = eng.state.actors["hero"], eng.state.actors["ally"]
+        hero.modifiers["SRC"] = Modifier(
+            modifier_id="SRC", name="SRC", modifier_type="buff", duration=0)
+        ally.modifiers["UNSEL"] = Modifier(
+            modifier_id="UNSEL", name="UNSEL", modifier_type="buff", duration=0,
+            custom_unselectable={"SRC": ["light"]})
+        pool = resolve_pool("allies", engine=eng, st=hero, payload={})
+        ids = [s.actor.actor_id for s in pool]
+        assert "ally" not in ids, "custom_unselectable 须在 hook allies 池设防"
+        assert "hero" in ids
+        # include_unselectable=True 显式绕过
+        pool2 = resolve_pool("allies", engine=eng, st=hero, payload={},
+                             include_unselectable=True)
+        assert "ally" in [s.actor.actor_id for s in pool2]
+
+
 class TestGainResourceSourceAndMaxHpOf:
     def test_source_event_channel_records_provenance(self):
         """gain_resource source '$event.<字段>'：provenance 记事件方（Future 消耗=行动队友族）."""
