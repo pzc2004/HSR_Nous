@@ -1023,6 +1023,49 @@ class TestFrameOuterPhaseOrder:
         assert seen == [2.0], "相位事件监听须读到新相位（赋值先于发射）"
 
 
+class TestRemoveModifierDedup:
+    """remove_modifier filter 命中按 modifier_id 去重（B 档 L30）：all_modifiers 含多实例，
+    同 id 多实例重复入 hit，而 _remove_modifier 按名整组删 → removed_count 须按组计。"""
+
+    def test_removed_count_counts_groups_not_instances(self):
+        from hsr_nous.sim.state import Modifier
+        eng = _au_engine()
+        hero = eng.state.actors["hero"]
+
+        def mk(mid):
+            return Modifier(modifier_id=mid, name=mid, modifier_type="debuff",
+                            debuff_kind="generic", duration=3, dispellable=True)
+        m1 = mk("M1")
+        m1.instances.append(mk("M1"))   # M1 双实例
+        hero.modifiers["M1"] = m1
+        hero.modifiers["M2"] = mk("M2")
+        eng._hooks._chain_last = {}
+        eng._run_hook_effect(hero, {
+            "effect_type": "remove_modifier", "target": "self",
+            "filter": "$mod.kind == 'generic'"}, {})
+        assert eng._hooks._chain_last["removed_count"] == 2.0, "2 组（M1+M2），非 3 实例"
+        assert "M1" not in hero.modifiers and "M2" not in hero.modifiers
+
+    def test_max_count_not_eaten_by_duplicate_instances(self):
+        from hsr_nous.sim.state import Modifier
+        eng = _au_engine()
+        hero = eng.state.actors["hero"]
+
+        def mk(mid):
+            return Modifier(modifier_id=mid, name=mid, modifier_type="debuff",
+                            debuff_kind="generic", duration=3, dispellable=True)
+        m1 = mk("M1")
+        m1.instances.append(mk("M1"))
+        hero.modifiers["M1"] = m1
+        hero.modifiers["M2"] = mk("M2")
+        eng._hooks._chain_last = {}
+        eng._run_hook_effect(hero, {
+            "effect_type": "remove_modifier", "target": "self",
+            "filter": "$mod.kind == 'generic'", "max_count": 2}, {})
+        # 修前 hit=[M1,M1,M2] 截前 2=[M1,M1] 只删 M1；修后去重 [M1,M2] 两组都删
+        assert "M1" not in hero.modifiers and "M2" not in hero.modifiers
+
+
 class TestGainResourceSourceAndMaxHpOf:
     def test_source_event_channel_records_provenance(self):
         """gain_resource source '$event.<字段>'：provenance 记事件方（Future 消耗=行动队友族）."""

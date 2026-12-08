@@ -2434,6 +2434,10 @@ class HookRuntime:
                 if self._engine._expr.evaluate(
                         prepared, ctx, functions=self._hook_functions(st, payload)):
                     hit.append(mod.modifier_id)
+            # 按 modifier_id 去重（保序，B 档 L30）：all_modifiers 含多实例，同 id
+            # 多实例命中会重复入 hit，而 _remove_modifier 按名整组删——不去重则
+            # removed_count 按实例多计、max_count 按实例截断却整组删超额
+            hit = list(dict.fromkeys(hit))
             if max_count is not None:
                 hit = hit[: int(max_count)]
             for hid in hit:
