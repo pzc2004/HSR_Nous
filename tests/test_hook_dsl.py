@@ -1155,6 +1155,34 @@ class TestModifierNsInstance:
         assert seen[-1] == 2, "额外实例事件读实例 stacks=2（非主件 3）"
 
 
+class TestUltimateInsertFrame:
+    def test_ultimate_execution_is_insert_ultra_state(self):
+        """L23：终结技执行帧 InsertUltraSkillExecuting 须真——按 action_type 判，
+        不要求 frame.insert（终结技非 insert 类行动，$event.insert 须 False 保神谕）."""
+        eng = _au_engine()
+        ally = eng.state.actors["ally"]
+        ally.current_energy = 120.0
+        seen = []
+        eng.bus.subscribe("on_action", lambda et, p, ctx: seen.append(
+            eng._hooks._hook_functions(ally, {})["current_turn_state"](
+                "InsertUltraSkillExecuting")))
+        ult = eng.actions_by_actor["ally"][0]
+        assert eng._fire_ultimate(ally, ult) is True
+        assert 1.0 in seen, "终结技执行帧 InsertUltraSkillExecuting 须真"
+
+    def test_ultimate_event_insert_stays_false(self):
+        """终结技不是 insert 类行动：on_become_target 等 $event.insert 须 False
+        （1408 蒙福者暴伤 !$event.insert 闸，hsr-optimizer 神谕验过）."""
+        eng = _au_engine()
+        ally = eng.state.actors["ally"]
+        ally.current_energy = 120.0
+        seen = []
+        eng.bus.subscribe("on_become_target", lambda et, p, ctx: seen.append(p.get("insert")))
+        ult = eng.actions_by_actor["ally"][0]
+        eng._fire_ultimate(ally, ult)
+        assert seen and all(v is False for v in seen), "终结技 $event.insert 须 False"
+
+
 class TestGainResourceSourceAndMaxHpOf:
     def test_source_event_channel_records_provenance(self):
         """gain_resource source '$event.<字段>'：provenance 记事件方（Future 消耗=行动队友族）."""

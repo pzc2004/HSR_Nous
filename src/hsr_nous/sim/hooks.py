@@ -1067,7 +1067,10 @@ class HookRuntime:
             if state == "InsertAbilityActionPhase":
                 return float(frame.insert and frame.action_type != "ultimate" and not frame.synthetic)
             if state == "InsertUltraSkillExecuting":
-                return float(frame.insert and frame.action_type == "ultimate" and not frame.synthetic)
+                # 终结技执行即此态（B 档 L23）：旧额外要求 frame.insert，但终结技不是
+                # insert 类行动（_insert=False，$event.insert 须 False——1408 蒙福者暴伤
+                # 等 hook 以 !$event.insert 闸，神谕验过），故只按 action_type 判，不要求 insert
+                return float(frame.action_type == "ultimate" and not frame.synthetic)
             return 0.0
 
         def turn_owner_has_action_in_turn() -> float:
