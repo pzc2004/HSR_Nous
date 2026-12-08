@@ -152,6 +152,40 @@ def test_battle_target_param_loader(tmp_path):
     assert get_battle_target_param(9999999, tbgd_dir=str(tmp_path)) is None
 
 
+def test_battle_target_param_compiler_uses_injected_data_root(tmp_path):
+    import json
+    from hsr_nous.pipeline.enemies.loader import get_enemy_ability_sources
+
+    def write(relative, value):
+        path = tmp_path / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(value), encoding="utf-8")
+
+    write("MonsterTemplateConfig.json", [{
+        "MonsterTemplateID": 1, "JsonConfig": "Config/ConfigCharacter/Fake.json",
+    }])
+    write("MonsterConfig.json", [{"MonsterID": 1, "MonsterTemplateID": 1}])
+    write("BattleTargetConfig.json", [{"ID": 9999998, "TargetParam": 12}])
+    write("Config/ConfigCharacter/Fake.json", {"SkillList": [{
+        "Name": "Skill01", "SkillType": "Skill",
+        "TargetInfo": {"TargetType": "Caster"}, "EntryAbility": "A",
+    }]})
+    write("Config/ConfigAbility/Fake.json", {"AbilityList": [{
+        "Name": "A", "OnStart": [{
+            "$type": "RPG.GameCore.SetDynamicValueByBattleTargetParam",
+            "BattleTargetID": 9999998, "DynamicKey": "InjectedTargetParam",
+        }],
+    }]})
+    skills = [{"skill_id": "s1", "trigger_key": "Skill01", "param_list": []}]
+    sources = get_enemy_ability_sources("1", tbgd_dir=str(tmp_path))
+    out = AbilityCompiler("1", skills, sources).compile_skill("Skill01")
+    assert out["ok"] and not out["unsupported"]
+    assert out["hooks"][0]["effects"][0] == {
+        "effect_type": "set_dynamic_value", "target": "self",
+        "dynamic_key": "InjectedTargetParam", "amount": 12,
+    }
+
+
 def test_battle_target_param_compiles_static_threshold():
     from tests._builders import engine_vs_dummy, make_dummy
 

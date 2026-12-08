@@ -4437,15 +4437,8 @@ class AbilityCompiler:
             battle_target_id = int(task.get("BattleTargetID"))
         except (TypeError, ValueError):
             battle_target_id = -1
-        params = self.sources.get("battle_target_params")
-        if params is None:
-            from hsr_nous.pipeline.enemies.loader import get_battle_target_param
-            try:
-                value = get_battle_target_param(battle_target_id)
-            except (FileNotFoundError, TypeError, ValueError):
-                value = None
-        else:
-            value = params.get(battle_target_id, params.get(str(battle_target_id)))
+        params = self.sources.get("battle_target_params") or {}
+        value = params.get(battle_target_id, params.get(str(battle_target_id)))
         if not key or battle_target_id < 0 or not _is_number(value):
             self._issue(ctx, path, str(task.get("$type")),
                         "BattleTargetConfig 缺失或 BattleTargetID/TargetParam/DynamicKey 未注册")

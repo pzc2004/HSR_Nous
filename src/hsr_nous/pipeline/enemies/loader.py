@@ -691,6 +691,10 @@ def get_enemy_ability_sources(
             target_aliases[name] = local[0][1]
         elif local:
             ambiguous.add(f"target_alias:{name}")
+    try:
+        battle_target_params = _battle_target_map(tbgd_dir)
+    except FileNotFoundError:
+        battle_target_params = {}
     return {
         "character_config": config,
         "abilities": abilities,
@@ -704,6 +708,7 @@ def get_enemy_ability_sources(
         "target_aliases": target_aliases,
         "global_templates": global_templates,
         "custom_values": custom_values,
+        "battle_target_params": battle_target_params,
         "summon_ids": list(detail.get("SummonIDList") or []),
         "custom_value_tags": list_custom_value_tags(tbgd_dir=tbgd_dir),
         "monster_template_id": monster_template_id,
