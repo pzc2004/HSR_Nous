@@ -1005,6 +1005,24 @@ class TestSetActionDelayLockGate:
         assert sched._remaining[handle] != before, "解锁后 set_action_delay 生效"
 
 
+class TestFrameOuterPhaseOrder:
+    """帧外 set_dynamic_value current_phase 须先赋值再发 monster_phase_changed
+    （B 档 L43）：监听读 current_phase 见新相位，旧序先发后赋读旧值。"""
+
+    def test_phase_event_listener_sees_new_phase(self):
+        from hsr_nous.sim.enemy_ai import config_ai_dynamic_value
+        eng = _au_engine()
+        hero = eng.state.actors["hero"]
+        assert eng.current_frame is None, "帧外语境"
+        seen = []
+        eng.bus.subscribe("monster_phase_changed", lambda et, p, ctx: seen.append(
+            config_ai_dynamic_value(eng, "e1", "current_phase")))
+        eng._run_hook_effect(hero, {
+            "effect_type": "set_dynamic_value", "target": "enemy_first",
+            "dynamic_key": "current_phase", "amount": 2}, {})
+        assert seen == [2.0], "相位事件监听须读到新相位（赋值先于发射）"
+
+
 class TestGainResourceSourceAndMaxHpOf:
     def test_source_event_channel_records_provenance(self):
         """gain_resource source '$event.<字段>'：provenance 记事件方（Future 消耗=行动队友族）."""

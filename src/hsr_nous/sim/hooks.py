@@ -1687,11 +1687,13 @@ class HookRuntime:
                                 t2.actor.actor_id, int(old_phase), new_phase)
                         frame.write(t2.actor.actor_id, key, new_phase)
                     else:
+                        # 帧外：先赋值再发射（B 档 L43）——监听 monster_phase_changed 读
+                        # current_phase 须见新相位，旧序先发后赋会读到旧值（与帧提交路径相反）
+                        runtime["current_phase"] = new_phase
                         if new_phase != old_phase:
                             self._engine.bus.emit("monster_phase_changed", {
                                 "actor": t2.actor.actor_id,
                                 "from_phase": old_phase, "to_phase": new_phase}, self._engine.state)
-                        runtime["current_phase"] = new_phase
                 elif frame is not None:
                     frame.write(t2.actor.actor_id, key, float(value))
                 else:
