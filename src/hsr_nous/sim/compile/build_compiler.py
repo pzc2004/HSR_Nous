@@ -998,7 +998,9 @@ def _yaml_load_strict(stream: Any, fname: str) -> Any:
     """
     import yaml
 
-    class _Loader(yaml.SafeLoader):
+    # libyaml C 加载器（C 解析比纯 Python SafeLoader 快 ~8.5×，profile 实证模板 YAML
+    # 解析占编译 88%）；缺 libyaml 回落 SafeLoader。重复键检测构造器两者同效（探针验证）
+    class _Loader(getattr(yaml, "CSafeLoader", yaml.SafeLoader)):
         pass
 
     def _construct_mapping(loader: Any, node: Any, deep: bool = False) -> Dict[Any, Any]:
