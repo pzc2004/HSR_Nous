@@ -395,17 +395,10 @@ class HookRuntime:
             return (self._engine.state.actors.get(str(target))
                     or battle_event_actor(self._engine, target))
 
-        def _lookup(target: Any) -> Optional[ActorState]:
-            pseudo = self._engine._pseudo_entity_state(
-                getattr(target, "actor_id", None) or str(target))
-            if pseudo is not None:
-                return pseudo
-            if isinstance(target, ActorState):
-                return target
-            aid = getattr(target, "actor_id", None) or str(target)
-            from hsr_nous.sim.target_algebra import battle_event_actor
-            return (self._engine.state.actors.get(str(aid))
-                    or battle_event_actor(self._engine, aid))
+        # C66：_lookup 归一为 _resolve 别名——_resolve 是超集（多 _HookSelfNS 直解，
+        # 其余 pseudo/ActorState/actor_id/字符串各类输入两者结果全等），消双解析器
+        # 各带 battle_event/伪实体回落的分裂漂移风险
+        _lookup = _resolve
 
         def stacks(target: Any, modifier_id: str) -> float:
             # 目标持有的 modifier 层数（§22.4 登记，缺省 0 钉死）；目标解析与 has_modifier
