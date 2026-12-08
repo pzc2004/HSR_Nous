@@ -1066,6 +1066,20 @@ class TestRemoveModifierDedup:
         assert "M1" not in hero.modifiers and "M2" not in hero.modifiers
 
 
+class TestEventPseudoEntity:
+    """$event.<字段> 单体解析须回落伪实体（B 档 L46）：$level/$light_team/$dark_team
+    经事件载荷可达，旧只查 state.actors/battle_event 恒 None。"""
+
+    def test_event_field_resolves_pseudo_entity(self):
+        from hsr_nous.sim.target_algebra import resolve_pool
+        eng = _au_engine()
+        hero = eng.state.actors["hero"]
+        for ref in ("$level", "$light_team", "$dark_team"):
+            result = resolve_pool("$event.target", engine=eng, st=hero,
+                                  payload={"target": ref})
+            assert result and result[0].actor.actor_id == ref, f"{ref} 经 $event 载荷须可达"
+
+
 class TestGainResourceSourceAndMaxHpOf:
     def test_source_event_channel_records_provenance(self):
         """gain_resource source '$event.<字段>'：provenance 记事件方（Future 消耗=行动队友族）."""
