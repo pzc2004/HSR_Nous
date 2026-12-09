@@ -1,7 +1,7 @@
 """敌人数据源替代对拍：tbgd 新 loader vs 现 hakushin 链（替代前置验证闸）.
 
 设计文档 P2 验收：全量字段映射+对拍表全绿，**一切差异只能是有意接受的显式差异**。
-本文件即该闸的固化——tbgd（turnbasedgamedata 五表）与 hakushin（monstervalue +
+本文件即该闸的固化——tbgd（turnbasedgamedata 六表）与 hakushin（monstervalue +
 HardLevelGroup + EliteGroup 公式链）全量逐值对拍，差异白名单只有两类：
 
 1. **Speed/StanceModifyValue 平加项**（迁移即修复）：hakushin monstervalue 无
@@ -10,7 +10,7 @@ HardLevelGroup + EliteGroup 公式链）全量逐值对拍，差异白名单只�
    max_toughness 差异必须恰等于实例+模板级 StanceModifyValue（其余情况零差异）。
 2. **800205073 DefenceModifyRatio 缺键**（语义=默认 1，数值无差——含在全等断言内）。
 
-数据依赖：tbgd 五件（tbgd_data_available）+ hakushin 公式链（stage_data_available）。
+数据依赖：tbgd 六件（tbgd_data_available）+ hakushin 公式链（stage_data_available）。
 """
 from __future__ import annotations
 

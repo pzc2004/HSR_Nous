@@ -3,7 +3,7 @@
 
 P2 三域归置自 pipeline/extract_fandom_enemies.py 迁入（定位 = 语义补充——机制描述
 文本留存 notes/对拍参照，**数值不以它为准**：面板/弱点/抗性数值权威源是
-turnbasedgamedata 五表，见 enemies/loader.py 与 tests/test_enemy_source_parity.py）。
+turnbasedgamedata 六表，见 enemies/loader.py 与 tests/test_enemy_source_parity.py）。
 
 数据来源: https://honkai-star-rail.fandom.com （Category:Enemies 全部成员页面）
 - {{Enemy Infobox}}: tier / type(攻击属性) / weakness / tough(韧性，多变体取主值并保留注记) / faction / ability
