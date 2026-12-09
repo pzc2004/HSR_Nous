@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import runpy
 import subprocess
 import sys
 import tarfile
@@ -72,6 +73,15 @@ def _download(url: str, timeout: float = 60.0, retries: int = 3) -> bytes:
 
 def _release_url(tag: str, asset: str) -> str:
     return f"https://github.com/{MIRROR_REPO}/releases/download/{tag}/{asset}"
+
+
+def _pinned_tag() -> str:
+    """当前钉版快照 tag——执行工作目录里的 pins.py 取常量（纯常量模块，无副作用）.
+
+    不字符串切分：换引号/加注释/改排版都不该影响读数（单一来源，不维护第二份解析）。
+    仍读工作目录那份，不依赖包是怎么装的（editable/非 editable 都读同一文件）。
+    """
+    return runpy.run_path(str(PINS_PATH))["SNAPSHOT_TAG"]
 
 
 def _pack(data_dir: Path, out_file: Path) -> None:
@@ -213,7 +223,7 @@ def cmd_publish(args) -> None:
 def _bump_pins(tag: str) -> None:
     text = PINS_PATH.read_text(encoding="utf-8")
     marker = 'SNAPSHOT_TAG = "'
-    old = text.split(marker)[1].split('"')[0]
+    old = _pinned_tag()
     if old == tag:
         print(f"[bump] pins 已是 {tag}，无需挪动", file=sys.stderr)
         return
@@ -222,8 +232,7 @@ def _bump_pins(tag: str) -> None:
 
 
 def cmd_bump(args) -> None:
-    text = PINS_PATH.read_text(encoding="utf-8")
-    old = text.split('SNAPSHOT_TAG = "')[1].split('"')[0]
+    old = _pinned_tag()
     if old == args.tag:
         print(f"[bump] pins 已是 {args.tag}，无需挪动", file=sys.stderr)
         return
@@ -257,7 +266,7 @@ def cmd_prune(args) -> None:
         (r for r in releases if r["tag_name"].startswith("data-full-")),
         key=lambda r: r["created_at"], reverse=True,
     )
-    pinned = PINS_PATH.read_text(encoding="utf-8").split('SNAPSHOT_TAG = "')[1].split('"')[0]
+    pinned = _pinned_tag()
     keep_tags = {r["tag_name"] for r in data_releases[:args.keep]} | {pinned}
     for rel in data_releases:
         tag = rel["tag_name"]
