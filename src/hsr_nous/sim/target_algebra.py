@@ -161,8 +161,11 @@ def resolve_pool(spec: Any, *, engine: Any, st: Any, payload: Dict[str, Any],
             result.append(state)
         return result
     if spec == "enemy_targets":
+        # 与 allies 同口径：全局布尔旗 + 来源配对限制（custom_unselectable）双闸。
+        # 旧只滤 enemy_targetable，敌方攻击的我方候选绕开「不可选」标记。
         return [s for s in engine._allies_alive()
-                if include_unselectable or s.actor.summon_flags.get("enemy_targetable", True)]
+                if (include_unselectable or s.actor.summon_flags.get("enemy_targetable", True))
+                and (include_unselectable or engine._custom_targetable(st, s))]
     if spec == "allies":
         return [s for s in engine._allies_alive()
                 if (include_unselectable or s.actor.summon_flags.get("ally_targetable", True))

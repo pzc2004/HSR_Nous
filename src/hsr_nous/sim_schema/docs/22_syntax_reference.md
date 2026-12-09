@@ -343,7 +343,7 @@ target: {pool: "enemies", where: "$it.broken", order_by: "-$it.hp", take: 2, mod
   `not target_in_selected(右目标, $it)`，先排除右集合再执行后续操作；既有具名排除规则优先。
   `Remodifier.CasterFilter(Caster)` 复用 `has_modifier($it, id, $self.actor_id)` 过滤施加者，不按目标自身所属阵营近似。
 - `pool`（仅 hook 通道；policy 池 = 调用方候选集，写 `pool` 键编译期炸）：`self` / `allies` /
-  `enemies` / `enemy_targets`（敌方攻击的我方候选，按 `enemy_targetable` 过滤）/ `all` / `all_with_battle_events` / `battle_events` / `last_summons`（最近一次 SummonMonster 任务实际入场的实体组）/ `unselectable`（仅不可选单位与战斗事件）/ `$event.<字段>`（含 `$event.targets` / `$event.hit_targets` 列表通道；单实体字段接受 actor_id 或命中域 ActorState，统一解析为状态对象）/
+  `enemies` / `enemy_targets`（敌方攻击的我方候选，按 `enemy_targetable` 与来源配对限制 `custom_unselectable` 过滤，与 `allies` 同口径）/ `all` / `all_with_battle_events` / `battle_events` / `last_summons`（最近一次 SummonMonster 任务实际入场的实体组）/ `unselectable`（仅不可选单位与战斗事件）/ `$event.<字段>`（含 `$event.targets` / `$event.hit_targets` 列表通道；单实体字段接受 actor_id 或命中域 ActorState，统一解析为状态对象）/
   `$level` / `$light_team` / `$dark_team`（关卡/队伍伪实体）/
   `unique:<名称>`（读取 `SetTargetUniqueName` 写入的全局唯一目标；未绑定返回空池）
 - `include_dead`：可选布尔，缺省 `false`。为 `true` 时 allies/enemies/all 池保留死亡实体，
