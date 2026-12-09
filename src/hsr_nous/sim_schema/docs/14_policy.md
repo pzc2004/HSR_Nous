@@ -629,8 +629,8 @@ ActionDelay 等已注册属性沿用对应读取函数；`ByCompareAbilityProper
 已解析动态表达式，MaxSpecialSP 等无运行载体的属性仍拒绝。`SetDynamicValueByModifierValue` 的 `CurrentShield` 直译 `shield_of(target, modifier_id)`，
 读取关联盾的剩余值；队伍动态值可写 `$light_team/$dark_team` 运行态，普通玩家角色仍拒绝。
 `LightTeamEntity` / `DarkTeamEntity` 按上游 `TargetFetchTeamEntity` 映射独立阵营伪实体；
-modifier 谓词、施加与队伍盾共用该载体，不以 `$level` 或任一普通角色冒充。队伍盾由我方成员
-受击共享消耗，存档保留载体。`TauntOrRandomEnemy` 按上游 `TargetFetchByTauntAndAggro(RandomByAggroWhenFail=false)`
+modifier 谓词、施加与队伍盾共用该载体，不以 `$level` 或任一普通角色冒充。队伍盾由本阵营成员
+受击共享消耗（阵营对称口径与待实测标注见 `04_modifier.md`），存档保留载体。`TauntOrRandomEnemy` 按上游 `TargetFetchByTauntAndAggro(RandomByAggroWhenFail=false)`
 编译为 `enemy_targets + taunt_or_random`：强制嘲讽/锁定优先，否则普通随机而非嘲讽值加权；
 `WithoutServant` 与 `.RemoveServant` 变体额外排除有召唤者的单位。`SetDynamicEntityParam`
 的 `TargetFetchUniqueNameEntity` 复用 `unique:` 目标池绑定具名实体，不改为自身目标；

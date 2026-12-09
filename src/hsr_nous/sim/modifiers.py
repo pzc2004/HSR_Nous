@@ -636,11 +636,10 @@ class ModifierBook:
         成员按获得先后 FIFO 逐扣（独立实例 = 单成员单元，逐比特退化为旧语义）。
         """
         shield_owners = [(target, shield) for shield in target.shields]
-        # F11：队伍盾只辐射真实我方战斗员；伪实体（$dark_team/$battle_event/$level，
-        # actor_id 带 $ 前缀）非敌方但不是我方可吸盾成员，二分敌我会误吸——显式排除
-        # 队伍盾对称辐射（B 档 L49）：真实战斗员吸本阵营队伍盾——我方吸 light_team、
-        # 敌方吸 dark_team（旧只查 light_team，敌人 InitShield on DarkTeam/Level 写而不读）；
-        # 伪实体（$ 前缀）仍排除（F11：非可吸盾成员，二分敌我会误吸）
+        # 队伍盾按阵营对称辐射：真实战斗员吸本阵营载体上的盾——我方 light_team、
+        # 敌方 dark_team（旧只查 light_team，敌人 InitShield on DarkTeam 写而不读）。
+        # 伪实体（actor_id 带 $ 前缀：$dark_team/$battle_event/$level）非可吸盾成员，
+        # 二分敌我会误吸，显式排除。敌方共享消耗无游戏内锚、待实测，见 04_modifier.md。
         if str(target.actor.actor_id).startswith("$"):
             team = None
         elif self._engine._is_enemy(target.actor):

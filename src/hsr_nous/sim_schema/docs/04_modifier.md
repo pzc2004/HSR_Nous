@@ -37,8 +37,13 @@ modifier:
 ```
 
 `LightTeamEntity` / `DarkTeamEntity` 使用独立阵营伪 ActorState 承载 modifier，不占站位或普通目标池。
-我方队伍盾作为共享吸收单元参与 `_absorb_with_shields`，不按人数复制；盾破时移除队伍载体上的关联 modifier。
-两个阵营载体及各自 modifier/护盾均纳入运行期存档。
+队伍盾作为共享吸收单元参与 `_absorb_with_shields`，不按人数复制；盾破时移除队伍载体上的关联 modifier。
+吸收辐射**按阵营对称**：真实战斗员受击时吸本阵营载体上的盾（我方 `light_team`、敌方 `dark_team`）；
+伪实体（`actor_id` 带 `$` 前缀：`$dark_team`/`$battle_event`/`$level`）不是可吸盾成员，显式排除——
+二分敌我会把它们误判成可吸盾方。
+敌方侧的存在依据是上游确有 `InitShield on DarkTeamEntity`（如 `Monster_W1_Gepard_00_Ability_RL.json`），
+但「敌方成员受击共享消耗敌方队伍盾」**无游戏内实测锚，待实测**，当前按与我方对称建模；
+模板侧尚无编译实例。两个阵营载体及各自 modifier/护盾均纳入运行期存档。
 
 `singleton_group: "global:<name>"` 对应上游 `RetainGlobalLatestUnique`：同名 modifier 在所有单位中
 只保留最新一件，施加新件时移除其他单位的旧件；不同名互斥组仍可共存。普通 singleton_group
