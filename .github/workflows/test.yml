@@ -1,11 +1,9 @@
 name: tests
 
-# push 只触发保护分支（main/sim-dev）；PR 分支走 pull_request——避免每次 push 到
-# PR 分支同时触发 push+pull_request 两个完全相同的 run（纯重复，省一半等待）
-on:
-  push:
-    branches: [main, sim-dev]
-  pull_request:
+# push 与 pull_request 都触发，不去重：PR 分支同一提交会跑两次全量，这份冗余刻意
+# 保留——把 push 收窄到 main/sim-dev 会让未开 PR 的功能分支 push 完全不跑检查。
+# xdist 并行已压低单次耗时，多跑一次不亏。
+on: [push, pull_request]
 
 jobs:
   pytest:
