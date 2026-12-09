@@ -189,7 +189,7 @@ def _engine(summon_defs=None, av=400.0, allies=1):
 
 class TestResummonRecordsGroup:
     def test_noop_resummon_updates_latest_group(self):
-        """L48：重召唤已存活召唤虽 no-op，仍记最新召唤组（last_summons 取最新组）."""
+        """重召唤已存活召唤虽 no-op，仍记最新召唤组（last_summons 取最新组）."""
         eng = _engine({"s1": _summon_def("s1", "hero")})
         hero = eng.state.actors["hero"]
         eng.summon_actor(hero, "s1", summon_group="G1")
@@ -201,7 +201,7 @@ class TestResummonRecordsGroup:
 
 class TestFormationRecordDeadSlot:
     def test_formation_record_slot_skips_dead(self):
-        """L27：formation_record 的 side 只数存活规范池——recorded 来自 position_of
+        """formation_record 的 side 只数存活规范池——recorded 来自 position_of
         （存活口径），死单位在前时旧 side 含死者致槽位错位。"""
         eng = _engine({"s1": _summon_def("s1", "hero")}, allies=2)
         hero, ally2 = eng.state.actors["hero"], eng.state.actors["ally2"]

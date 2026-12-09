@@ -130,7 +130,7 @@ class ModifierBook:
         # （倒置的火炬"HP≥50% 速度+40%"族——有条件件才在 HP 事件后跑 _sync_speed）
         if mod.enable_if_expr is not None or mod.stat_exprs or mod.override_exprs:
             self._engine._cond_aura_present = True
-        # 事件主体 stacks/duration（B 档 L47）：multiple 额外实例事件主体=新实例 mod，
+        # 事件主体 stacks/duration：multiple 额外实例事件主体=新实例 mod，
         # 其余=操作后主件——$modifier 命名空间据此读实例值，旧恒读 primary 致额外实例
         # 事件读到主件层数/时长
         subject = (mod if mod.stack_mode == "multiple" and existing is not None

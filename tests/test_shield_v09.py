@@ -125,7 +125,7 @@ class TestTeamShieldPseudoF11:
         assert team.shields[0].remaining == 500.0, "我方队伍盾纹丝不动"
 
     def test_enemy_member_absorbs_dark_team_shield(self):
-        """L49：敌方真实成员吸敌方队伍盾（对称 light_team）；旧只查 light_team 致永不吸收."""
+        """敌方真实成员吸敌方队伍盾（对称 light_team）；旧只查 light_team 致永不吸收."""
         eng = _engine()
         dark = eng._team_entity_state("TeamDark")
         eng._apply_modifier_spec(dark, _shield_spec("DARK_SH", 500.0), dark)

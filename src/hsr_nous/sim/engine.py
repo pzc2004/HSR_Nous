@@ -668,7 +668,7 @@ class CombatEngine:
 
     def _record_summon_group(self, actor_id: str, summon_group: str) -> None:
         """记最新召唤组（last_summons/LastSummonMonsters 取最新组）；正常布场与
-        重召唤 no-op 共用（B 档 L48：旧早返回跳过记账，no-op 重召唤不成最新）。"""
+        重召唤 no-op 共用（旧早返回跳过记账，no-op 重召唤不成最新）。"""
         group_key = summon_group or f"__single__:{actor_id}"
         if self.state.last_summon_group != group_key:
             self.state.last_summon_ids = []
@@ -696,7 +696,7 @@ class CombatEngine:
         if existing is not None and existing.alive:
             self.state.log.append(
                 f"AV{self.state.clock:.1f}: {sdef.actor.name} 已在场，重复召唤不生效")
-            # 重召唤虽 no-op，仍记最新召唤组（B 档 L48：LastSummonMonsters 取最新组）
+            # 重召唤虽 no-op，仍记最新召唤组（LastSummonMonsters 取最新组）
             self._record_summon_group(existing.actor.actor_id, summon_group)
             return existing
         stats = sdef.actor.stats
@@ -778,7 +778,7 @@ class CombatEngine:
                 f"dynamic_of($level, '_FormationRecord:{team}')", actors[owner_id], {})
             if recorded < 1 or int(recorded) != recorded:
                 raise ValueError("FormationRecord 召唤需要已记录的正整数编队位置")
-            # side 只数存活规范池（B 档 L27）：recorded 来自 position_of（_side_alive
+            # side 只数存活规范池：recorded 来自 position_of（_side_alive
             # 存活口径），旧 side 含死者/放逐/系统旗 → 死单位在前时槽位错位
             if self._is_enemy(st.actor):
                 side = [i for i, (_, s2) in enumerate(items)

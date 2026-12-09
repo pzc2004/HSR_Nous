@@ -92,7 +92,7 @@ class TestEffectTypeWhitelist:
             }], "模板 X")
 
     def test_modify_shield_required_amount(self):
-        """modify_shield 缺 amount 编译期拒（缺省 0+set 会误破盾摘件，B 档 L42）."""
+        """modify_shield 缺 amount 编译期拒（缺省 0+set 会误破盾摘件）."""
         compiler = BuildCompiler()
         compiler._validate_effects([{
             "effect_type": "modify_shield", "amount": 100, "mode": "set",
@@ -103,7 +103,7 @@ class TestEffectTypeWhitelist:
             }], "模板 X")
 
     def test_set_action_delay_required_amount(self):
-        """set_action_delay 缺 amount 编译期拒（缺省 0 误立即行动，B 档 L41）；
+        """set_action_delay 缺 amount 编译期拒（缺省 0 误立即行动）；
         near_target 模式不用 amount，豁免。"""
         compiler = BuildCompiler()
         compiler._validate_effects([{

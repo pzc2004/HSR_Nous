@@ -943,7 +943,7 @@ class TestHookDamageBeforeTakeDamageWaterfall:
 
 
 class TestLoopEffectsUpdatesPropagation:
-    """loop_effects 嵌套效果须继承 updates（B 档 L31）：循环内 cancel_event/modify_amount
+    """loop_effects 嵌套效果须继承 updates：循环内 cancel_event/modify_amount
     旧不传 updates → 静默失效（waterfall 免死/减伤在循环里写不进）。"""
 
     def test_count_loop_modify_amount_reaches_updates(self):
@@ -1036,8 +1036,8 @@ class TestSetActionDelayLockGate:
 
 
 class TestFrameOuterPhaseOrder:
-    """帧外 set_dynamic_value current_phase 须先赋值再发 monster_phase_changed
-    （B 档 L43）：监听读 current_phase 见新相位，旧序先发后赋读旧值。"""
+    """帧外 set_dynamic_value current_phase 须先赋值再发 monster_phase_changed：
+    监听读 current_phase 见新相位，旧序先发后赋读旧值。"""
 
     def test_phase_event_listener_sees_new_phase(self):
         from hsr_nous.sim.enemy_ai import config_ai_dynamic_value
@@ -1054,7 +1054,7 @@ class TestFrameOuterPhaseOrder:
 
 
 class TestRemoveModifierDedup:
-    """remove_modifier filter 命中按 modifier_id 去重（B 档 L30）：all_modifiers 含多实例，
+    """remove_modifier filter 命中按 modifier_id 去重：all_modifiers 含多实例，
     同 id 多实例重复入 hit，而 _remove_modifier 按名整组删 → removed_count 须按组计。"""
 
     def test_removed_count_counts_groups_not_instances(self):
@@ -1097,7 +1097,7 @@ class TestRemoveModifierDedup:
 
 
 class TestEventPseudoEntity:
-    """$event.<字段> 单体解析须回落伪实体（B 档 L46）：$level/$light_team/$dark_team
+    """$event.<字段> 单体解析须回落伪实体：$level/$light_team/$dark_team
     经事件载荷可达，旧只查 state.actors/battle_event 恒 None。"""
 
     def test_event_field_resolves_pseudo_entity(self):
@@ -1111,7 +1111,7 @@ class TestEventPseudoEntity:
 
 
 class TestSideAliveCanonical:
-    """_side_alive 与规范存活池同口径（B 档 L32）：position_of/side_size/neighbor_of
+    """_side_alive 与规范存活池同口径：position_of/side_size/neighbor_of
     排除 banished/系统旗，与 blast 邻接（_allies_alive）一致。"""
 
     def test_side_size_excludes_banished(self):
@@ -1260,7 +1260,7 @@ class TestNestedLoopRollScope:
 
 class TestModifierNsInstance:
     def test_modifier_ns_reads_instance_stacks(self):
-        """L47：multiple 额外实例的 after_apply_modifier 事件，$modifier.stacks 读实例值
+        """multiple 额外实例的 after_apply_modifier 事件，$modifier.stacks 读实例值
         非 primary（旧恒读主件层数/时长）。"""
         from hsr_nous.sim.state import Modifier
         eng = _au_engine()
@@ -1280,7 +1280,7 @@ class TestModifierNsInstance:
 
 class TestUltimateInsertFrame:
     def test_ultimate_execution_is_insert_ultra_state(self):
-        """L23：终结技执行帧 InsertUltraSkillExecuting 须真——按 action_type 判，
+        """终结技执行帧 InsertUltraSkillExecuting 须真——按 action_type 判，
         不要求 frame.insert（终结技非 insert 类行动，$event.insert 须 False 保神谕）."""
         eng = _au_engine()
         ally = eng.state.actors["ally"]

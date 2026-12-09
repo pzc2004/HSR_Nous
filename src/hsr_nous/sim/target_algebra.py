@@ -191,7 +191,7 @@ def resolve_pool(spec: Any, *, engine: Any, st: Any, payload: Dict[str, Any],
                                 for i in payload.get(spec.split(".", 1)[1]) or [])
                     if s is not None and (include_dead or s.alive)]
         aid = payload.get(spec.split(".", 1)[1])
-        # 伪实体回落（B 档 L46）：$event.target=$level/$light_team/$dark_team 经事件载荷
+        # 伪实体回落：$event.target=$level/$light_team/$dark_team 经事件载荷
         # 须可达——旧只查 state.actors/battle_event，伪实体不进二者 → 恒 None
         t = aid if hasattr(aid, "actor") and hasattr(aid, "alive") else (
             (engine.state.actors.get(str(aid)) or engine._pseudo_entity_state(aid)

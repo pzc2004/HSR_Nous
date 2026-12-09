@@ -31,7 +31,7 @@ if TYPE_CHECKING:
 
 def _scoped_roll_key(key: Any, payload: Dict[str, Any]) -> str:
     name = str(key)
-    # 嵌套循环按完整路径 scope（B 档 L38）：旧只按单值 loop_index，内层复写致外层
+    # 嵌套循环按完整路径 scope：旧只按单值 loop_index，内层复写致外层
     # 各迭代复用同一绑定（相关性随机）；loop_path 记逐层索引 tuple
     path = payload.get("loop_path")
     if path:
@@ -326,7 +326,7 @@ class HookRuntime:
                 src = m.source_id if m is not None else ""
             ctx["modifier"] = types.SimpleNamespace(
                 modifier_id=str(payload["modifier_id"]), source=src,
-                # 事件载荷带主体 stacks/duration 时优先（B 档 L47：multiple 额外实例
+                # 事件载荷带主体 stacks/duration 时优先（multiple 额外实例
                 # 事件读实例值，非恒读 primary）；无载荷值回落 primary 查找
                 stacks=payload.get("stacks", m.stacks if m is not None else 0),
                 duration=payload.get("duration", m.duration if m is not None else 0),
@@ -395,7 +395,7 @@ class HookRuntime:
             return (self._engine.state.actors.get(str(target))
                     or battle_event_actor(self._engine, target))
 
-        # C66：_lookup 归一为 _resolve 别名——_resolve 是超集（多 _HookSelfNS 直解，
+        # _lookup 归一为 _resolve 别名——_resolve 是超集（多 _HookSelfNS 直解，
         # 其余 pseudo/ActorState/actor_id/字符串各类输入两者结果全等），消双解析器
         # 各带 battle_event/伪实体回落的分裂漂移风险
         _lookup = _resolve
@@ -859,7 +859,7 @@ class HookRuntime:
             return 0.0 if st2 is None else float(len(st2.extra_bars) + 1)
 
         def _side_alive(st2: ActorState, team: str) -> list:
-            # 与规范存活池同口径（B 档 L32）：light 走 _allies_alive（排除 banished/
+            # 与规范存活池同口径：light 走 _allies_alive（排除 banished/
             # 系统旗），dark 走 _enemies_alive——旧自过滤含 banished/系统旗，与 blast
             # 邻接（_allies_alive）不一致，position_of/side_size/neighbor_of 槽位错位
             return (self._engine._enemies_alive() if str(team) == "dark"
@@ -1060,7 +1060,7 @@ class HookRuntime:
             if state == "InsertAbilityActionPhase":
                 return float(frame.insert and frame.action_type != "ultimate" and not frame.synthetic)
             if state == "InsertUltraSkillExecuting":
-                # 终结技执行即此态（B 档 L23）：旧额外要求 frame.insert，但终结技不是
+                # 终结技执行即此态：旧额外要求 frame.insert，但终结技不是
                 # insert 类行动（_insert=False，$event.insert 须 False——1408 蒙福者暴伤
                 # 等 hook 以 !$event.insert 闸，神谕验过），故只按 action_type 判，不要求 insert
                 return float(frame.action_type == "ultimate" and not frame.synthetic)
@@ -1577,7 +1577,7 @@ class HookRuntime:
     def _h_create_battle_event(self, st, eff, payload, updates):
         event_id = int(eff["event_id"])
         actor_id = f"$battle_event:{event_id}"
-        # 伪实体单一构造点（C65/F26）：复用 _pseudo_state（常数 hp/spd/max_energy），
+        # 伪实体单一构造点：复用 _pseudo_state（常数 hp/spd/max_energy），
         # 补 summoner_id——旧手搓 StatBlock 与 _pseudo_state 重复（漂移风险）
         actor_state = self._engine._pseudo_state(
             actor_id, f"Battle Event {event_id}", "battle_event")
@@ -1695,7 +1695,7 @@ class HookRuntime:
                                 t2.actor.actor_id, int(old_phase), new_phase)
                         frame.write(t2.actor.actor_id, key, new_phase)
                     else:
-                        # 帧外：先赋值再发射（B 档 L43）——监听 monster_phase_changed 读
+                        # 帧外：先赋值再发射——监听 monster_phase_changed 读
                         # current_phase 须见新相位，旧序先发后赋会读到旧值（与帧提交路径相反）
                         runtime["current_phase"] = new_phase
                         if new_phase != old_phase:
@@ -2442,7 +2442,7 @@ class HookRuntime:
                 if self._engine._expr.evaluate(
                         prepared, ctx, functions=self._hook_functions(st, payload)):
                     hit.append(mod.modifier_id)
-            # 按 modifier_id 去重（保序，B 档 L30）：all_modifiers 含多实例，同 id
+            # 按 modifier_id 去重（保序）：all_modifiers 含多实例，同 id
             # 多实例命中会重复入 hit，而 _remove_modifier 按名整组删——不去重则
             # removed_count 按实例多计、max_count 按实例截断却整组删超额
             hit = list(dict.fromkeys(hit))
@@ -2697,7 +2697,7 @@ class HookRuntime:
         scheduler = self._engine.scheduler
         assert scheduler is not None
         for t2 in self._hook_target_states(eff.get("target", "self"), st, payload):
-            # 锁定闸（同 delay_action/advance_action，B 档 L108）：set 是绝对设值，
+            # 锁定闸（同 delay_action/advance_action）：set 是绝对设值，
             # 方向按新值 vs 当前剩余判定——被锁单位（异源/方向不符）不覆写 gauge
             handle = scheduler.handle_of(t2.actor.actor_id)
             current_pct = scheduler._remaining[handle] / DISTANCE
