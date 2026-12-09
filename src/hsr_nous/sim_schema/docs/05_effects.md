@@ -636,7 +636,7 @@ position: "after"       # first / last / before_owner / after
 reference: "self"      # before_owner/after 必填
 ```
 
-`set_action_delay` 也接受可选 `near_target`（此时不写 `amount`）：仅用于上游 `SetActionDelayNearTarget(NearType=After, IsInit=true)`，调度器把目标剩余距离设为近目标剩余距离的 `math.nextafter(..., +inf)`，严格排在近目标之后，不引入任意 epsilon。
+`set_action_delay` 也接受可选 `near_target`（此时不写 `amount`）：仅用于上游 `SetActionDelayNearTarget(NearType=After, IsInit=true)`。「紧随」按**到达时刻**定义而非剩余距离——调度按 `eta = clock + remaining / 有效速度` 排序，异速时距离序≠到达序。调度器先取近目标 eta 的 `math.nextafter(..., +inf)` 换算回自身剩余距离，再逐 ULP 抬升剩余距离直到自身 eta **严格晚于**近目标 eta：乘速度再除回速度有浮点舍入，一次换算可能落回与近目标并列（并列时先后由 tie-break 决定，「紧随」会变成同时或抢先）。收口后仍不引入任意 epsilon——抬升以浮点 ULP 为步长，落在严格晚于的最小可表示剩余距离上。
 
 复用引擎统一的 `state.actors` 编队顺序，扩散、相邻选择和前端读取同一结果。`after` 是紧邻参照之后，不跳过参照的随从簇；`after_owner` 的既有簇尾语义不变。对应敌方 `SetTargetTeamLocation` 的 KeepOnFirst/KeepOnLast/BeforeCaster/AfterCaster；仅给 Row=N 时通过动态值 `_FormationRow` 更新目标排号，不改变列位置。
 
