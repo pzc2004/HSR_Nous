@@ -636,7 +636,7 @@ position: "after"       # first / last / before_owner / after
 reference: "self"      # before_owner/after 必填
 ```
 
-`set_action_delay` 也接受可选 `near_target`（此时不写 `amount`）：仅用于上游 `SetActionDelayNearTarget(NearType=After, IsInit=true)`，调度器把目标剩余距离设为近目标剩余距离的 `math.nextafter(..., +inf)`，严格排在近目标之后，不引入任意 epsilon。
+`set_action_delay` 也接受可选 `near_target`（此时不写 `amount`）：仅用于上游 `SetActionDelayNearTarget(NearType=After, IsInit=true)`。「紧随」按**到达时刻**定义而非剩余距离——调度按 `eta = clock + remaining / 有效速度` 排序，异速时距离序≠到达序。调度器先取近目标 eta 的 `math.nextafter(..., +inf)` 换算回自身剩余距离，再逐 ULP 抬升剩余距离直到自身 eta **严格晚于**近目标 eta：乘速度再除回速度有浮点舍入，一次换算可能落回与近目标并列（并列时先后由 tie-break 决定，「紧随」会变成同时或抢先）。收口后仍不引入任意 epsilon——抬升以浮点 ULP 为步长，落在严格晚于的最小可表示剩余距离上。游戏内异速下的实际先后**待实测**（本口径按到达时刻定，浮点收口有测试钉）。
 
 复用引擎统一的 `state.actors` 编队顺序，扩散、相邻选择和前端读取同一结果。`after` 是紧邻参照之后，不跳过参照的随从簇；`after_owner` 的既有簇尾语义不变。对应敌方 `SetTargetTeamLocation` 的 KeepOnFirst/KeepOnLast/BeforeCaster/AfterCaster；仅给 Row=N 时通过动态值 `_FormationRow` 更新目标排号，不改变列位置。
 
@@ -656,7 +656,10 @@ whitelist_change_type: "decrease" # 可选：只豁免行动值减少；increase
 ```
 
 - `locked: false` 按“施加者 + lock_id”解除同一把锁；多把锁必须全部放行才执行常规
-  `advance_action` / `delay_action`。
+  `advance_action` / `delay_action` / `set_action_delay`。`set_action_delay` 是绝对设值，
+  方向按新值与当前剩余距离比较判定（新值更大 = `increase`，否则 `decrease`）。
+  **待实测**：上游 `SetActionDelay` 是否受 `LockActionDelayChange` 约束无游戏内锚，
+  当前按与常规推拉条同闸建模。
 - `immediate_action`、击破和冻结不经过这把常规推拉条锁。锁状态在 ActorState 上并进入真存档。
 - `LockActionDelayChange` 目前只翻译具名 `Mask_TurnBasedAdvance`（或省略原因）与
   `Bit_Decrease`；数字原因掩码尚无本地枚举依据，继续显式拒绝。`Preshow_UnlockOnBreak`

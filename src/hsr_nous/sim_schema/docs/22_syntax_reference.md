@@ -188,7 +188,7 @@ variable_bindings:
 | `turn_owner_action_phase_end()` | 当前回合是否已过行动阶段、进入回合末结算区间（`ByTurnOwnerActionPhaseEnd` 直译通道；下一回合开始复位，不等于 on_action_end） | **已实现**（2026-11-17，hook 表达式函数白名单） |
 | `stage_id()` | 当前 `Encounter.encounter_id`（数字字符串转数值，供 `ByCompareStageID` 相等/区间比较） | **已实现**（hook 表达式函数白名单） |
 | `max_skill_points()` | 当前队伍战技点上限，复用引擎统一上限读取通道（含上限覆写），供 SetDynamicValueByMaxBP 使用 | **已实现**（hook 表达式函数白名单） |
-| `current_turn_state(state)` | InsertAbilityActionPhase/InsertUltraSkillExecuting 读取当前执行帧，无执行帧为假；ModifierPhase1Begin 读取非倒计时回合的开始结算窗口，进入行动阶段前复位，供 ByCurrentTurnState 使用 | **已实现**（hook 表达式函数白名单） |
+| `current_turn_state(state)` | InsertAbilityActionPhase/InsertUltraSkillExecuting 读取当前执行帧，无执行帧为假。两态口径不同：前者按 `insert` 旗标 + `action_type != ultimate`；后者**只按 `action_type == ultimate`**（不要求 insert 旗标——`frame.insert` 语义是「机制代放行动」，终结技不走该通道，旧额外要求致恒假）。故敌方自己回合内的终结技也为真，该分支无游戏内锚**待实测**；上游唯一用法（狸猫记者丑照特写特殊照片）AND 了角色 ID 条件，该分支不可达。ModifierPhase1Begin 读取非倒计时回合的开始结算窗口，进入行动阶段前复位，供 ByCurrentTurnState 使用 | **已实现**（hook 表达式函数白名单） |
 | `turn_owner_has_action_in_turn()` | 当前回合归属者正在行动，或已完成本回合行动阶段；供 ByTurnOwnerHasActionInTurn 使用 | **已实现**（hook 表达式函数白名单） |
 | `is_top_action_delay_target(target, team="", avatar_only=False)` | 目标是否为指定阵营行动条预览的首位；team=dark/light，缺省不限阵营；avatar_only=true 时跳过非 character（召唤物/忆灵），供 AvatarNextTurnOwnerEntity；只读 scheduler.preview，不推进状态 | **已实现**（hook 表达式函数白名单） |
 | `target_unselectable(target, side="")` | 目标是否不可选：**battle_event 实体天然不可选**（直接真，与 `pool: "unselectable"` 按 actor_type 含它同口径）；否则读 summon_flags——side=dark/light 分别检查 enemy_targetable/ally_targetable，缺省任一侧禁用即真；供 ByIsTargetUnselectable 与 SourceEntity 使用 | **已实现**（hook 表达式函数白名单；2026-11-28 补 battle_event 口径与池一致） |
@@ -343,7 +343,7 @@ target: {pool: "enemies", where: "$it.broken", order_by: "-$it.hp", take: 2, mod
   `not target_in_selected(右目标, $it)`，先排除右集合再执行后续操作；既有具名排除规则优先。
   `Remodifier.CasterFilter(Caster)` 复用 `has_modifier($it, id, $self.actor_id)` 过滤施加者，不按目标自身所属阵营近似。
 - `pool`（仅 hook 通道；policy 池 = 调用方候选集，写 `pool` 键编译期炸）：`self` / `allies` /
-  `enemies` / `enemy_targets`（敌方攻击的我方候选，按 `enemy_targetable` 过滤）/ `all` / `all_with_battle_events` / `battle_events` / `last_summons`（最近一次 SummonMonster 任务实际入场的实体组）/ `unselectable`（仅不可选单位与战斗事件）/ `$event.<字段>`（含 `$event.targets` / `$event.hit_targets` 列表通道；单实体字段接受 actor_id 或命中域 ActorState，统一解析为状态对象）/
+  `enemies` / `enemy_targets`（敌方攻击的我方候选，按 `enemy_targetable` 与来源配对限制 `custom_unselectable` 过滤，与 `allies` 同口径）/ `all` / `all_with_battle_events` / `battle_events` / `last_summons`（最近一次 SummonMonster 任务实际入场的实体组）/ `unselectable`（仅不可选单位与战斗事件）/ `$event.<字段>`（含 `$event.targets` / `$event.hit_targets` 列表通道；单实体字段接受 actor_id 或命中域 ActorState，统一解析为状态对象）/
   `$level` / `$light_team` / `$dark_team`（关卡/队伍伪实体）/
   `unique:<名称>`（读取 `SetTargetUniqueName` 写入的全局唯一目标；未绑定返回空池）
 - `include_dead`：可选布尔，缺省 `false`。为 `true` 时 allies/enemies/all 池保留死亡实体，

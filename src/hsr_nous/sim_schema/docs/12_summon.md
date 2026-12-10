@@ -165,6 +165,8 @@ actions:
 
 一次 SummonMonster 任务编译出的所有 summon 效果共享 `summon_group`；引擎保存该组实际入场的实体列表，下一组替换上一组。目标代数 `pool: "last_summons"` 读取这一最近召唤组，不等同于当前所有存活召唤物；组与列表进入存档。
 
+组内实体全部已在场时 summon 为 no-op（无实体实际入场），此时仍把该组记为最新召唤组——**待实测**：游戏内对已在场召唤再次施放时 `LastSummonMonsters` 是否刷新无锚，当前按「记最新」建模。消费方只有敌方 `LastSummonMonsters` 别名（上游多个敌人 Ability 在用），我方模板不读该池。
+
 怪物 ID 为动态表达式时，仅在 CharacterConfig 的 SummonIDList 非空时收编：编译器为闭集内每个 ID 登记独立定义，效果以 `summon_id_source` + `summon_variants` 在运行时选择；选到表外值显式报错。无候选闭集仍拒绝，不能按静态 0 或首个候选代替。
 
 #### 离场/解散
@@ -219,7 +221,7 @@ sustain_mechanic:
 **忆灵/召唤物能力通用约定**：能力集合**默认全开**——可被敌方选中、可被我方选中、有 AV（上行动条）、参与嘲讽；仅技能文本明确否认的能力才剔除（逐实例显式标注为 `false`）。已确认示例：
 
 - **Demiurge**（Cyrene 忆灵）：`av: false` + `enemy_targetable: false`——忆灵天赋 1141503 原文：SPD 恒为 0、不上行动条（Action Order）、在场视为界外（Out-of-Bounds）
-- **Netherwing（波吕刻斯，Pollux——遐蝶忆灵）**：`enemy_targetable: false`，但有 AV（能否被我方治疗/护盾单点选中**待实测**）
+- **Netherwing（波吕刻斯，Pollux——遐蝶忆灵）**：`enemy_targetable: false`，但有 AV；我方治疗/护盾**可**单点选中（`ally_targetable` 默认全开——游戏内已知事实，原待实测核销；能力闸钉在 `tests/test_castorice_template_e2e.py`）
 - **小伊卡**（Hyacine 忆灵）：`av: false`——SPD=0，不出现在行动条上，只能通过额外回合行动
 
 **忆灵离场条件**：

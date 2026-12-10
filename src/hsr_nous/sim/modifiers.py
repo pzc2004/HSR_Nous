@@ -130,12 +130,18 @@ class ModifierBook:
         # （倒置的火炬"HP≥50% 速度+40%"族——有条件件才在 HP 事件后跑 _sync_speed）
         if mod.enable_if_expr is not None or mod.stat_exprs or mod.override_exprs:
             self._engine._cond_aura_present = True
+        # 事件主体 stacks/duration：multiple 额外实例事件主体=新实例 mod，
+        # 其余=操作后主件——$modifier 命名空间据此读实例值，旧恒读 primary 致额外实例
+        # 事件读到主件层数/时长
+        subject = (mod if mod.stack_mode == "multiple" and existing is not None
+                   else target.modifiers.get(mod.modifier_id, mod))
         self._engine.bus.emit("after_apply_modifier", {
             "modifier_id": mod.modifier_id, "modifier_type": mod.modifier_type,
             "stat": sorted(set(mod.stat_effects) | set(mod.scaling_effects)
                            | set(mod.override_effects) | set(mod.override_exprs)),
             "target": target.actor.actor_id, "source": mod.source_id,
-            "behavior_flags": list(mod.behavior_flags)}, self._engine.state)
+            "behavior_flags": list(mod.behavior_flags),
+            "stacks": subject.stacks, "duration": subject.duration}, self._engine.state)
         self._sync_speed(target)
         return True
 
@@ -630,11 +636,16 @@ class ModifierBook:
         成员按获得先后 FIFO 逐扣（独立实例 = 单成员单元，逐比特退化为旧语义）。
         """
         shield_owners = [(target, shield) for shield in target.shields]
-        # F11：队伍盾只辐射真实我方战斗员；伪实体（$dark_team/$battle_event/$level，
-        # actor_id 带 $ 前缀）非敌方但不是我方可吸盾成员，二分敌我会误吸——显式排除
-        team = (self._engine._light_team_state_obj
-                if not self._engine._is_enemy(target.actor)
-                and not str(target.actor.actor_id).startswith("$") else None)
+        # 队伍盾按阵营对称辐射：真实战斗员吸本阵营载体上的盾——我方 light_team、
+        # 敌方 dark_team（旧只查 light_team，敌人 InitShield on DarkTeam 写而不读）。
+        # 伪实体（actor_id 带 $ 前缀：$dark_team/$battle_event/$level）非可吸盾成员，
+        # 二分敌我会误吸，显式排除。敌方共享消耗无游戏内锚、待实测，见 04_modifier.md。
+        if str(target.actor.actor_id).startswith("$"):
+            team = None
+        elif self._engine._is_enemy(target.actor):
+            team = self._engine._dark_team_state_obj
+        else:
+            team = self._engine._light_team_state_obj
         if team is not None and team is not target:
             shield_owners.extend((team, shield) for shield in team.shields)
         if amount <= 0 or not shield_owners:

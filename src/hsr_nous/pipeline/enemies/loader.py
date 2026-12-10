@@ -1,4 +1,4 @@
-"""enemies 域统一查询（turnbasedgamedata 怪物五表 + 关卡目标表口径）.
+"""enemies 域统一查询（turnbasedgamedata 怪物六表，含关卡目标表）.
 
 替代关系（P2 对拍基准，tests/test_enemy_source_parity.py 钉）：
 - `calc_enemy_stats`/`get_enemy_detail`/`list_monster_ids` 对齐 stages.loader 现 hakushin
@@ -160,7 +160,7 @@ def get_enemy_detail(
 ) -> Optional[Dict[str, Any]]:
     """按 ID 查怪物实例 + 模板合并视图（{_source: "tbgd", ...实例行, "_template": 模板行}）.
 
-    主源 tbgd 五表；tbgd 查无（或五表文件缺失——与旧 hakushin 主源缺失同语义）时
+    主源 tbgd 六表；tbgd 查无（或六表文件缺失——与旧 hakushin 主源缺失同语义）时
     回退 theBowja 遗留快照（断更于游戏 3.2，**冻结保留**——停更但保留可读作回退）：
     Id/ElementalResistance/SkillList 等技能与抗性表，返回标 ``_source: "bowja_legacy"``
     + ``_stale: True``。两源均无该 id 返回 None（不静默编造）。
@@ -172,7 +172,7 @@ def get_enemy_detail(
             if tpl is not None:
                 return {"_source": "tbgd", **inst, "_template": tpl}
     except FileNotFoundError:
-        pass  # 主源五表缺失 → 按「主源缺失」走回退链（同旧 hakushin 缺失语义）
+        pass  # 主源六表缺失 → 按「主源缺失」走回退链（同旧 hakushin 缺失语义）
 
     bowja_path = (
         Path(enemies_path) if enemies_path is not None
@@ -197,9 +197,9 @@ def calc_enemy_stats(
     *,
     tbgd_dir: Optional[str] = None,
 ) -> Optional[Dict[str, Any]]:
-    """计算怪物在指定等级下的面板（tbgd 五表口径，公式链与 hakushin 版逐键同构）.
+    """计算怪物在指定等级下的面板（tbgd 六表口径，公式链与 hakushin 版逐键同构）.
 
-    公式链（系数全在 tbgd 五表，无外部假设）：
+    公式链（系数全在 tbgd 六表，无外部假设）：
         面板 = base(模板) × HardLevelGroup[group, level].XxxRatio
                    × EliteGroup[elite].XxxRatio × 实例.XxxModifyRatio
         spd/max_toughness 另加 实例+模板 的 Speed/StanceModifyValue 平加项（有意差异，
@@ -745,7 +745,7 @@ def get_enemy_mechanics(
 ) -> Optional[Dict[str, Any]]:
     """按 Fandom 页面名查询敌人机制数据（来源 data/fandom_enemy_data.json）.
 
-    **语义补充**——机制描述文本（notes/对拍参照），数值权威是 tbgd 五表。
+    **语义补充**——机制描述文本（notes/对拍参照），数值权威是 tbgd 六表。
     数据文件由 pipeline/enemies/semantic.py 生成——文件不存在时返回 None，
     需先跑提取脚本（如 --limit 5 验证后全量）。
     精确名未命中时先尝试 ``<名称> (Boss)`` 页面别名；同名编号变体

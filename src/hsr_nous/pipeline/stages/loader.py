@@ -7,7 +7,7 @@
 两源期号口径不同、映射关系弱（buh 用版本期号如 "4.3.1"，Hakushin 用自增 id 如
 "1031"），因此 list_stages 把两源分别列出（各源各表），不强行按期号 join。
 
-怪物本体查询已迁 enemies 域（`pipeline/enemies/loader.py`——P3 切源：tbgd 五表
+怪物本体查询已迁 enemies 域（`pipeline/enemies/loader.py`——P3 切源：tbgd 六表
 为数值权威，theBowja 冻结保留回退）；本模块只管期数/编成。
 """
 

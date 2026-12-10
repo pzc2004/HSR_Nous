@@ -7110,9 +7110,11 @@ def test_set_action_delay_near_target_places_actor_after_reference():
     eng = engine_vs_dummy(enemies=[make_dummy("source")])
     source, hero = eng.state.actors["source"], eng.state.actors["hero"]
     eng._hooks._run_hook_effect(source, effect, {})
-    source_delay = eng.scheduler._remaining[eng.scheduler.handle_of(source.actor.actor_id)]
-    hero_delay = eng.scheduler._remaining[eng.scheduler.handle_of(hero.actor.actor_id)]
-    assert source_delay == math.nextafter(hero_delay, math.inf)
+    # 紧随近目标 = 到达时刻（eta）略后，非剩余距离（source spd100 vs hero spd200
+    # 异速，距离序≠到达序；旧断言钉距离口径锁死了 bug，随修复更正为 eta 序）
+    source_eta = eng.scheduler._eta(eng.scheduler.handle_of(source.actor.actor_id))
+    hero_eta = eng.scheduler._eta(eng.scheduler.handle_of(hero.actor.actor_id))
+    assert source_eta == math.nextafter(hero_eta, math.inf)
 
     for enemy_id in ("3025010", "4013016", "4035010"):
         real = _real_compiler(enemy_id).compile_enemy()

@@ -238,9 +238,19 @@ class Scheduler:
         self._reschedule(actor, self._eta(handle))
 
     def set_action_delay_near(self, actor: Actor, near_actor: Actor) -> None:
+        # 紧随近目标 = 到达时刻**严格晚于**近目标：调度按 eta=clock+remaining/spd 排序，
+        # 旧按 remaining 距离 nextafter 仅同速成立（异速时距离序≠到达序）。
+        # 先按近目标 eta 的下一档换算回自身剩余距离；乘 spd 再除回 spd 有浮点舍入，
+        # 还原结果可能落回与近目标**并列**（现实速度样例可复现），并列时先后由 _tie_of
+        # 决定，「紧随」会变成同时或抢先——故逐 ULP 抬升 remaining 直到严格晚于为止。
         handle = self._handles[actor.actor_id]
         near_handle = self._handles[near_actor.actor_id]
-        self._remaining[handle] = math.nextafter(self._remaining[near_handle], math.inf)
+        near_eta = self._eta(near_handle)
+        spd = self._eff_spd(handle)
+        remaining = (math.nextafter(near_eta, math.inf) - self.clock) * spd
+        while self.clock + remaining / spd <= near_eta:
+            remaining = math.nextafter(remaining, math.inf)
+        self._remaining[handle] = remaining
         self._reschedule(actor, self._eta(handle))
 
     def act_now(self, actor: Actor) -> None:

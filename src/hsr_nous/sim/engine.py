@@ -666,6 +666,16 @@ class CombatEngine:
                 setattr(stats, f, copy.deepcopy(v))
         return stats
 
+    def _record_summon_group(self, actor_id: str, summon_group: str) -> None:
+        """记最新召唤组（last_summons/LastSummonMonsters 取最新组）；正常布场与
+        重召唤 no-op 共用（旧早返回跳过记账，no-op 重召唤不成最新）。"""
+        group_key = summon_group or f"__single__:{actor_id}"
+        if self.state.last_summon_group != group_key:
+            self.state.last_summon_ids = []
+            self.state.last_summon_group = group_key
+        if actor_id not in self.state.last_summon_ids:
+            self.state.last_summon_ids.append(actor_id)
+
     def summon_actor(self, owner_state: ActorState, summon_id: str,
                      position: str = "after_owner", reference_actor_id: str = "",
                      summon_group: str = "") -> ActorState:
@@ -686,6 +696,8 @@ class CombatEngine:
         if existing is not None and existing.alive:
             self.state.log.append(
                 f"AV{self.state.clock:.1f}: {sdef.actor.name} 已在场，重复召唤不生效")
+            # 重召唤虽 no-op，仍记最新召唤组（LastSummonMonsters 取最新组）
+            self._record_summon_group(existing.actor.actor_id, summon_group)
             return existing
         stats = sdef.actor.stats
         if sdef.inheritance == "full":
@@ -726,12 +738,7 @@ class CombatEngine:
         st = self._spawn_actor(actor)
         self._place_relative_owner(actor.actor_id, owner_state.actor.actor_id, position,
                                    reference_actor_id=reference_actor_id)
-        group_key = summon_group or f"__single__:{actor.actor_id}"
-        if self.state.last_summon_group != group_key:
-            self.state.last_summon_ids = []
-            self.state.last_summon_group = group_key
-        if actor.actor_id not in self.state.last_summon_ids:
-            self.state.last_summon_ids.append(actor.actor_id)
+        self._record_summon_group(actor.actor_id, summon_group)
         # 召唤物 custom_resources 初始化（12_summon v1.2：模板 summons 块值块——
         # 风堇 tally 由小伊卡记账族；布场时按 decl.current 初始化，与 setup 的角色通道同口径）
         for rid, decl in (self._resource_decls.get(actor.actor_id) or {}).items():
@@ -771,8 +778,15 @@ class CombatEngine:
                 f"dynamic_of($level, '_FormationRecord:{team}')", actors[owner_id], {})
             if recorded < 1 or int(recorded) != recorded:
                 raise ValueError("FormationRecord 召唤需要已记录的正整数编队位置")
-            side = [i for i, (_, s2) in enumerate(items)
-                    if self._is_enemy(s2.actor) == self._is_enemy(st.actor)]
+            # side 只数存活规范池：recorded 来自 position_of（_side_alive
+            # 存活口径），旧 side 含死者/放逐/系统旗 → 死单位在前时槽位错位
+            if self._is_enemy(st.actor):
+                side = [i for i, (_, s2) in enumerate(items)
+                        if s2.alive and self._is_enemy(s2.actor)]
+            else:
+                side = [i for i, (_, s2) in enumerate(items)
+                        if s2.alive and not s2.banished and not self._is_enemy(s2.actor)
+                        and not (s2.actor.system_flags & _ALLY_EXCLUDE_FLAGS)]
             slot = min(int(recorded) - 1, len(side))
             at = side[slot] if slot < len(side) else len(items)
             items.insert(at, (summon_id, st))

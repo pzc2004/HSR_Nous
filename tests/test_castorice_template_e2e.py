@@ -121,6 +121,17 @@ class TestCastoriceCompile:
         assert ult.apply_modifiers[0]["modifier_id"] == "LOST_NETHERLAND"
         assert ult.apply_modifiers[0]["effect_scope"] == "team", "境界挂遐蝶辐射全队（含后入场死龙）"
 
+    def test_summon_targetable_flags(self, compiled):
+        """死龙能力闸：敌方不可选中、我方可治疗/套盾、有 AV（12_summon §12.4）.
+
+        正典模板曾漏写 capabilities——文档与注释三处都写 enemy_targetable:false，
+        模板却默认全开（敌方也能选中死龙）。本测试把游戏事实钉在编译产物上，
+        模板再漏写即红（共享源必验：说法抄三份不如钉一份编译产物）。
+        """
+        sd = compiled.summon_defs["1407_netherwing"]
+        assert sd.actor.summon_flags == {"enemy_targetable": False}, (
+            "敌方不可选中死龙；av/ally_targetable/taunt 默认全开（只显式写 false 的键入 dict）")
+
 
 class TestSkillDrainNewbud:
     def test_skill_drains_30pct_and_gains_newbud(self, compiled):

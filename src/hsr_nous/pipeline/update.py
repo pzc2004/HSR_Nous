@@ -132,11 +132,11 @@ def main() -> int:
     parser.add_argument(
         "--enemies", action="store_true",
         help="Download enemy data from theBowja/starrail-data（遗留源——断更 3.2 冻结保留，"
-             "现行权威为 --enemies-tbgd 的 turnbasedgamedata 五件）"
+             "现行权威为 --enemies-tbgd 的 turnbasedgamedata 六件）"
     )
     parser.add_argument(
         "--enemies-tbgd", action="store_true",
-        help="Download enemy data from turnbasedgamedata (GitLab 五件——enemies 域新源)"
+        help="Download enemy data from turnbasedgamedata (GitLab 六件——enemies 域新源)"
     )
     parser.add_argument(
         "--stages", action="store_true",
@@ -152,7 +152,7 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    # 如果指定了 --enemies-tbgd，下载 enemies 域 tbgd 五件（落盘 data/turnbasedgamedata/，
+    # 如果指定了 --enemies-tbgd，下载 enemies 域 tbgd 六件（落盘 data/turnbasedgamedata/，
     # 与 --data-dir 无关；含红线 warn-only 对齐校验——需 Hakushin monster.json 在场，
     # 版本更新时请先跑 --stages 再跑本项）
     if args.enemies_tbgd:

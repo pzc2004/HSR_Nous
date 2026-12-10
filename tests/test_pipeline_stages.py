@@ -457,7 +457,7 @@ def test_enemy_detail_missing_everywhere(tmp_path):
     assert enemies_loader.get_enemy_detail(
         "0", enemies_path=str(bowja), tbgd_dir=str(tbgd)
     ) is None
-    # 主源五表缺失 + theBowja 缺失 → 回退链走空返回 None（而非抛异常）
+    # 主源六表缺失 + theBowja 缺失 → 回退链走空返回 None（而非抛异常）
     assert enemies_loader.get_enemy_detail(
         "9001",
         enemies_path=str(tmp_path / "nope1.json"),
