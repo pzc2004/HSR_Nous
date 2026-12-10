@@ -212,6 +212,38 @@ def _serialize_modifier(m: Any, state: Any, actions_by_actor: Any = None,
 class WebSession:
     """单会话战斗：一台 DebugController + 手动决策收发室（pending / choice event）。"""
 
+    @property
+    def pending(self) -> Optional[Dict[str, Any]]:
+        """待决策点（phase=action/target/ultimate/segment），None=无。
+
+        赋值走 setter：递增变更序号 + 唤醒等待方——进程内读方（测试）据此**阻塞等
+        「窗口变了」再走 HTTP 读**，不轮询空转；HTTP 覆盖照旧保住。
+        """
+        return self._pending
+
+    @pending.setter
+    def pending(self, value: Optional[Dict[str, Any]]) -> None:
+        with self._pending_cond:
+            self._pending = value
+            self._pending_seq += 1
+            self._pending_cond.notify_all()
+
+    @property
+    def pending_seq(self) -> int:
+        """pending 变更序号（单调递增）。读方须**先取序号再读状态**，否则漏唤醒。"""
+        with self._pending_cond:
+            return self._pending_seq
+
+    def wait_pending_change(self, seen_seq: int, timeout: float) -> int:
+        """阻塞等 pending 变更（序号离开 seen_seq），返回新序号；超时抛 TimeoutError。
+
+        锚「永不变更」边界（真挂死才触），不锚典型耗时——带载下引擎推进可远慢于开发机。
+        """
+        with self._pending_cond:
+            if not self._pending_cond.wait_for(lambda: self._pending_seq != seen_seq, timeout):
+                raise TimeoutError(f"pending 未在 {timeout}s 内变更（seq={seen_seq}）")
+            return self._pending_seq
+
     def __init__(self) -> None:
         self.ctl: Optional[DebugController] = None
         self.mode: str = MODE_EXPECTED       # 仿真模式（expected/roll）
@@ -219,7 +251,11 @@ class WebSession:
         self.build_yaml: str = ""            # 当局 build 原文（unit_sheet 聚合取数用）
         self.stage_yaml: str = ""
         self.manual: bool = False            # 决策模式（manual=决策点问网页 / auto=编译策略）
-        self.pending: Optional[Dict[str, Any]] = None  # 待决策点（phase=action/target/ultimate/segment），None=无
+        # 待决策点（phase=action/target/ultimate/segment），None=无——经 pending 属性
+        # 读写（setter 递增序号 + 唤醒进程内等待方）
+        self._pending_cond = threading.Condition()
+        self._pending_seq = 0
+        self._pending: Optional[Dict[str, Any]] = None
         self.lock = threading.Lock()         # 引擎忙闸（见模块 docstring 线程纪律）
         # 两阶段收发室：行动与目标各一把 Event（分开——复用同一把会把 target 放行错喂给 action）
         self._action_choice: Optional[int] = None
@@ -311,19 +347,32 @@ class WebSession:
         self.manual = False
         self._release_pending()  # 卡在决策点的等待放行（None=本次退回默认/缺省）
 
+    #: 相位 → (选择槽, 放行钟)。四路各管各——漏一路即敲错钟，引擎线程永眠。
+    _RELEASE_ROUTES = {
+        "action": ("_action_choice", "_action_event"),
+        "target": ("_target_choice", "_target_event"),
+        "ultimate": ("_ult_choice", "_ult_event"),
+        "segment": ("_segment_choice", "_segment_event"),
+    }
+
     def _release_pending(self) -> None:
-        """放行挂起的决策点（若有）：按阶段写 None 选择并 set 对应 Event。"""
-        if self.pending is None:
+        """放行挂起的决策点（若有）：按相位写 None 选择、敲**对应那口钟**、关窗口.
+
+        旧 else 分支把 segment 当 ultimate 放行——段间 hook 等的是 segment 钟，
+        永不被敲 → 引擎线程永眠、引擎锁不释放 → 换局（load/restart/set_auto）卡死。
+        未知相位显式报错，不静默敲错钟。关窗口与 choose 同语义：放行即无残影可读。
+        """
+        pending = self.pending
+        if pending is None:
             return
-        if self.pending["phase"] == "action":
-            self._action_choice = None
-            self._action_event.set()
-        elif self.pending["phase"] == "target":
-            self._target_choice = None
-            self._target_event.set()
-        else:
-            self._ult_choice = None
-            self._ult_event.set()
+        phase = pending["phase"]
+        route = self._RELEASE_ROUTES.get(phase)
+        if route is None:
+            raise RuntimeError(f"未知决策点相位 {phase!r}，无法放行")
+        choice_attr, event_attr = route
+        setattr(self, choice_attr, None)
+        self.pending = None
+        getattr(self, event_attr).set()
 
     # ------------------------------------------------------------------
     # 手动决策收发室（在引擎线程里跑）
@@ -488,6 +537,7 @@ class WebSession:
         if not (0 <= index < len(self.pending["choices"])):
             raise ValueError(f"无效编号 {index}（共 {len(self.pending['choices'])} 个候选）")
         self._action_choice = index
+        self.pending = None      # 先关窗口再放行：返回即代表旧决策点已关（读方不会读到残影）
         self._action_event.set()
 
     def choose_target(self, actor_id: str) -> None:
@@ -498,6 +548,7 @@ class WebSession:
         if actor_id not in ids:
             raise ValueError(f"无效目标 {actor_id!r}（候选：{ids}）")
         self._target_choice = actor_id
+        self.pending = None      # 先关窗口再放行（同行动方连续选目标不会读到上一次残影）
         self._target_event.set()
 
     def _ult_hook(self, actor_state: Any, ready: List[Any]) -> Optional[Any]:
@@ -544,6 +595,7 @@ class WebSession:
             if token not in ids:
                 raise ValueError(f"无效终结技选择 {token!r}（ready：{ids}，或 skip）")
         self._ult_choice = token
+        self.pending = None      # 先关窗口再放行（连放环复查因此不会读到上一窗残影）
         self._ult_event.set()
 
     def _segment_hook(self, actor_state: Any, action: Any, seg_index: int) -> Any:
@@ -611,6 +663,7 @@ class WebSession:
             if target not in ids:
                 raise ValueError(f"无效目标 {target!r}（候选：{ids}）")
         self._segment_choice = (variant, target)
+        self.pending = None      # 先关窗口再放行（段间逐段复查不会读到上一段残影）
         self._segment_event.set()
 
     def _actor_of(self, legal: List[Any]) -> Optional[str]:
@@ -1410,6 +1463,9 @@ def create_app(
             auto=auto,
         )
     app = FastAPI(title="翁法罗斯 · HSR_Nous 战斗调试台")
+    # 进程内读方（测试）取会话信号：阻塞等 pending 变更后再走 HTTP 读，不轮询空转。
+    # 仅进程内属性，不经任何端点暴露（HTTP 客户端拿不到）。
+    app.state.web_session = session
 
     def _busy_guard() -> None:
         if not session.lock.acquire(blocking=False):

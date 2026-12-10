@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import math
 import threading
-import time
 
 import yaml
 from fastapi.testclient import TestClient
@@ -20,6 +19,7 @@ from hsr_nous.sim.web import create_app
 from hsr_nous.sim_schema.action import Action
 from hsr_nous.sim_schema.actor import Actor, StatBlock
 from hsr_nous.sim_schema.encounter import Encounter, TerminationConfig
+from tests._web_pending import session_signal, wait_pending
 
 from tests.template_materialize import TEST_TEMPLATE_ROOTS
 
@@ -170,15 +170,13 @@ def _post_thread(client: TestClient, path: str, body: dict | None = None) -> tup
 
 
 def _wait_pending(client: TestClient, phase: str, **match) -> dict:
-    """轮询等指定阶段的 pending 出现（10s 兜底；match 键值须同时命中——防陈旧 pending
-    竞态：choose 放行后引擎尚未清旧 pending，下一轮轮询可能读到上一段次的残影）."""
-    for _ in range(200):
-        p = client.get("/api/state").json().get("pending")
-        if p and p["phase"] == phase and all(p.get(k) == v for k, v in match.items()):
-            return p
-        time.sleep(0.05)
-    raise AssertionError(
-        f"等不到 pending phase={phase} {match}（当前：{client.get('/api/state').json().get('pending')}）")
+    """等决策点窗口——共用 `_web_pending.wait_pending` 单源（断言几样等几样）.
+
+    match 键值须同时命中：防陈旧残影（同相位逐段复查必带 seg=）。进程内拿得到
+    会话信号 → 阻塞等窗口变更再读，不轮询空转。
+    """
+    return wait_pending(lambda: client.get("/api/state").json(), phase,
+                        signal=session_signal(client), **match)
 
 
 def _run_first_turn_with_segmented_ult(client: TestClient) -> list:
