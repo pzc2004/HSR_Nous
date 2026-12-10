@@ -165,6 +165,8 @@ actions:
 
 一次 SummonMonster 任务编译出的所有 summon 效果共享 `summon_group`；引擎保存该组实际入场的实体列表，下一组替换上一组。目标代数 `pool: "last_summons"` 读取这一最近召唤组，不等同于当前所有存活召唤物；组与列表进入存档。
 
+组内实体全部已在场时 summon 为 no-op（无实体实际入场），此时仍把该组记为最新召唤组——**待实测**：游戏内对已在场召唤再次施放时 `LastSummonMonsters` 是否刷新无锚，当前按「记最新」建模。消费方只有敌方 `LastSummonMonsters` 别名（上游多个敌人 Ability 在用），我方模板不读该池。
+
 怪物 ID 为动态表达式时，仅在 CharacterConfig 的 SummonIDList 非空时收编：编译器为闭集内每个 ID 登记独立定义，效果以 `summon_id_source` + `summon_variants` 在运行时选择；选到表外值显式报错。无候选闭集仍拒绝，不能按静态 0 或首个候选代替。
 
 #### 离场/解散
