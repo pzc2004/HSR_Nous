@@ -97,12 +97,14 @@ def _signed_int32(value: int) -> int:
     return value - 0x100000000 if value >= 0x80000000 else value
 
 
-@lru_cache(maxsize=None)
+@lru_cache(maxsize=4096)
 def dynamic_value_hash(text: str) -> int:
     """上游 DynamicHashes 的 .NET Framework 字符串哈希（AISequence 三值实证）.
 
     纯函数（text→int32），敌人编译反复对同一键名求哈希（profile 8.98M 次/112s）——
-    lru_cache  memoize，键名集合有限（游戏数据键），无界缓存安全。
+    lru_cache memoize。**设有界**而非无界：随仓库发布的数据键名集合有限，但本函数
+    接受任意字符串，长驻进程（web 服务 / 打标 worker）编译任意来源模板时无界缓存
+    只增不减；4096 足以覆盖热键，冷键淘汰代价可忽略。
     """
     hash1 = hash2 = 5381
     for index in range(0, len(text), 2):
