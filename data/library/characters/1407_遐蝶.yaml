@@ -673,6 +673,9 @@ summons:
   "1407_netherwing":
     name: "死龙"
     control: "manual"       # 回合玩家操控（12_summon §12.6——死龙族：爪痕/焰息每回合玩家选+手选目标）
+    capabilities:
+      enemy_targetable: false  # 敌方不可选中死龙（游戏内已知事实）；有 AV、我方可治疗/套盾
+                               # （ally_targetable 默认全开）——12_summon §12.4 逐实例显式 false
     inheritance: "none"     # Max HP = 新蕊上限×100%（常量基数——140703 #3），hp 分量不继承；
                             # 其余面板官方继承忆师（12.4 通用约定），base_stats 照忆师烘焙互指
     base_stats:

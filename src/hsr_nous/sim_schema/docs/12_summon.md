@@ -219,7 +219,7 @@ sustain_mechanic:
 **忆灵/召唤物能力通用约定**：能力集合**默认全开**——可被敌方选中、可被我方选中、有 AV（上行动条）、参与嘲讽；仅技能文本明确否认的能力才剔除（逐实例显式标注为 `false`）。已确认示例：
 
 - **Demiurge**（Cyrene 忆灵）：`av: false` + `enemy_targetable: false`——忆灵天赋 1141503 原文：SPD 恒为 0、不上行动条（Action Order）、在场视为界外（Out-of-Bounds）
-- **Netherwing（波吕刻斯，Pollux——遐蝶忆灵）**：`enemy_targetable: false`，但有 AV（能否被我方治疗/护盾单点选中**待实测**）
+- **Netherwing（波吕刻斯，Pollux——遐蝶忆灵）**：`enemy_targetable: false`，但有 AV；我方治疗/护盾**可**单点选中（`ally_targetable` 默认全开——游戏内已知事实，原待实测核销；能力闸钉在 `tests/test_castorice_template_e2e.py`）
 - **小伊卡**（Hyacine 忆灵）：`av: false`——SPD=0，不出现在行动条上，只能通过额外回合行动
 
 **忆灵离场条件**：
