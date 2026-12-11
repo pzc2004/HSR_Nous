@@ -247,3 +247,57 @@ class TestSegmentConfirmWeb:
         client.post("/api/choose", json={"actor_id": "skip"})
         t2.join(timeout=10)
         assert not t2.is_alive()
+
+
+def _drive_to_segment_pending(client: TestClient) -> tuple:
+    """开局 → 普攻 → 终结技窗口放大 → **停在首个段间窗口不答复**，返回在途 step 线程."""
+    assert client.post("/api/load", json=_LOAD).status_code == 200
+    t, box = _post_thread(client, "/api/step")
+    _wait_pending(client, "action")
+    client.post("/api/choose", json={"index": 0})              # 普攻 → 能量满
+    _wait_pending(client, "ultimate")
+    client.post("/api/choose", json={"actor_id": "hero"})      # 放大 → 段间挂起
+    p = _wait_pending(client, "segment", seg=2)
+    assert p["total"] == 3
+    return t, box
+
+
+class TestReleaseDuringSegmentPending:
+    """段间窗口挂起时换局/切自动——放行须敲 segment 那口钟.
+
+    既有缺陷：旧 `_release_pending` 的 if/elif/else 把 segment 当 ultimate 放行，
+    段间 hook 等的是 segment 钟 → 永不被敲 → 引擎线程永眠、引擎锁不释放 →
+    换局等锁超时 409、此后 step 一直 409（会话卡死）。现有换局测试只覆盖 action
+    相位故未暴露。本类端到端钉住段间相位这两条放行路径。
+    """
+
+    def test_restart_during_segment_pending(self):
+        client = TestClient(create_app())
+        t, _box = _drive_to_segment_pending(client)
+        r = client.post("/api/restart")
+        assert r.status_code == 200, f"段间挂起时换局须成功（敲错钟会等锁 409）：{r.text}"
+        t.join(timeout=10)
+        assert not t.is_alive(), "在途 step 须被放行收尾"
+        s = client.get("/api/state").json()
+        assert s["loaded"] and s["turn_count"] == 0 and s["pending"] is None
+        # 新局可推进（决策点照常出现、答复后请求收尾）
+        t2, box2 = _post_thread(client, "/api/step")
+        p2 = _wait_pending(client, "action")
+        assert p2["actor_id"] == "hero"
+        client.post("/api/choose", json={"index": 0})
+        _wait_pending(client, "ultimate")
+        client.post("/api/choose", json={"actor_id": "skip"})
+        t2.join(timeout=10)
+        assert not t2.is_alive() and box2["status"] == 200
+
+    def test_mode_auto_during_segment_pending(self):
+        client = TestClient(create_app())
+        t, box = _drive_to_segment_pending(client)
+        r = client.post("/api/mode", json={"mode": "auto"})
+        assert r.status_code == 200, r.text
+        t.join(timeout=10)
+        assert not t.is_alive(), "切自动须放行段间挂起（敲对钟），在途 step 收尾"
+        assert box["status"] == 200
+        # 会话仍可用：随后换局不卡
+        r2 = client.post("/api/restart")
+        assert r2.status_code == 200, f"切自动后换局须成功：{r2.text}"

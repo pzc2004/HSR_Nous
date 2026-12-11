@@ -210,6 +210,57 @@ def test_release_pending_fires_matching_event_only():
         raise AssertionError("未知相位须显式报错")
 
 
+def test_waiter_woken_by_window_open():
+    """等待方已阻塞时窗口打开 → 须被唤醒（钉 setter 的 notify_all）.
+
+    丢了唤醒时 `Condition.wait_for` 超时后仍会复查谓词，没人 notify 也会在超时点
+    返回成功——只断言「最终等到了」会漏杀变异（只变慢不变红）。故断言**2 秒内被
+    唤醒**。带一点时序（0.2s 入阻塞、2s 宽限），但正确代码在任何交错下都通过，
+    只会漏杀变异，不会假红。
+    """
+    from hsr_nous.sim.web import WebSession
+    s = WebSession()
+    seen = s.pending_seq
+    box: dict = {}
+
+    def waiter():
+        try:
+            box["seq"] = s.wait_pending_change(seen, 30.0)
+        except TimeoutError as exc:
+            box["err"] = exc
+
+    t = threading.Thread(target=waiter, daemon=True)
+    t.start()
+    time.sleep(0.2)                      # 让等待方先进入阻塞
+    s.pending = {"phase": "action"}
+    t.join(2.0)
+    assert not t.is_alive(), "等待方未被唤醒（丢失 notify）"
+    assert "err" not in box, f"等待方超时：{box.get('err')}"
+
+
+def test_seq_taken_before_state_read():
+    """读完旧窗的瞬间引擎开了新窗 → 不得漏唤醒（钉「先取序号再读状态」）.
+
+    假 read_state 在第一次读的同一瞬间换窗，完全确定性：序号若在读之后才取，
+    就已包含那次变更 → 等待方阻塞到超时。
+    """
+    from hsr_nous.sim.web import WebSession
+    s = WebSession()
+    stale = {"phase": "ultimate", "ready": [{"actor_id": "a"}, {"actor_id": "b"}]}
+    fresh = {"phase": "ultimate", "ready": [{"actor_id": "a"}]}
+    calls = {"n": 0}
+
+    def read_state():
+        calls["n"] += 1
+        if calls["n"] == 1:
+            s.pending = fresh             # 读方读到旧窗的同一瞬间，引擎开了新窗
+            return {"pending": stale}
+        return {"pending": s.pending}
+
+    p = wait_pending(read_state, "ultimate", signal=s, timeout=1.0, ready_ids=["a"])
+    assert p == fresh
+
+
 def _choose_action_and_target(client: TestClient, action_index: int, target_id: str) -> None:
     """走完两阶段：行动 choose {index} → 等目标 pending → choose {actor_id}。"""
     assert client.post("/api/choose", json={"index": action_index}).status_code == 200
