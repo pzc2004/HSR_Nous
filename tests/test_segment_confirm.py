@@ -8,6 +8,7 @@ from __future__ import annotations
 import math
 import threading
 
+import pytest
 import yaml
 from fastapi.testclient import TestClient
 
@@ -266,11 +267,27 @@ def _unblock_all(session) -> None:
     """收尾兜底：敲响四口钟，放行任何仍挂在决策点的在途线程.
 
     缺陷回归时在途 `/api/step` 卡在 `_segment_event.wait()`，解释器退出会 join
-    执行器线程 → pytest 挂死（实测四次均被超时杀）。**不走 `_release_pending`**——
-    缺陷态下它正是敲错钟的那一个，兜底会失效。只在 `finally` 里调，不影响断言。
+    执行器线程 → pytest 挂死（实测多次被超时杀）。**不走 `_release_pending`**——
+    缺陷态下它正是敲错钟的那一个，兜底会失效。
     """
     for event in ("_action_event", "_target_event", "_ult_event", "_segment_event"):
         getattr(session, event).set()
+
+
+@pytest.fixture
+def seg_client():
+    """建 client + 会话，**无论测试在哪一阶段失败**都在收尾敲四口钟放行在途线程.
+
+    收尾必须从建 client 起覆盖全程：drive 阶段失败（等不到段间窗口 / total != 3）
+    同样会留下卡住的线程——只在断言体加 try/finally 漏了这一段，代价是白等
+    `timeout-minutes` 兜底。
+    """
+    client = TestClient(create_app())
+    session = client.app.state.web_session
+    try:
+        yield client, session
+    finally:
+        _unblock_all(session)
 
 
 class TestReleaseDuringSegmentPending:
@@ -282,41 +299,33 @@ class TestReleaseDuringSegmentPending:
     相位故未暴露。本类端到端钉住段间相位这两条放行路径。
     """
 
-    def test_restart_during_segment_pending(self):
-        client = TestClient(create_app())
-        session = client.app.state.web_session
+    def test_restart_during_segment_pending(self, seg_client):
+        client, _session = seg_client
         t, _box = _drive_to_segment_pending(client)
-        try:
-            r = client.post("/api/restart")
-            assert r.status_code == 200, f"段间挂起时换局须成功（敲错钟会等锁 409）：{r.text}"
-            t.join(timeout=10)
-            assert not t.is_alive(), "在途 step 须被放行收尾"
-            s = client.get("/api/state").json()
-            assert s["loaded"] and s["turn_count"] == 0 and s["pending"] is None
-            # 新局可推进（决策点照常出现、答复后请求收尾）
-            t2, box2 = _post_thread(client, "/api/step")
-            p2 = _wait_pending(client, "action")
-            assert p2["actor_id"] == "hero"
-            client.post("/api/choose", json={"index": 0})
-            _wait_pending(client, "ultimate")
-            client.post("/api/choose", json={"actor_id": "skip"})
-            t2.join(timeout=10)
-            assert not t2.is_alive() and box2["status"] == 200
-        finally:
-            _unblock_all(session)
+        r = client.post("/api/restart")
+        assert r.status_code == 200, f"段间挂起时换局须成功（敲错钟会等锁 409）：{r.text}"
+        t.join(timeout=10)
+        assert not t.is_alive(), "在途 step 须被放行收尾"
+        s = client.get("/api/state").json()
+        assert s["loaded"] and s["turn_count"] == 0 and s["pending"] is None
+        # 新局可推进（决策点照常出现、答复后请求收尾）
+        t2, box2 = _post_thread(client, "/api/step")
+        p2 = _wait_pending(client, "action")
+        assert p2["actor_id"] == "hero"
+        client.post("/api/choose", json={"index": 0})
+        _wait_pending(client, "ultimate")
+        client.post("/api/choose", json={"actor_id": "skip"})
+        t2.join(timeout=10)
+        assert not t2.is_alive() and box2["status"] == 200
 
-    def test_mode_auto_during_segment_pending(self):
-        client = TestClient(create_app())
-        session = client.app.state.web_session
+    def test_mode_auto_during_segment_pending(self, seg_client):
+        client, _session = seg_client
         t, box = _drive_to_segment_pending(client)
-        try:
-            r = client.post("/api/mode", json={"mode": "auto"})
-            assert r.status_code == 200, r.text
-            t.join(timeout=10)
-            assert not t.is_alive(), "切自动须放行段间挂起（敲对钟），在途 step 收尾"
-            assert box["status"] == 200
-            # 会话仍可用：随后换局不卡
-            r2 = client.post("/api/restart")
-            assert r2.status_code == 200, f"切自动后换局须成功：{r2.text}"
-        finally:
-            _unblock_all(session)
+        r = client.post("/api/mode", json={"mode": "auto"})
+        assert r.status_code == 200, r.text
+        t.join(timeout=10)
+        assert not t.is_alive(), "切自动须放行段间挂起（敲对钟），在途 step 收尾"
+        assert box["status"] == 200
+        # 会话仍可用：随后换局不卡
+        r2 = client.post("/api/restart")
+        assert r2.status_code == 200, f"切自动后换局须成功：{r2.text}"
