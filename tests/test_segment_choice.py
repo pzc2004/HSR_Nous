@@ -8,6 +8,7 @@ from __future__ import annotations
 import math
 import threading
 
+import pytest
 import yaml
 from fastapi.testclient import TestClient
 
@@ -16,13 +17,26 @@ from hsr_nous.sim.compile.build_compiler import BuildCompiler
 from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.policy_api import ScriptedPolicy
-from hsr_nous.sim.web import create_app
+from hsr_nous.sim.web import create_app as _create_app
 from hsr_nous.sim_schema.action import Action
 from hsr_nous.sim_schema.actor import Actor, StatBlock
 from hsr_nous.sim_schema.encounter import Encounter, TerminationConfig
 
-from tests._web_pending import session_signal, wait_pending
+from tests._web_pending import (release_all_sessions, session_signal,
+                                tracked_app, wait_pending)
 from tests.template_materialize import TEST_TEMPLATE_ROOTS
+
+
+def create_app(*args, **kwargs):
+    """建 app 并登记会话——收尾兜底（放行在途线程）由 autouse fixture 统一做."""
+    return tracked_app(_create_app, *args, **kwargs)
+
+
+@pytest.fixture(autouse=True)
+def _release_blocked_web_threads():
+    """每个测试收尾放行所有登记会话的决策点——不留卡死线程."""
+    yield
+    release_all_sessions()
 
 
 # ---------------------------------------------------------------------------

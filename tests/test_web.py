@@ -13,11 +13,29 @@ TestClient 同步调用会跟着堵死，所以 step 请求本身也放线程里
 import threading
 import time
 
+import pytest
 import yaml
 from fastapi.testclient import TestClient
 
-from hsr_nous.sim.web import create_app
-from tests._web_pending import session_signal, wait_pending
+from hsr_nous.sim.web import create_app as _create_app
+from tests._web_pending import (release_all_sessions, session_signal,
+                                tracked_app, wait_pending)
+
+
+def create_app(*args, **kwargs):
+    """建 app 并登记会话——收尾兜底（放行在途线程）由 autouse fixture 统一做.
+
+    与 `hsr_nous.sim.web.create_app` 同签名；包一层只为登记会话，让断言中途失败
+    不会把 pytest 卡在退出（阻塞请求跑在非 daemon 执行器线程，解释器退出会 join）。
+    """
+    return tracked_app(_create_app, *args, **kwargs)
+
+
+@pytest.fixture(autouse=True)
+def _release_blocked_web_threads():
+    """每个测试收尾放行所有登记会话的决策点——不留卡死线程."""
+    yield
+    release_all_sessions()
 
 # inline fixture：1 角色（普攻 single + 战技 aoe）对 3 怪（不同名/速度/韧性/弱点，供切目标）
 HERO_YAML = {

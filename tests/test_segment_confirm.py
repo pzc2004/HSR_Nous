@@ -16,11 +16,27 @@ from hsr_nous.sim.compile import compile_encounter
 from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.policy_api import ScriptedPolicy
-from hsr_nous.sim.web import create_app
+from hsr_nous.sim.web import create_app as _create_app
 from hsr_nous.sim_schema.action import Action
 from hsr_nous.sim_schema.actor import Actor, StatBlock
 from hsr_nous.sim_schema.encounter import Encounter, TerminationConfig
-from tests._web_pending import session_signal, wait_pending
+from tests._web_pending import (release_all_sessions, session_signal,
+                                tracked_app, wait_pending)
+
+
+def create_app(*args, **kwargs):
+    """建 app 并登记会话——收尾兜底（放行在途线程）由 autouse fixture 统一做."""
+    return tracked_app(_create_app, *args, **kwargs)
+
+
+@pytest.fixture(autouse=True)
+def _release_blocked_web_threads():
+    """每个测试收尾放行所有登记会话的决策点——不留卡死线程.
+
+    覆盖**任何阶段**的失败（drive 阶段等不到段间窗口也算），不只是断言体。
+    """
+    yield
+    release_all_sessions()
 
 from tests.template_materialize import TEST_TEMPLATE_ROOTS
 
@@ -263,33 +279,6 @@ def _drive_to_segment_pending(client: TestClient) -> tuple:
     return t, box
 
 
-def _unblock_all(session) -> None:
-    """收尾兜底：敲响四口钟，放行任何仍挂在决策点的在途线程.
-
-    缺陷回归时在途 `/api/step` 卡在 `_segment_event.wait()`，解释器退出会 join
-    执行器线程 → pytest 挂死（实测多次被超时杀）。**不走 `_release_pending`**——
-    缺陷态下它正是敲错钟的那一个，兜底会失效。
-    """
-    for event in ("_action_event", "_target_event", "_ult_event", "_segment_event"):
-        getattr(session, event).set()
-
-
-@pytest.fixture
-def seg_client():
-    """建 client + 会话，**无论测试在哪一阶段失败**都在收尾敲四口钟放行在途线程.
-
-    收尾必须从建 client 起覆盖全程：drive 阶段失败（等不到段间窗口 / total != 3）
-    同样会留下卡住的线程——只在断言体加 try/finally 漏了这一段，代价是白等
-    `timeout-minutes` 兜底。
-    """
-    client = TestClient(create_app())
-    session = client.app.state.web_session
-    try:
-        yield client, session
-    finally:
-        _unblock_all(session)
-
-
 class TestReleaseDuringSegmentPending:
     """段间窗口挂起时换局/切自动——放行须敲 segment 那口钟.
 
@@ -297,10 +286,13 @@ class TestReleaseDuringSegmentPending:
     段间 hook 等的是 segment 钟 → 永不被敲 → 引擎线程永眠、引擎锁不释放 →
     换局等锁超时 409、此后 step 一直 409（会话卡死）。现有换局测试只覆盖 action
     相位故未暴露。本类端到端钉住段间相位这两条放行路径。
+
+    收尾兜底由模块 autouse fixture 统一做（登记会话 + 敲四口钟），覆盖任何阶段
+    的失败——包括 drive 阶段等不到段间窗口 / total != 3。
     """
 
-    def test_restart_during_segment_pending(self, seg_client):
-        client, _session = seg_client
+    def test_restart_during_segment_pending(self):
+        client = TestClient(create_app())
         t, _box = _drive_to_segment_pending(client)
         r = client.post("/api/restart")
         assert r.status_code == 200, f"段间挂起时换局须成功（敲错钟会等锁 409）：{r.text}"
@@ -318,8 +310,8 @@ class TestReleaseDuringSegmentPending:
         t2.join(timeout=10)
         assert not t2.is_alive() and box2["status"] == 200
 
-    def test_mode_auto_during_segment_pending(self, seg_client):
-        client, _session = seg_client
+    def test_mode_auto_during_segment_pending(self):
+        client = TestClient(create_app())
         t, box = _drive_to_segment_pending(client)
         r = client.post("/api/mode", json={"mode": "auto"})
         assert r.status_code == 200, r.text

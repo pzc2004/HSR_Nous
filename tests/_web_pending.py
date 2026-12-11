@@ -30,6 +30,37 @@ def session_signal(client: Any) -> Any:
     return getattr(state, "web_session", None)
 
 
+#: 本进程内建过的 web 会话——autouse 收尾兜底用（任何阶段失败都放行在途线程）
+_LIVE_SESSIONS: list = []
+
+
+def tracked_app(factory: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
+    """调 app 工厂并登记会话，供 `release_all_sessions` 收尾兜底.
+
+    阻塞型请求（/api/step 等）跑在 TestClient 的 anyio 执行器线程里（非 daemon），
+    断言中途失败时 handler 仍挂在决策点等 Event → 解释器退出 join 执行器线程
+    → pytest 退不出。登记会话让 autouse fixture 无论测试死在哪一阶段都能放行。
+    """
+    app = factory(*args, **kwargs)
+    session = getattr(getattr(app, "state", None), "web_session", None)
+    if session is not None:
+        _LIVE_SESSIONS.append(session)
+    return app
+
+
+def release_all_sessions() -> None:
+    """敲响所有登记会话的四口钟放行在途线程，并清空登记表.
+
+    **不走 `_release_pending`**——缺陷回归时它正是敲错钟的那一个，兜底会失效。
+    """
+    for session in _LIVE_SESSIONS:
+        for event in ("_action_event", "_target_event", "_ult_event", "_segment_event"):
+            ev = getattr(session, event, None)
+            if ev is not None:
+                ev.set()
+    _LIVE_SESSIONS.clear()
+
+
 def _matches(p: Any, phase: str, want: dict) -> bool:
     if not p or p.get("phase") != phase:
         return False
