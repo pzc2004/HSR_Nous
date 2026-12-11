@@ -262,6 +262,17 @@ def _drive_to_segment_pending(client: TestClient) -> tuple:
     return t, box
 
 
+def _unblock_all(session) -> None:
+    """收尾兜底：敲响四口钟，放行任何仍挂在决策点的在途线程.
+
+    缺陷回归时在途 `/api/step` 卡在 `_segment_event.wait()`，解释器退出会 join
+    执行器线程 → pytest 挂死（实测四次均被超时杀）。**不走 `_release_pending`**——
+    缺陷态下它正是敲错钟的那一个，兜底会失效。只在 `finally` 里调，不影响断言。
+    """
+    for event in ("_action_event", "_target_event", "_ult_event", "_segment_event"):
+        getattr(session, event).set()
+
+
 class TestReleaseDuringSegmentPending:
     """段间窗口挂起时换局/切自动——放行须敲 segment 那口钟.
 
@@ -273,31 +284,39 @@ class TestReleaseDuringSegmentPending:
 
     def test_restart_during_segment_pending(self):
         client = TestClient(create_app())
+        session = client.app.state.web_session
         t, _box = _drive_to_segment_pending(client)
-        r = client.post("/api/restart")
-        assert r.status_code == 200, f"段间挂起时换局须成功（敲错钟会等锁 409）：{r.text}"
-        t.join(timeout=10)
-        assert not t.is_alive(), "在途 step 须被放行收尾"
-        s = client.get("/api/state").json()
-        assert s["loaded"] and s["turn_count"] == 0 and s["pending"] is None
-        # 新局可推进（决策点照常出现、答复后请求收尾）
-        t2, box2 = _post_thread(client, "/api/step")
-        p2 = _wait_pending(client, "action")
-        assert p2["actor_id"] == "hero"
-        client.post("/api/choose", json={"index": 0})
-        _wait_pending(client, "ultimate")
-        client.post("/api/choose", json={"actor_id": "skip"})
-        t2.join(timeout=10)
-        assert not t2.is_alive() and box2["status"] == 200
+        try:
+            r = client.post("/api/restart")
+            assert r.status_code == 200, f"段间挂起时换局须成功（敲错钟会等锁 409）：{r.text}"
+            t.join(timeout=10)
+            assert not t.is_alive(), "在途 step 须被放行收尾"
+            s = client.get("/api/state").json()
+            assert s["loaded"] and s["turn_count"] == 0 and s["pending"] is None
+            # 新局可推进（决策点照常出现、答复后请求收尾）
+            t2, box2 = _post_thread(client, "/api/step")
+            p2 = _wait_pending(client, "action")
+            assert p2["actor_id"] == "hero"
+            client.post("/api/choose", json={"index": 0})
+            _wait_pending(client, "ultimate")
+            client.post("/api/choose", json={"actor_id": "skip"})
+            t2.join(timeout=10)
+            assert not t2.is_alive() and box2["status"] == 200
+        finally:
+            _unblock_all(session)
 
     def test_mode_auto_during_segment_pending(self):
         client = TestClient(create_app())
+        session = client.app.state.web_session
         t, box = _drive_to_segment_pending(client)
-        r = client.post("/api/mode", json={"mode": "auto"})
-        assert r.status_code == 200, r.text
-        t.join(timeout=10)
-        assert not t.is_alive(), "切自动须放行段间挂起（敲对钟），在途 step 收尾"
-        assert box["status"] == 200
-        # 会话仍可用：随后换局不卡
-        r2 = client.post("/api/restart")
-        assert r2.status_code == 200, f"切自动后换局须成功：{r2.text}"
+        try:
+            r = client.post("/api/mode", json={"mode": "auto"})
+            assert r.status_code == 200, r.text
+            t.join(timeout=10)
+            assert not t.is_alive(), "切自动须放行段间挂起（敲对钟），在途 step 收尾"
+            assert box["status"] == 200
+            # 会话仍可用：随后换局不卡
+            r2 = client.post("/api/restart")
+            assert r2.status_code == 200, f"切自动后换局须成功：{r2.text}"
+        finally:
+            _unblock_all(session)
