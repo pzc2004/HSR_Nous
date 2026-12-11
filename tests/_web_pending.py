@@ -37,9 +37,10 @@ _LIVE_SESSIONS: list = []
 def tracked_app(factory: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
     """调 app 工厂并登记会话，供 `release_all_sessions` 收尾兜底.
 
-    阻塞型请求（/api/step 等）跑在 TestClient 的 anyio 执行器线程里（非 daemon），
-    断言中途失败时 handler 仍挂在决策点等 Event → 解释器退出 join 执行器线程
-    → pytest 退不出。登记会话让 autouse fixture 无论测试死在哪一阶段都能放行。
+    阻塞型请求（/api/step 等）跑在 TestClient 的执行器线程里；断言中途失败时
+    handler 仍挂在决策点等 Event，`concurrent.futures` 的 atexit 钩子会 join
+    执行器线程 → pytest 退不出。登记会话让 autouse fixture 无论测试死在哪一阶段
+    都能放行。
     """
     app = factory(*args, **kwargs)
     session = getattr(getattr(app, "state", None), "web_session", None)
@@ -49,11 +50,22 @@ def tracked_app(factory: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
 
 
 def release_all_sessions() -> None:
-    """敲响所有登记会话的四口钟放行在途线程，并清空登记表.
+    """放行所有登记会话的在途线程，并清空登记表.
 
-    **不走 `_release_pending`**——缺陷回归时它正是敲错钟的那一个，兜底会失效。
+    **先切自动再敲钟**：只敲钟的话，引擎在手动模式下被唤醒后会走到下一个决策点
+    再次阻塞（各 hook 在 wait 前 clear()，之前敲的钟失效）→ 线程并未真正放行。
+    切自动后引擎不再开新窗口，敲钟即收尾。
+
+    不走 `_release_pending`——缺陷回归时它正是敲错钟的那一个，兜底会失效。
+    切自动失败不中断收尾（收尾抛异常会盖掉测试本身的失败信息）。
     """
     for session in _LIVE_SESSIONS:
+        ctl = getattr(session, "ctl", None)
+        if ctl is not None:
+            try:
+                ctl.set_auto()
+            except Exception:
+                pass
         for event in ("_action_event", "_target_event", "_ult_event", "_segment_event"):
             ev = getattr(session, event, None)
             if ev is not None:
