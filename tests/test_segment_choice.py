@@ -7,8 +7,8 @@ from __future__ import annotations
 
 import math
 import threading
-import time
 
+import pytest
 import yaml
 from fastapi.testclient import TestClient
 
@@ -17,12 +17,26 @@ from hsr_nous.sim.compile.build_compiler import BuildCompiler
 from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.policy_api import ScriptedPolicy
-from hsr_nous.sim.web import create_app
+from hsr_nous.sim.web import create_app as _create_app
 from hsr_nous.sim_schema.action import Action
 from hsr_nous.sim_schema.actor import Actor, StatBlock
 from hsr_nous.sim_schema.encounter import Encounter, TerminationConfig
 
+from tests._web_pending import (release_all_sessions, session_signal,
+                                tracked_app, wait_pending)
 from tests.template_materialize import TEST_TEMPLATE_ROOTS
+
+
+def create_app(*args, **kwargs):
+    """建 app 并登记会话——收尾兜底（放行在途线程）由 autouse fixture 统一做."""
+    return tracked_app(_create_app, *args, **kwargs)
+
+
+@pytest.fixture(autouse=True)
+def _release_blocked_web_threads():
+    """每个测试收尾放行所有登记会话的决策点——不留卡死线程."""
+    yield
+    release_all_sessions()
 
 
 # ---------------------------------------------------------------------------
@@ -192,18 +206,18 @@ class _EvtDrain:
 
 
 def _wait_pending(client: TestClient, phase: str, drain: _EvtDrain | None = None, **match) -> dict:
-    """轮询等指定阶段的 pending 出现（10s 兜底；match 键值须同时命中——防陈旧 pending
-    竞态：choose 放行后引擎尚未清旧 pending，下一轮轮询可能读到上一段次的残影）."""
-    for _ in range(200):
+    """等决策点窗口——共用 `_web_pending.wait_pending` 单源（断言几样等几样）.
+
+    match 键值须同时命中：防陈旧残影（同相位逐段复查必带 seg=）。读状态时顺带喂
+    事件 drain（每轮都喂，不漏事件）；进程内信号驱动，不轮询空转。
+    """
+    def _read() -> dict:
         r = client.get("/api/state").json()
         if drain is not None:
             drain.feed(r)
-        p = r.get("pending")
-        if p and p["phase"] == phase and all(p.get(k) == v for k, v in match.items()):
-            return p
-        time.sleep(0.05)
-    raise AssertionError(
-        f"等不到 pending phase={phase} {match}（当前：{client.get('/api/state').json().get('pending')}）")
+        return r
+
+    return wait_pending(_read, phase, signal=session_signal(client), **match)
 
 
 def _choose_basic_with_target(client: TestClient, drain: _EvtDrain | None = None) -> None:

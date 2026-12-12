@@ -8,6 +8,10 @@ on: [push, pull_request]
 jobs:
   pytest:
     runs-on: ubuntu-latest
+    # 挂死兜底：任何测试卡住（如在途线程阻塞致 pytest 退不出）由 GitHub 硬杀，
+    # 不占满默认 6 小时上限。120 分钟留足余量——实测并行 run 32-41 分钟，runner
+    # 争用时到过 66 分钟，去掉 xdist 串行回退约 88 分钟，都得放过。
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5

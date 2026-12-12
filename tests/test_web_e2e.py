@@ -21,6 +21,8 @@ import urllib.request
 
 import pytest
 
+from tests._web_pending import wait_pending
+
 # 服务器起停用 os.killpg（POSIX 进程组语义），Windows 无 os.killpg——整文件跳过。
 pytestmark = pytest.mark.skipif(
     sys.platform == "win32",
@@ -68,14 +70,14 @@ def _step_thread() -> tuple:
 
 
 def _wait_pending(phase: str, actor: str | None = None, timeout: float = 30.0) -> dict:
-    """等指定阶段 pending（可选限定行动方）。timeout 锚「永不出现」边界（真挂死才触），
-    不锚典型耗时——带载环境下引擎推进可以远慢于开发机。"""
-    for _ in range(int(timeout / 0.05)):
-        p = _state().get("pending")
-        if p and p["phase"] == phase and (actor is None or p.get("actor_id") == actor):
-            return p
-        time.sleep(0.05)
-    raise AssertionError(f"pending 未出现：phase={phase} actor={actor}")
+    """等指定阶段 pending（可选限定行动方）——共用 `_web_pending.wait_pending` 单源.
+
+    浏览器侧拿不到进程内会话信号 → 自动退回定时轮询（传输解耦，条件判定仍单源）。
+    timeout 锚「永不出现」边界（真挂死才触），不锚典型耗时——带载环境下引擎推进
+    可以远慢于开发机。
+    """
+    want = {} if actor is None else {"actor_id": actor}
+    return wait_pending(_state, phase, timeout=timeout, **want)
 
 
 def _wait_dom(js_pred: str, desc: str, timeout: float = 30.0) -> None:

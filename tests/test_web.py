@@ -13,10 +13,29 @@ TestClient 同步调用会跟着堵死，所以 step 请求本身也放线程里
 import threading
 import time
 
+import pytest
 import yaml
 from fastapi.testclient import TestClient
 
-from hsr_nous.sim.web import create_app
+from hsr_nous.sim.web import create_app as _create_app
+from tests._web_pending import (release_all_sessions, session_signal,
+                                tracked_app, wait_pending)
+
+
+def create_app(*args, **kwargs):
+    """建 app 并登记会话——收尾兜底（放行在途线程）由 autouse fixture 统一做.
+
+    与 `hsr_nous.sim.web.create_app` 同签名；包一层只为登记会话，让断言中途失败
+    不会把 pytest 卡在退出（阻塞请求跑在非 daemon 执行器线程，解释器退出会 join）。
+    """
+    return tracked_app(_create_app, *args, **kwargs)
+
+
+@pytest.fixture(autouse=True)
+def _release_blocked_web_threads():
+    """每个测试收尾放行所有登记会话的决策点——不留卡死线程."""
+    yield
+    release_all_sessions()
 
 # inline fixture：1 角色（普攻 single + 战技 aoe）对 3 怪（不同名/速度/韧性/弱点，供切目标）
 HERO_YAML = {
@@ -100,15 +119,164 @@ def _step_thread(client: TestClient) -> tuple:
     return t, box
 
 
-def _wait_pending(client: TestClient, phase: str) -> dict:
-    """轮询等指定阶段的 pending 出现（10s 兜底）。"""
-    for _ in range(200):
-        s = client.get("/api/state").json()
-        p = s.get("pending")
-        if p and p["phase"] == phase:
-            return p
-        time.sleep(0.05)
-    raise AssertionError(f"{phase} 阶段决策点未出现")
+def _wait_pending(client: TestClient, phase: str, *,
+                  timeout: float = 10.0, **want) -> dict:
+    """等决策点窗口——共用 `_web_pending.wait_pending` 单源（断言几样等几样）.
+
+    条件键（actor_id / ready_ids / choice_names / 其余字段直比）须覆盖随后断言的
+    内容。假 client 无后端信号 → 自动退回定时轮询。
+    """
+    return wait_pending(lambda: client.get("/api/state").json(), phase,
+                        signal=session_signal(client), timeout=timeout, **want)
+
+
+class _FakeStateClient:
+    """按序返回 pending 快照的假 client——确定性复现「过期 pending」竞态，不靠时序碰运气.
+
+    入参是 pending 快照序列，自动包成 /api/state 响应体（{"pending": ...}）。
+    """
+
+    def __init__(self, states: list):
+        self._states = list(states)
+        self.calls = 0
+
+    def get(self, path: str):
+        assert path == "/api/state"
+        body = {"pending": self._states[min(self.calls, len(self._states) - 1)]}
+        self.calls += 1
+
+        class _Resp:
+            def json(self):
+                return body
+
+        return _Resp()
+
+
+def test_wait_pending_skips_stale_prompt():
+    """等待单源的匹配语义钉：条件不符的窗口一律跳过，绝不返回.
+
+    来历：连放环复查曾只等 phase，旧窗口同 phase 也满足 → 读到过期 ready，CI 并行
+    拉宽竞态窗口后实证炸。根因已由产品侧「choose/换局先关窗口再放行」治掉（见
+    test_choose_closes_window_before_returning）；本钉保留钉 helper 自身契约——
+    条件判定是四个 web 测试文件共用的单源，值得独立钉住。
+    用假 client 按序喂快照，不依赖线程时序，带载/并行下恒稳定。
+    """
+    stale = {"phase": "ultimate", "actor_id": "hero_a",
+             "ready": [{"actor_id": "hero_a"}, {"actor_id": "hero_b"}]}
+    fresh = {"phase": "ultimate", "actor_id": "hero_a",
+             "ready": [{"actor_id": "hero_a"}]}
+    p = _wait_pending(_FakeStateClient([stale, stale, fresh]), "ultimate",
+                      ready_ids=["hero_a"])
+    assert p == fresh, "须跳过过期窗口等到 ready 匹配的新窗"
+    # 对照：不带条件时只按 phase 匹配——说明「条件覆盖断言」是调用方的责任
+    assert _wait_pending(_FakeStateClient([stale, fresh]), "ultimate") == stale
+
+
+def test_choose_closes_window_before_returning():
+    """治本钉：四相位 choose 校验通过后**先关窗口再放行引擎**——返回即无残影可读.
+
+    旧口径只写选择 + set event，关窗口留在引擎线程醒来之后做；choose 返回 200 与
+    窗口关闭之间存在空档，读方（前端/测试）在空档里读到旧窗口。带载并行下空档被
+    拉宽即误炸（sim-dev 首个并行 run 实证）。本钉不依赖线程时序，直接核顺序。
+    """
+    from hsr_nous.sim.web import WebSession
+    cases = [
+        ({"phase": "action", "choices": [{"name": "普攻"}]},
+         lambda s: s.choose_action(0), "_action_event"),
+        ({"phase": "target", "candidates": [{"actor_id": "e1"}]},
+         lambda s: s.choose_target("e1"), "_target_event"),
+        ({"phase": "ultimate", "ready": [{"actor_id": "hero"}]},
+         lambda s: s.choose_ultimate("hero"), "_ult_event"),
+        ({"phase": "segment"}, lambda s: s.choose_segment(), "_segment_event"),
+    ]
+    for pending, choose, ev in cases:
+        s = WebSession()
+        s.pending = dict(pending)
+        choose(s)
+        assert s.pending is None, f"{pending['phase']} choose 返回时旧窗口必须已关"
+        assert getattr(s, ev).is_set(), f"{pending['phase']} 关窗口后仍须放行引擎"
+
+
+def test_release_pending_fires_matching_event_only():
+    """换局放行须敲**对应相位那口钟**，且不误敲别的钟——四路各管各.
+
+    既有缺陷：旧 else 分支把 segment 当 ultimate 放行，段间 hook 等的是 segment
+    钟 → 永不被敲 → 引擎线程永眠、引擎锁不释放 → 换局卡死。现有换局测试只覆盖
+    action 相位，故未暴露。本钉逐相位核「敲对 + 不敲错 + 关窗口」，不依赖时序。
+    """
+    from hsr_nous.sim.web import WebSession
+    routes = {"action": "_action_event", "target": "_target_event",
+              "ultimate": "_ult_event", "segment": "_segment_event"}
+    for phase, ev in routes.items():
+        s = WebSession()
+        s.pending = {"phase": phase}
+        s._release_pending()
+        assert getattr(s, ev).is_set(), f"{phase} 相位须敲自己的钟"
+        assert s.pending is None, f"{phase} 放行即关窗口（与 choose 同语义）"
+        for other, other_ev in routes.items():
+            if other != phase:
+                assert not getattr(s, other_ev).is_set(), \
+                    f"{phase} 误敲了 {other} 的钟（{other_ev}）"
+    # 未知相位显式报错，不静默敲错钟
+    s = WebSession()
+    s.pending = {"phase": "bogus"}
+    try:
+        s._release_pending()
+    except RuntimeError as exc:
+        assert "bogus" in str(exc)
+    else:
+        raise AssertionError("未知相位须显式报错")
+
+
+def test_waiter_woken_by_window_open():
+    """等待方已阻塞时窗口打开 → 须被唤醒（钉 setter 的 notify_all）.
+
+    丢了唤醒时 `Condition.wait_for` 超时后仍会复查谓词，没人 notify 也会在超时点
+    返回成功——只断言「最终等到了」会漏杀变异（只变慢不变红）。故断言**2 秒内被
+    唤醒**。带一点时序（0.2s 入阻塞、2s 宽限），但正确代码在任何交错下都通过，
+    只会漏杀变异，不会假红。
+    """
+    from hsr_nous.sim.web import WebSession
+    s = WebSession()
+    seen = s.pending_seq
+    box: dict = {}
+
+    def waiter():
+        try:
+            box["seq"] = s.wait_pending_change(seen, 30.0)
+        except TimeoutError as exc:
+            box["err"] = exc
+
+    t = threading.Thread(target=waiter, daemon=True)
+    t.start()
+    time.sleep(0.2)                      # 让等待方先进入阻塞
+    s.pending = {"phase": "action"}
+    t.join(2.0)
+    assert not t.is_alive(), "等待方未被唤醒（丢失 notify）"
+    assert "err" not in box, f"等待方超时：{box.get('err')}"
+
+
+def test_seq_taken_before_state_read():
+    """读完旧窗的瞬间引擎开了新窗 → 不得漏唤醒（钉「先取序号再读状态」）.
+
+    假 read_state 在第一次读的同一瞬间换窗，完全确定性：序号若在读之后才取，
+    就已包含那次变更 → 等待方阻塞到超时。
+    """
+    from hsr_nous.sim.web import WebSession
+    s = WebSession()
+    stale = {"phase": "ultimate", "ready": [{"actor_id": "a"}, {"actor_id": "b"}]}
+    fresh = {"phase": "ultimate", "ready": [{"actor_id": "a"}]}
+    calls = {"n": 0}
+
+    def read_state():
+        calls["n"] += 1
+        if calls["n"] == 1:
+            s.pending = fresh             # 读方读到旧窗的同一瞬间，引擎开了新窗
+            return {"pending": stale}
+        return {"pending": s.pending}
+
+    p = wait_pending(read_state, "ultimate", signal=s, timeout=1.0, ready_ids=["a"])
+    assert p == fresh
 
 
 def _choose_action_and_target(client: TestClient, action_index: int, target_id: str) -> None:
@@ -185,7 +353,7 @@ def test_two_phase_action_then_target():
     client = TestClient(create_app())
     _load(client)
     t, box = _step_thread(client)
-    p = _wait_pending(client, "action")
+    p = _wait_pending(client, "action", actor_id="hero", choice_names=["普攻", "剑阵"])
     assert p["actor_id"] == "hero"
     assert [c["name"] for c in p["choices"]] == ["普攻", "剑阵"]
     # 阶段不符：行动阶段喂 actor_id → 400
@@ -257,7 +425,7 @@ def test_consecutive_decisions_both_pending():
     # hero 两动（第 1、5 步），每动都是 action→target 两段——四个决策点逐一弹窗即复位正常
     for expected_turns in (1, 5):
         t, _box = _step_thread(client)
-        p = _wait_pending(client, "action")
+        p = _wait_pending(client, "action", actor_id="hero")
         assert p["actor_id"] == "hero", f"第 {expected_turns} 动行动决策点未出现（Event 未复位）"
         _choose_action_and_target(client, 0, "enemy1")
         t.join(timeout=10)
@@ -280,12 +448,15 @@ def test_unavailable_choices_surfaced():
         "stage_yaml": _LOAD_BODY["stage_yaml"], "mode": "expected", "seed": None})
     assert r.status_code == 200, r.text
     t, _box = _step_thread(client)
-    p = _wait_pending(client, "action")
-    assert [c["name"] for c in p["choices"]] == ["普攻"]   # 剑阵不在 legal
-    assert p["unavailable"] == [
+    # 灰技仍占原键位+可预览（data 全带）——期望值单源，等待与断言共用
+    unavailable_expected = [
         {"name": "剑阵", "action_id": "hero_skill", "action_type": "skill",
          "target_type": "aoe", "skill_point_cost": 9, "skill_point_gain": 0,
-         "key_hint": "e", "reason": "战技点不足"}]   # 灰技仍占原键位+可预览（data 全带）
+         "key_hint": "e", "reason": "战技点不足"}]
+    p = _wait_pending(client, "action", choice_names=["普攻"],
+                      unavailable=unavailable_expected)
+    assert [c["name"] for c in p["choices"]] == ["普攻"]   # 剑阵不在 legal
+    assert p["unavailable"] == unavailable_expected
     _choose_action_and_target(client, 0, "enemy1")   # 放行收尸
     t.join(timeout=10)
     assert not t.is_alive()
@@ -334,7 +505,7 @@ def _drive_to_ult_window(client: TestClient) -> tuple:
     """手动模式推进到终结技窗口：step → 行动(普攻) → 目标(enemy1) → ultimate pending。"""
     assert client.post("/api/load", json=_ULT_LOAD_BODY).status_code == 200
     t, box = _step_thread(client)
-    p = _wait_pending(client, "action")
+    p = _wait_pending(client, "action", choice_names=["普攻"])
     assert [c["name"] for c in p["choices"]] == ["普攻"]  # 能量 10/20 未满，终结技不在 legal
     _choose_action_and_target(client, 0, "enemy1")
     return t, box
@@ -344,7 +515,7 @@ def test_manual_ultimate_window_fire():
     """手动终结技：行动后能量满 → phase=ultimate pending（ready 含 key_hint）→ 放行 → 日志含终结技名。"""
     client = TestClient(create_app())
     t, box = _drive_to_ult_window(client)
-    p = _wait_pending(client, "ultimate")
+    p = _wait_pending(client, "ultimate", actor_id="hero", ready_ids=["hero"])
     assert p["actor_id"] == "hero"  # 窗口所属行动方
     assert [(r["actor_id"], r["ult_name"], r["key_hint"]) for r in p["ready"]] == [
         ("hero", "终结技·残梦", "1")]
@@ -397,15 +568,17 @@ def test_manual_ultimate_window_chain():
     assert r.status_code == 200, r.text
 
     t, box = _step_thread(client)
-    p = _wait_pending(client, "action")
+    p = _wait_pending(client, "action", actor_id="hero_a")
     assert p["actor_id"] == "hero_a"
     _choose_action_and_target(client, 0, "enemy1")   # 普攻 → 能量满 → after 窗口
 
-    p = _wait_pending(client, "ultimate")
+    p = _wait_pending(client, "ultimate", ready_ids=["hero_a", "hero_b"])
     assert [r["actor_id"] for r in p["ready"]] == ["hero_a", "hero_b"]
     assert all(r["target_type"] == "aoe" for r in p["ready"])   # 范围标签下发
     assert client.post("/api/choose", json={"actor_id": "hero_b"}).status_code == 200
-    p = _wait_pending(client, "ultimate")   # 连放环：放完重查 ready 再弹窗
+    # 连放环：放完重查 ready 再弹窗——等待条件必须含 ready（只等 phase 会读到
+    # choose 之前那个旧窗口，带载下竞态误炸；断言几样等几样）
+    p = _wait_pending(client, "ultimate", ready_ids=["hero_a"])
     assert [r["actor_id"] for r in p["ready"]] == ["hero_a"]
     assert client.post("/api/choose", json={"actor_id": "hero_a"}).status_code == 200
     t.join(timeout=10)
@@ -428,12 +601,13 @@ def test_ult_now_during_action_pending():
     for _ in range(3):   # 敌人 3 步空过（角色满能：敌方行动后窗口每步都弹（游戏同款
         # 被击满能即弹）——逐窗 skip 掉，与"本回合窗口已问过、下窗口再问"口径一致）
         t2, _b2 = _step_thread(client)
+        # 逐窗必是新窗口：choose 先关窗口再放行，旧窗在答复返回时已不存在
         _wait_pending(client, "ultimate")
         assert client.post("/api/choose", json={"actor_id": "skip"}).status_code == 200
         t2.join(timeout=10)
         assert not t2.is_alive()
     t, box2 = _step_thread(client)
-    p = _wait_pending(client, "action")
+    p = _wait_pending(client, "action", actor_id="hero")
     assert p["actor_id"] == "hero"
     # 就绪终结技常态下发（ult_now 按钮取数）
     s = client.get("/api/state").json()
@@ -1101,7 +1275,7 @@ def _phainon_first_choices(client: TestClient) -> set:
     assert r.status_code == 200, r.text
     assert client.post("/api/step").status_code == 200  # e1 空过（无行动不弹决策点）
     t, _box = _step_thread(client)
-    p = _wait_pending(client, "action")
+    p = _wait_pending(client, "action", actor_id="1408")
     assert p["actor_id"] == "1408"
     ids = {c["action_id"] for c in p["choices"]}
     # 放行引擎线程：选 [0]（single 候选 1 个直通无 target 阶段）；若行动后窗口弹终结技决策
@@ -1301,7 +1475,7 @@ def test_charge_payload_generic_mechanism(tmp_path, monkeypatch):
     assert ch == {"resource_id": "zeal", "value": 0.0, "cap": 8.0, "label": "zeal"}
     # 普攻（+3 zeal，spd120 先手）后 value 跟上；常规能量字段不受影响
     t, _box = _step_thread(client)
-    p = _wait_pending(client, "action")
+    p = _wait_pending(client, "action", actor_id="9001")
     assert p["actor_id"] == "9001"
     assert client.post("/api/choose", json={"index": 0}).status_code == 200
     t.join(timeout=10)
@@ -1722,7 +1896,7 @@ def test_restart_same_config():
     assert s["pending"] is None and s["ally_order"] == ["hero"]
     # 重开后可正常推进（决策点照常出现）
     t2, _b2 = _step_thread(client)
-    assert _wait_pending(client, "action")["actor_id"] == "hero"
+    assert _wait_pending(client, "action", actor_id="hero")["actor_id"] == "hero"
     client.post("/api/choose", json={"index": 0})
     p = _wait_pending(client, "target")
     client.post("/api/choose", json={"actor_id": p["default"]})
@@ -1765,7 +1939,7 @@ def test_load_and_restart_during_pending():
     assert s2["loaded"] and s2["turn_count"] == 0 and s2["pending"] is None
     # 换局后决策点照常出现（新局健康）
     t3, _b3 = _step_thread(client)
-    assert _wait_pending(client, "action")["actor_id"] == "hero"
+    assert _wait_pending(client, "action", actor_id="hero")["actor_id"] == "hero"
     client.post("/api/choose", json={"index": 0})
     p = _wait_pending(client, "target")
     client.post("/api/choose", json={"actor_id": p["default"]})
