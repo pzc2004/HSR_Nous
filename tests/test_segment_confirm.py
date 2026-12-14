@@ -7,8 +7,8 @@ from __future__ import annotations
 
 import math
 import threading
-import time
 
+import pytest
 import yaml
 from fastapi.testclient import TestClient
 
@@ -16,10 +16,27 @@ from hsr_nous.sim.compile import compile_encounter
 from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.policy_api import ScriptedPolicy
-from hsr_nous.sim.web import create_app
+from hsr_nous.sim.web import create_app as _create_app
 from hsr_nous.sim_schema.action import Action
 from hsr_nous.sim_schema.actor import Actor, StatBlock
 from hsr_nous.sim_schema.encounter import Encounter, TerminationConfig
+from tests._web_pending import (release_all_sessions, session_signal,
+                                tracked_app, wait_pending)
+
+
+def create_app(*args, **kwargs):
+    """建 app 并登记会话——收尾兜底（放行在途线程）由 autouse fixture 统一做."""
+    return tracked_app(_create_app, *args, **kwargs)
+
+
+@pytest.fixture(autouse=True)
+def _release_blocked_web_threads():
+    """每个测试收尾放行所有登记会话的决策点——不留卡死线程.
+
+    覆盖**任何阶段**的失败（drive 阶段等不到段间窗口也算），不只是断言体。
+    """
+    yield
+    release_all_sessions()
 
 from tests.template_materialize import TEST_TEMPLATE_ROOTS
 
@@ -170,15 +187,13 @@ def _post_thread(client: TestClient, path: str, body: dict | None = None) -> tup
 
 
 def _wait_pending(client: TestClient, phase: str, **match) -> dict:
-    """轮询等指定阶段的 pending 出现（10s 兜底；match 键值须同时命中——防陈旧 pending
-    竞态：choose 放行后引擎尚未清旧 pending，下一轮轮询可能读到上一段次的残影）."""
-    for _ in range(200):
-        p = client.get("/api/state").json().get("pending")
-        if p and p["phase"] == phase and all(p.get(k) == v for k, v in match.items()):
-            return p
-        time.sleep(0.05)
-    raise AssertionError(
-        f"等不到 pending phase={phase} {match}（当前：{client.get('/api/state').json().get('pending')}）")
+    """等决策点窗口——共用 `_web_pending.wait_pending` 单源（断言几样等几样）.
+
+    match 键值须同时命中：防陈旧残影（同相位逐段复查必带 seg=）。进程内拿得到
+    会话信号 → 阻塞等窗口变更再读，不轮询空转。
+    """
+    return wait_pending(lambda: client.get("/api/state").json(), phase,
+                        signal=session_signal(client), **match)
 
 
 def _run_first_turn_with_segmented_ult(client: TestClient) -> list:
@@ -249,3 +264,60 @@ class TestSegmentConfirmWeb:
         client.post("/api/choose", json={"actor_id": "skip"})
         t2.join(timeout=10)
         assert not t2.is_alive()
+
+
+def _drive_to_segment_pending(client: TestClient) -> tuple:
+    """开局 → 普攻 → 终结技窗口放大 → **停在首个段间窗口不答复**，返回在途 step 线程."""
+    assert client.post("/api/load", json=_LOAD).status_code == 200
+    t, box = _post_thread(client, "/api/step")
+    _wait_pending(client, "action")
+    client.post("/api/choose", json={"index": 0})              # 普攻 → 能量满
+    _wait_pending(client, "ultimate")
+    client.post("/api/choose", json={"actor_id": "hero"})      # 放大 → 段间挂起
+    p = _wait_pending(client, "segment", seg=2)
+    assert p["total"] == 3
+    return t, box
+
+
+class TestReleaseDuringSegmentPending:
+    """段间窗口挂起时换局/切自动——放行须敲 segment 那口钟.
+
+    既有缺陷：旧 `_release_pending` 的 if/elif/else 把 segment 当 ultimate 放行，
+    段间 hook 等的是 segment 钟 → 永不被敲 → 引擎线程永眠、引擎锁不释放 →
+    换局等锁超时 409、此后 step 一直 409（会话卡死）。现有换局测试只覆盖 action
+    相位故未暴露。本类端到端钉住段间相位这两条放行路径。
+
+    收尾兜底由模块 autouse fixture 统一做（登记会话 + 敲四口钟），覆盖任何阶段
+    的失败——包括 drive 阶段等不到段间窗口 / total != 3。
+    """
+
+    def test_restart_during_segment_pending(self):
+        client = TestClient(create_app())
+        t, _box = _drive_to_segment_pending(client)
+        r = client.post("/api/restart")
+        assert r.status_code == 200, f"段间挂起时换局须成功（敲错钟会等锁 409）：{r.text}"
+        t.join(timeout=10)
+        assert not t.is_alive(), "在途 step 须被放行收尾"
+        s = client.get("/api/state").json()
+        assert s["loaded"] and s["turn_count"] == 0 and s["pending"] is None
+        # 新局可推进（决策点照常出现、答复后请求收尾）
+        t2, box2 = _post_thread(client, "/api/step")
+        p2 = _wait_pending(client, "action")
+        assert p2["actor_id"] == "hero"
+        client.post("/api/choose", json={"index": 0})
+        _wait_pending(client, "ultimate")
+        client.post("/api/choose", json={"actor_id": "skip"})
+        t2.join(timeout=10)
+        assert not t2.is_alive() and box2["status"] == 200
+
+    def test_mode_auto_during_segment_pending(self):
+        client = TestClient(create_app())
+        t, box = _drive_to_segment_pending(client)
+        r = client.post("/api/mode", json={"mode": "auto"})
+        assert r.status_code == 200, r.text
+        t.join(timeout=10)
+        assert not t.is_alive(), "切自动须放行段间挂起（敲对钟），在途 step 收尾"
+        assert box["status"] == 200
+        # 会话仍可用：随后换局不卡
+        r2 = client.post("/api/restart")
+        assert r2.status_code == 200, f"切自动后换局须成功：{r2.text}"

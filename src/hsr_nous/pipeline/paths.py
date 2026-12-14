@@ -34,7 +34,7 @@ def stages_dir() -> Path:
 
 
 def monstervalue_path() -> Path:
-    """Hakushin 全怪 base 值 + 修正系数（**冻结保留**：与 tbgd 五表全等已切源，
+    """Hakushin 全怪 base 值 + 修正系数（**冻结保留**：与 tbgd 六表全等已切源，
     停更留作回退/对拍参照——数值权威为 turnbasedgamedata，见 enemies/loader.py）."""
     return stages_dir() / "hakushin" / "monstervalue.json"
 
@@ -56,12 +56,12 @@ def elite_groups_path() -> Path:
 
 def enemies_dir() -> Path:
     """theBowja 遗留敌人数据目录（enemies.json 所在——断更 3.2，**冻结保留**：
-    停更留作回退，数值权威为 turnbasedgamedata 五表）."""
+    停更留作回退，数值权威为 turnbasedgamedata 六表）."""
     return data_root() / "enemies"
 
 
 def fandom_enemy_path() -> Path:
-    """Fandom 敌人机制语义文件（enemies/semantic 产物——语义补充，数值权威为 tbgd 五表）."""
+    """Fandom 敌人机制语义文件（enemies/semantic 产物——语义补充，数值权威为 tbgd 六表）."""
     return data_root() / "fandom_enemy_data.json"
 
 
@@ -71,7 +71,7 @@ def fandom_skill_path() -> Path:
 
 
 def turnbasedgamedata_dir() -> Path:
-    """turnbasedgamedata 可下载件目录（Monster/Template/Skill/EliteGroup/HardLevelGroup 五件）."""
+    """turnbasedgamedata 可下载件目录（Monster/Template/Skill/EliteGroup/HardLevelGroup/BattleTarget 六件）."""
     return data_root() / "turnbasedgamedata"
 
 

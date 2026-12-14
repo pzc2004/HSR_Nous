@@ -156,21 +156,28 @@ def resolve_pool(spec: Any, *, engine: Any, st: Any, payload: Dict[str, Any],
                 flag = "enemy_targetable" if is_enemy else "ally_targetable"
                 if not state.actor.summon_flags.get(flag, True):
                     continue
+                if not engine._custom_targetable(st, state):
+                    continue
             result.append(state)
         return result
     if spec == "enemy_targets":
+        # 与 allies 同口径：全局布尔旗 + 来源配对限制（custom_unselectable）双闸。
+        # 旧只滤 enemy_targetable，敌方攻击的我方候选绕开「不可选」标记。
         return [s for s in engine._allies_alive()
-                if include_unselectable or s.actor.summon_flags.get("enemy_targetable", True)]
+                if (include_unselectable or s.actor.summon_flags.get("enemy_targetable", True))
+                and (include_unselectable or engine._custom_targetable(st, s))]
     if spec == "allies":
         return [s for s in engine._allies_alive()
-                if include_unselectable or s.actor.summon_flags.get("ally_targetable", True)]
+                if (include_unselectable or s.actor.summon_flags.get("ally_targetable", True))
+                and (include_unselectable or engine._custom_targetable(st, s))]
     if spec == "enemies":
         if include_unselectable:
             return [s for s in engine._enemies_alive() if not s.banished]
         return engine._hostile_target_pool(st.actor)
     if spec == "all":
         return ([s for s in engine._allies_alive()
-                 if include_unselectable or s.actor.summon_flags.get("ally_targetable", True)]
+                 if (include_unselectable or s.actor.summon_flags.get("ally_targetable", True))
+                 and (include_unselectable or engine._custom_targetable(st, s))]
                 + ([s for s in engine._enemies_alive() if not s.banished]
                    if include_unselectable else engine._hostile_target_pool(st.actor)))
     if isinstance(spec, str) and spec.startswith(UNIQUE_TARGET_PREFIX):
@@ -184,8 +191,11 @@ def resolve_pool(spec: Any, *, engine: Any, st: Any, payload: Dict[str, Any],
                                 for i in payload.get(spec.split(".", 1)[1]) or [])
                     if s is not None and (include_dead or s.alive)]
         aid = payload.get(spec.split(".", 1)[1])
+        # 伪实体回落：$event.target=$level/$light_team/$dark_team 经事件载荷
+        # 须可达——旧只查 state.actors/battle_event，伪实体不进二者 → 恒 None
         t = aid if hasattr(aid, "actor") and hasattr(aid, "alive") else (
-            (engine.state.actors.get(str(aid)) or battle_event_actor(engine, aid))
+            (engine.state.actors.get(str(aid)) or engine._pseudo_entity_state(aid)
+             or battle_event_actor(engine, aid))
             if aid is not None else None)
         return [t] if t is not None else []
     raise ValueError(

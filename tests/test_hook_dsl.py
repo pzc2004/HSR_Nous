@@ -942,6 +942,370 @@ class TestHookDamageBeforeTakeDamageWaterfall:
         assert eng.state.total_damage == total0, "真伤同样被 Barrier 免伤且不入账"
 
 
+class TestLoopEffectsUpdatesPropagation:
+    """loop_effects 嵌套效果须继承 updates：循环内 cancel_event/modify_amount
+    旧不传 updates → 静默失效（waterfall 免死/减伤在循环里写不进）。"""
+
+    def test_count_loop_modify_amount_reaches_updates(self):
+        eng = _au_engine()
+        hero = eng.state.actors["hero"]
+        updates: dict = {}
+        eng._run_hook_effect(hero, {
+            "effect_type": "loop_effects", "count": 1,
+            "effects": [{"effect_type": "modify_amount", "amount": 0.0}],
+        }, {}, updates)
+        assert updates.get("amount") == 0.0, "循环内 modify_amount 须写进 updates"
+
+    def test_count_loop_cancel_event_reaches_updates(self):
+        eng = _au_engine()
+        hero = eng.state.actors["hero"]
+        updates: dict = {}
+        eng._run_hook_effect(hero, {
+            "effect_type": "loop_effects", "count": 1,
+            "effects": [{"effect_type": "cancel_event"}],
+        }, {}, updates)
+        assert updates.get("cancel") is True, "循环内 cancel_event 须写进 updates"
+
+    def test_condition_loop_modify_amount_reaches_updates(self):
+        eng = _au_engine()
+        hero = eng.state.actors["hero"]
+        updates: dict = {}
+        # 条件循环：dynamic_of 读 _loop_probe，首轮写 0 终止（一次迭代）
+        eng._enemy_policy_state.setdefault("hero", {}).setdefault(
+            "dynamic_values", {})["_loop_probe"] = 1.0
+        eng._run_hook_effect(hero, {
+            "effect_type": "loop_effects",
+            "condition": "dynamic_of($self.actor_id, '_loop_probe')",
+            "effects": [
+                {"effect_type": "modify_amount", "amount": 7.0},
+                {"effect_type": "set_dynamic_value", "target": "self",
+                 "dynamic_key": "_loop_probe", "amount": 0},
+            ],
+        }, {}, updates)
+        assert updates.get("amount") == 7.0, "条件循环内 modify_amount 须写进 updates"
+
+
+class TestSetActionDelayLockGate:
+    """set_action_delay 须过行动条锁闸（同 delay_action/advance_action）：
+    被锁单位（异源）gauge 不被绝对设值覆写；解锁后生效。"""
+
+    def test_locked_unit_gauge_not_overwritten(self):
+        eng = _au_engine()
+        hero, e1 = eng.state.actors["hero"], eng.state.actors["e1"]
+        sched = eng.scheduler
+        handle = sched.handle_of("e1")
+        e1.action_delay_locks["L"] = {"source_id": "other", "change_type": ""}
+        before = sched._remaining[handle]
+        eng._run_hook_effect(hero, {
+            "effect_type": "set_action_delay", "target": "enemy_first", "amount": 50}, {})
+        assert sched._remaining[handle] == before, "异源锁须挡 set_action_delay"
+        e1.action_delay_locks.clear()
+        eng._run_hook_effect(hero, {
+            "effect_type": "set_action_delay", "target": "enemy_first", "amount": 50}, {})
+        assert sched._remaining[handle] != before, "解锁后 set_action_delay 生效"
+
+    def test_lock_change_type_direction_matches_new_value(self):
+        """方向按新值 vs 当前剩余判定：increase 锁只放行延后，decrease 锁只放行提前。
+
+        异源锁（change_type 空）挡一切，方向判反抓不到——本测试同源 + 具名方向，
+        两个方向各钉放行与拦截。
+        """
+        from hsr_nous.sim.scheduler import DISTANCE
+        eng = _au_engine()
+        hero, e1 = eng.state.actors["hero"], eng.state.actors["e1"]
+        sched = eng.scheduler
+        handle = sched.handle_of("e1")
+        sched.set_action_delay(e1.actor, 0.5)
+
+        def set_pct(amount):
+            eng._run_hook_effect(hero, {
+                "effect_type": "set_action_delay", "target": "enemy_first",
+                "amount": amount}, {})
+
+        e1.action_delay_locks["L"] = {"source_id": "hero", "change_type": "increase"}
+        set_pct(80)   # 0.8 > 0.5 → increase，放行
+        assert sched._remaining[handle] == DISTANCE * 0.8, "increase 锁须放行延后"
+        set_pct(20)   # 0.2 < 0.8 → decrease，拦截
+        assert sched._remaining[handle] == DISTANCE * 0.8, "increase 锁须挡提前"
+
+        e1.action_delay_locks["L"] = {"source_id": "hero", "change_type": "decrease"}
+        set_pct(20)   # decrease，放行
+        assert sched._remaining[handle] == DISTANCE * 0.2, "decrease 锁须放行提前"
+        set_pct(80)   # increase，拦截
+        assert sched._remaining[handle] == DISTANCE * 0.2, "decrease 锁须挡延后"
+
+
+class TestFrameOuterPhaseOrder:
+    """帧外 set_dynamic_value current_phase 须先赋值再发 monster_phase_changed：
+    监听读 current_phase 见新相位，旧序先发后赋读旧值。"""
+
+    def test_phase_event_listener_sees_new_phase(self):
+        from hsr_nous.sim.enemy_ai import config_ai_dynamic_value
+        eng = _au_engine()
+        hero = eng.state.actors["hero"]
+        assert eng.current_frame is None, "帧外语境"
+        seen = []
+        eng.bus.subscribe("monster_phase_changed", lambda et, p, ctx: seen.append(
+            config_ai_dynamic_value(eng, "e1", "current_phase")))
+        eng._run_hook_effect(hero, {
+            "effect_type": "set_dynamic_value", "target": "enemy_first",
+            "dynamic_key": "current_phase", "amount": 2}, {})
+        assert seen == [2.0], "相位事件监听须读到新相位（赋值先于发射）"
+
+
+class TestRemoveModifierDedup:
+    """remove_modifier filter 命中按 modifier_id 去重：all_modifiers 含多实例，
+    同 id 多实例重复入 hit，而 _remove_modifier 按名整组删 → removed_count 须按组计。"""
+
+    def test_removed_count_counts_groups_not_instances(self):
+        from hsr_nous.sim.state import Modifier
+        eng = _au_engine()
+        hero = eng.state.actors["hero"]
+
+        def mk(mid):
+            return Modifier(modifier_id=mid, name=mid, modifier_type="debuff",
+                            debuff_kind="generic", duration=3, dispellable=True)
+        m1 = mk("M1")
+        m1.instances.append(mk("M1"))   # M1 双实例
+        hero.modifiers["M1"] = m1
+        hero.modifiers["M2"] = mk("M2")
+        eng._hooks._chain_last = {}
+        eng._run_hook_effect(hero, {
+            "effect_type": "remove_modifier", "target": "self",
+            "filter": "$mod.kind == 'generic'"}, {})
+        assert eng._hooks._chain_last["removed_count"] == 2.0, "2 组（M1+M2），非 3 实例"
+        assert "M1" not in hero.modifiers and "M2" not in hero.modifiers
+
+    def test_max_count_not_eaten_by_duplicate_instances(self):
+        from hsr_nous.sim.state import Modifier
+        eng = _au_engine()
+        hero = eng.state.actors["hero"]
+
+        def mk(mid):
+            return Modifier(modifier_id=mid, name=mid, modifier_type="debuff",
+                            debuff_kind="generic", duration=3, dispellable=True)
+        m1 = mk("M1")
+        m1.instances.append(mk("M1"))
+        hero.modifiers["M1"] = m1
+        hero.modifiers["M2"] = mk("M2")
+        eng._hooks._chain_last = {}
+        eng._run_hook_effect(hero, {
+            "effect_type": "remove_modifier", "target": "self",
+            "filter": "$mod.kind == 'generic'", "max_count": 2}, {})
+        # 修前 hit=[M1,M1,M2] 截前 2=[M1,M1] 只删 M1；修后去重 [M1,M2] 两组都删
+        assert "M1" not in hero.modifiers and "M2" not in hero.modifiers
+
+
+class TestEventPseudoEntity:
+    """$event.<字段> 单体解析须回落伪实体：$level/$light_team/$dark_team
+    经事件载荷可达，旧只查 state.actors/battle_event 恒 None。"""
+
+    def test_event_field_resolves_pseudo_entity(self):
+        from hsr_nous.sim.target_algebra import resolve_pool
+        eng = _au_engine()
+        hero = eng.state.actors["hero"]
+        for ref in ("$level", "$light_team", "$dark_team"):
+            result = resolve_pool("$event.target", engine=eng, st=hero,
+                                  payload={"target": ref})
+            assert result and result[0].actor.actor_id == ref, f"{ref} 经 $event 载荷须可达"
+
+
+class TestSideAliveCanonical:
+    """_side_alive 与规范存活池同口径：position_of/side_size/neighbor_of
+    排除 banished/系统旗，与 blast 邻接（_allies_alive）一致。"""
+
+    def test_side_size_excludes_banished(self):
+        eng = _au_engine()
+        hero, ally = eng.state.actors["hero"], eng.state.actors["ally"]
+        fns = eng._hooks._hook_functions(hero, {})
+        assert fns["side_size"](hero, "light") == 2.0
+        ally.banished = True
+        assert fns["side_size"](hero, "light") == 1.0, "banished 不计站位"
+
+
+class TestHookPoolCustomUnselectable:
+    """custom_unselectable 须在 hook 目标池设防：allies/all/include_dead/enemy_targets
+    旧漏 _custom_targetable，hook/deal_damage 选目标绕开「不可选」标记。"""
+
+    def test_allies_pool_respects_custom_unselectable(self):
+        from hsr_nous.sim.state import Modifier
+        from hsr_nous.sim.target_algebra import resolve_pool
+        eng = _au_engine()
+        hero, ally = eng.state.actors["hero"], eng.state.actors["ally"]
+        hero.modifiers["SRC"] = Modifier(
+            modifier_id="SRC", name="SRC", modifier_type="buff", duration=0)
+        ally.modifiers["UNSEL"] = Modifier(
+            modifier_id="UNSEL", name="UNSEL", modifier_type="buff", duration=0,
+            custom_unselectable={"SRC": ["light"]})
+        pool = resolve_pool("allies", engine=eng, st=hero, payload={})
+        ids = [s.actor.actor_id for s in pool]
+        assert "ally" not in ids, "custom_unselectable 须在 hook allies 池设防"
+        assert "hero" in ids
+        # include_unselectable=True 显式绕过
+        pool2 = resolve_pool("allies", engine=eng, st=hero, payload={},
+                             include_unselectable=True)
+        assert "ally" in [s.actor.actor_id for s in pool2]
+
+    def test_enemy_targets_pool_respects_custom_unselectable(self):
+        """enemy_targets（敌方攻击的我方候选）与 allies 同口径——light/dark 两视角都验."""
+        from hsr_nous.sim.state import Modifier
+        from hsr_nous.sim.target_algebra import resolve_pool
+        eng = _au_engine()
+        hero, ally, e1 = (eng.state.actors[k] for k in ("hero", "ally", "e1"))
+        ally.modifiers["UNSEL"] = Modifier(
+            modifier_id="UNSEL", name="UNSEL", modifier_type="buff", duration=0,
+            custom_unselectable={"SRC": ["light", "dark"]})
+        src = Modifier(modifier_id="SRC", name="SRC", modifier_type="buff", duration=0)
+        # light 视角：hero 持来源件
+        hero.modifiers["SRC"] = src
+        ids = [s.actor.actor_id for s in
+               resolve_pool("enemy_targets", engine=eng, st=hero, payload={})]
+        assert "ally" not in ids, "light 视角 enemy_targets 须挡 custom_unselectable"
+        assert "hero" in ids
+        # dark 视角：敌方 e1 持来源件
+        del hero.modifiers["SRC"]
+        e1.modifiers["SRC"] = src
+        ids = [s.actor.actor_id for s in
+               resolve_pool("enemy_targets", engine=eng, st=e1, payload={})]
+        assert "ally" not in ids, "dark 视角 enemy_targets 须挡 custom_unselectable"
+        assert "hero" in ids
+        # include_unselectable=True 显式绕过
+        ids = [s.actor.actor_id for s in
+               resolve_pool("enemy_targets", engine=eng, st=e1, payload={},
+                            include_unselectable=True)]
+        assert "ally" in ids
+
+    def test_all_pool_respects_custom_unselectable(self):
+        """all 池的我方段与 allies 同口径（敌方段走 _hostile_target_pool 既有守卫）."""
+        from hsr_nous.sim.state import Modifier
+        from hsr_nous.sim.target_algebra import resolve_pool
+        eng = _au_engine()
+        hero, ally = eng.state.actors["hero"], eng.state.actors["ally"]
+        hero.modifiers["SRC"] = Modifier(
+            modifier_id="SRC", name="SRC", modifier_type="buff", duration=0)
+        ally.modifiers["UNSEL"] = Modifier(
+            modifier_id="UNSEL", name="UNSEL", modifier_type="buff", duration=0,
+            custom_unselectable={"SRC": ["light"]})
+        ids = [s.actor.actor_id for s in resolve_pool("all", engine=eng, st=hero, payload={})]
+        assert "ally" not in ids, "custom_unselectable 须在 all 池设防"
+        assert "hero" in ids and "e1" in ids
+        ids2 = [s.actor.actor_id for s in resolve_pool("all", engine=eng, st=hero, payload={},
+                                                       include_unselectable=True)]
+        assert "ally" in ids2
+
+    def test_include_dead_pool_respects_custom_unselectable(self):
+        """include_dead 只放松存活闸，不可选标记仍须设防。
+
+        对照：去掉标记后同一死者须入池——证明上一步的排除来自标记而非死亡。
+        """
+        from hsr_nous.sim.state import Modifier
+        from hsr_nous.sim.target_algebra import resolve_pool
+        eng = _au_engine()
+        hero, ally = eng.state.actors["hero"], eng.state.actors["ally"]
+        hero.modifiers["SRC"] = Modifier(
+            modifier_id="SRC", name="SRC", modifier_type="buff", duration=0)
+        ally.modifiers["UNSEL"] = Modifier(
+            modifier_id="UNSEL", name="UNSEL", modifier_type="buff", duration=0,
+            custom_unselectable={"SRC": ["light"]})
+        ally.alive = False
+        ids = [s.actor.actor_id for s in resolve_pool("allies", engine=eng, st=hero,
+                                                      payload={}, include_dead=True)]
+        assert "ally" not in ids, "include_dead 不得绕开 custom_unselectable"
+        del ally.modifiers["UNSEL"]
+        ids2 = [s.actor.actor_id for s in resolve_pool("allies", engine=eng, st=hero,
+                                                       payload={}, include_dead=True)]
+        assert "ally" in ids2, "去标记后死者须入池（include_dead 真放松存活闸）"
+
+
+class TestNestedLoopRollScope:
+    """嵌套循环 roll 绑定按完整路径 scope：旧只按单值 loop_index，
+    内层复写致外层各迭代复用同一绑定（相关性随机）。"""
+
+    def test_nested_loop_roll_key_uses_full_path(self):
+        from hsr_nous.sim.hooks import _scoped_roll_key
+        p01 = {"loop_index": 1, "loop_path": (0, 1)}
+        p11 = {"loop_index": 1, "loop_path": (1, 1)}
+        assert _scoped_roll_key("k", p01) != _scoped_roll_key("k", p11), \
+            "外层不同迭代须不同 roll 绑定键"
+
+    def test_single_loop_roll_key_unchanged(self):
+        from hsr_nous.sim.hooks import _scoped_roll_key
+        # 单层 loop_path=(i,) 与旧 loop_index=i 同键（向后兼容）
+        assert _scoped_roll_key("k", {"loop_index": 2, "loop_path": (2,)}) == "k@loop:2"
+        assert _scoped_roll_key("k", {"loop_index": 2}) == "k@loop:2"
+
+    def test_nested_loop_bind_roll_keys_are_path_scoped(self):
+        """接线回归：真跑嵌套 loop_effects，bind_roll 的绑定键须按完整路径分档。
+
+        只测 _scoped_roll_key 抓不到接线——删掉 _h_loop_effects 里两处 loop_path
+        传递后 key 函数仍对，但外层各迭代复用同一绑定（相关性随机）。
+        """
+        from hsr_nous.sim.frame import ExecutionFrame
+        eng = _au_engine()
+        hero = eng.state.actors["hero"]
+        eff = {"effect_type": "loop_effects", "count": 2, "effects": [
+            {"effect_type": "loop_effects", "count": 2, "effects": [
+                {"effect_type": "bind_roll", "roll_key": "k"}]}]}
+        frame = ExecutionFrame(action_id="t", actor_id="hero", action_type="",
+                               insert=False, synthetic=True)
+        eng._frame_stack.append(frame)
+        try:
+            eng._run_hook_effect(hero, eff, {})
+        finally:
+            eng._frame_stack.pop()
+        assert sorted(frame.rolls) == [
+            "k@loop:0.0", "k@loop:0.1", "k@loop:1.0", "k@loop:1.1"], \
+            "外层不同迭代须各自绑定（旧只按内层 loop_index，两外层迭代复用同键）"
+
+
+class TestModifierNsInstance:
+    def test_modifier_ns_reads_instance_stacks(self):
+        """multiple 额外实例的 after_apply_modifier 事件，$modifier.stacks 读实例值
+        非 primary（旧恒读主件层数/时长）。"""
+        from hsr_nous.sim.state import Modifier
+        eng = _au_engine()
+        hero = eng.state.actors["hero"]
+        seen = []
+        eng.bus.subscribe("after_apply_modifier", lambda et, p, ctx: seen.append(
+            eng._hooks._hook_ctx(hero, p)["modifier"].stacks))
+        eng._apply_modifier(hero, Modifier(
+            modifier_id="M", name="M", modifier_type="buff", duration=3,
+            stack_mode="multiple", stacks=3, max_stack=5))
+        eng._apply_modifier(hero, Modifier(
+            modifier_id="M", name="M", modifier_type="buff", duration=3,
+            stack_mode="multiple", stacks=2, max_stack=5))
+        assert seen[0] == 3, "首次主件事件读主件 stacks=3"
+        assert seen[-1] == 2, "额外实例事件读实例 stacks=2（非主件 3）"
+
+
+class TestUltimateInsertFrame:
+    def test_ultimate_execution_is_insert_ultra_state(self):
+        """终结技执行帧 InsertUltraSkillExecuting 须真——按 action_type 判，
+        不要求 frame.insert（终结技非 insert 类行动，$event.insert 须 False 保神谕）."""
+        eng = _au_engine()
+        ally = eng.state.actors["ally"]
+        ally.current_energy = 120.0
+        seen = []
+        eng.bus.subscribe("on_action", lambda et, p, ctx: seen.append(
+            eng._hooks._hook_functions(ally, {})["current_turn_state"](
+                "InsertUltraSkillExecuting")))
+        ult = eng.actions_by_actor["ally"][0]
+        assert eng._fire_ultimate(ally, ult) is True
+        assert 1.0 in seen, "终结技执行帧 InsertUltraSkillExecuting 须真"
+
+    def test_ultimate_event_insert_stays_false(self):
+        """终结技不是 insert 类行动：on_become_target 等 $event.insert 须 False
+        （1408 蒙福者暴伤 !$event.insert 闸，hsr-optimizer 神谕验过）."""
+        eng = _au_engine()
+        ally = eng.state.actors["ally"]
+        ally.current_energy = 120.0
+        seen = []
+        eng.bus.subscribe("on_become_target", lambda et, p, ctx: seen.append(p.get("insert")))
+        ult = eng.actions_by_actor["ally"][0]
+        eng._fire_ultimate(ally, ult)
+        assert seen and all(v is False for v in seen), "终结技 $event.insert 须 False"
+
+
 class TestGainResourceSourceAndMaxHpOf:
     def test_source_event_channel_records_provenance(self):
         """gain_resource source '$event.<字段>'：provenance 记事件方（Future 消耗=行动队友族）."""

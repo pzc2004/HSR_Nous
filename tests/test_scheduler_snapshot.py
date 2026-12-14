@@ -6,6 +6,8 @@
 """
 from __future__ import annotations
 
+import math
+
 from hsr_nous.sim.scheduler import Scheduler
 from hsr_nous.sim_schema.actor import Actor, StatBlock
 from tests.scheduler_debug import snapshot
@@ -24,6 +26,54 @@ def _build() -> Scheduler:
     for _ in range(3):
         sch.next_actor()
     return sch
+
+
+class TestSetActionDelayNearEta:
+    def test_near_orders_by_eta_across_speeds(self):
+        """紧随近目标按到达时刻（eta）排序，异速也成立（旧按 remaining 距离仅同速）."""
+        fast = _actor("fast", 200)
+        near = _actor("near", 100)
+        sch = Scheduler([fast, near])
+        sch.set_action_delay(near, 0.5)
+        sch.set_action_delay_near(fast, near)
+        eta_fast = sch._eta(sch.handle_of("fast"))
+        eta_near = sch._eta(sch.handle_of("near"))
+        assert eta_fast > eta_near, "异速下仍紧随近目标 eta"
+        # 不钉「恰好 nextafter 一档」：eta=clock+remaining/spd 未必能表示那一档，
+        # 收口保证的是严格晚于 + 不引入任意 epsilon（至多两档浮点）。
+        assert eta_fast <= math.nextafter(math.nextafter(eta_near, math.inf), math.inf)
+
+    def test_near_strictly_after_across_speed_sweep(self):
+        """浮点还原收口：现实速度 × 行动条比例全扫描，自身 eta 须严格晚于近目标.
+
+        修前红：旧实现 (nextafter(near_eta) - clock) * spd 再除回 spd 有舍入，
+        本扫描有多组还原后与近目标 eta **完全相等**——并列时先后由 _tie_of 决定，
+        「紧随」会变成同时或抢先（具体样例见 test_near_tie_case_pinned）。
+        """
+        bad = []
+        for near_spd in (100, 101, 102, 105, 110, 120, 134, 150, 160, 180, 200):
+            for self_spd in (90, 95, 100, 103, 111, 125, 140, 155, 170, 190, 200):
+                for amount in (0.0, 0.1, 0.25, 0.33, 0.5, 0.6, 0.75, 0.9, 1.0):
+                    near, fast = _actor("near", near_spd), _actor("fast", self_spd)
+                    sch = Scheduler([fast, near])
+                    sch.set_action_delay(near, amount)
+                    sch.set_action_delay_near(fast, near)
+                    eta_near = sch._eta(sch.handle_of("near"))
+                    eta_fast = sch._eta(sch.handle_of("fast"))
+                    if eta_fast <= eta_near:
+                        bad.append((near_spd, self_spd, amount, eta_near, eta_fast))
+        assert not bad, f"紧随须严格晚于近目标 eta：违例 {len(bad)} 组，首例 {bad[0]}"
+
+    def test_near_tie_case_pinned(self):
+        """钉一个修前必并列的具体样例（近目标 spd101 / 自身 spd100 / 行动条 60%）."""
+        near, fast = _actor("near", 101), _actor("fast", 100)
+        sch = Scheduler([fast, near])
+        sch.set_action_delay(near, 0.6)
+        sch.set_action_delay_near(fast, near)
+        eta_near = sch._eta(sch.handle_of("near"))
+        eta_fast = sch._eta(sch.handle_of("fast"))
+        assert eta_fast > eta_near, "修前此组两 eta 完全相等（并列）"
+        assert eta_fast <= math.nextafter(math.nextafter(eta_near, math.inf), math.inf)
 
 
 class TestSchedulerSnapshot:

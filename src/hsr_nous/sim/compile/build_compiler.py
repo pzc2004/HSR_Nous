@@ -998,7 +998,9 @@ def _yaml_load_strict(stream: Any, fname: str) -> Any:
     """
     import yaml
 
-    class _Loader(yaml.SafeLoader):
+    # libyaml C 加载器（C 解析比纯 Python SafeLoader 快 ~8.5×，profile 实证模板 YAML
+    # 解析占编译 88%）；缺 libyaml 回落 SafeLoader。重复键检测构造器两者同效（探针验证）
+    class _Loader(getattr(yaml, "CSafeLoader", yaml.SafeLoader)):
         pass
 
     def _construct_mapping(loader: Any, node: Any, deep: bool = False) -> Dict[Any, Any]:
@@ -2220,6 +2222,14 @@ class BuildCompiler:
                     raise ValueError(f"{e_desc} set_modifier_dynamic_value 缺 amount")
                 if eff.get("mode", "set") not in {"set", "add"}:
                     raise ValueError(f"{e_desc} set_modifier_dynamic_value 的 mode 须为 set/add")
+            if t == "modify_shield" and eff.get("amount") is None:
+                raise ValueError(
+                    f"{e_desc} modify_shield 缺 amount（盾值改写量必填——"
+                    "缺省 0+set 会误破盾摘件，typo 危险）")
+            if t == "set_action_delay" and "near_target" not in eff and eff.get("amount") is None:
+                raise ValueError(
+                    f"{e_desc} set_action_delay 缺 amount（行动条百分数必填——"
+                    "缺省 0 会误立即行动，typo 反效果；near_target 模式除外）")
             if t == "once_per_battle" and not str(eff.get("latch_id", "")).strip():
                 raise ValueError(f"{e_desc} once_per_battle 的 latch_id 不能为空")
             if t == "once_per_battle" and is_nested:

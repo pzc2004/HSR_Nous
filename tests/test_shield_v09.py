@@ -124,6 +124,16 @@ class TestTeamShieldPseudoF11:
         assert overflow == 100.0, "伪实体全额本体承伤，不吸我方队伍盾"
         assert team.shields[0].remaining == 500.0, "我方队伍盾纹丝不动"
 
+    def test_enemy_member_absorbs_dark_team_shield(self):
+        """敌方真实成员吸敌方队伍盾（对称 light_team）；旧只查 light_team 致永不吸收."""
+        eng = _engine()
+        dark = eng._team_entity_state("TeamDark")
+        eng._apply_modifier_spec(dark, _shield_spec("DARK_SH", 500.0), dark)
+        e1 = eng.state.actors["e"]
+        overflow = eng._modifiers._absorb_with_shields(e1, 100.0, "h")
+        assert overflow == 0.0, "敌方成员应吸敌方队伍盾"
+        assert dark.shields[0].remaining == 400.0
+
 
 class TestShieldAbsorb:
     def test_parallel_absorb_high_shield_survives(self):

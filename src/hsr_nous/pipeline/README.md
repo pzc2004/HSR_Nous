@@ -12,8 +12,8 @@ pipeline/
 │   ├── loader.py                # StarRailRes JSON 加载 + 查询 + 计算辅助（表驱动 load_entity）
 │   ├── update.py                # StarRailRes 下载（hsr-data-update 默认/--lang 真身）
 │   └── semantic.py              # 角色语义补充（Fandom 技能机制数值 + 专光映射 合并件）
-├── enemies/                   # ② 敌人域（turnbasedgamedata 五表为数值权威）
-│   ├── update.py                # tbgd 五表 + 实际引用 ConfigAI 下载（GitLab raw + 红线对齐校验）
+├── enemies/                   # ② 敌人域（turnbasedgamedata 六表为数值权威）
+│   ├── update.py                # tbgd 六表 + 实际引用 ConfigAI 下载（GitLab raw + 红线对齐校验）
 │   ├── loader.py                # tbgd 口径统一查询（面板/弱点/抗性/技能倍率削韧/AI——
 │   │                            #   与 hakushin 链全量对拍见 tests/test_enemy_source_parity.py；
 │   │                            #   ConfigCharacter 按 ParentConfigPath 递归继承合并）
@@ -33,7 +33,7 @@ pipeline/
 ```
 
 > 三域归置：`build/`（配装，P1）、`enemies/`（敌人，P2）、`stages/`（期数，P1）
-> 已落地；P3 已切源——敌人**数值权威 = turnbasedgamedata 五表**（消费方全切
+> 已落地；P3 已切源——敌人**数值权威 = turnbasedgamedata 六表**（消费方全切
 > `enemies/loader.py`，对拍闸 `tests/test_enemy_source_parity.py` 全绿），
 > theBowja/monstervalue **冻结保留**（停更留回退），Fandom 降语义补充。
 
@@ -126,7 +126,7 @@ pipeline/
 
 存放于 `data/enemies/enemies.json`。字段：`Id` / `Name` / `Introduction` / `ElementalWeaknesses` / `ElementalResistance` / `SkillList` / `VersionAdded`。
 
-> ⚠️ **断更于 3.2 且已冻结**：上游 DimBreath/StarRailData 2024-10 被 DMCA 下架；P3 切源后**数值权威为 turnbasedgamedata 五表**（`enemies/loader.py`，对拍见 `tests/test_enemy_source_parity.py`），本文件**冻结保留**——停更但保留可读作回退（`get_enemy_detail` 回退链 `_stale` 标记）。同冻结：`data/stages/hakushin/monstervalue.json`（与 tbgd 全等，留作回退/对拍参照）。
+> ⚠️ **断更于 3.2 且已冻结**：上游 DimBreath/StarRailData 2024-10 被 DMCA 下架；P3 切源后**数值权威为 turnbasedgamedata 六表**（`enemies/loader.py`，对拍见 `tests/test_enemy_source_parity.py`），本文件**冻结保留**——停更但保留可读作回退（`get_enemy_detail` 回退链 `_stale` 标记）。同冻结：`data/stages/hakushin/monstervalue.json`（与 tbgd 全等，留作回退/对拍参照）。
 
 ### 5. 关卡编成数据（stages，两源互补）
 
@@ -143,7 +143,7 @@ pipeline/
 |------|----------|--------|
 | `data/fandom_skill_data.json` | `build/semantic.py skills` | `adapters/`, `sim/` |
 | `data/miyoushe_skill_data.json` | `extract_miyoushe_skills`（已归档·停爬） | `ops/annotator`（crosscheck 可选校验列） |
-| `data/fandom_enemy_data.json` | `enemies/semantic.py`（语义补充，数值权威为 tbgd 五表） | `adapters/`, `sim/` |
+| `data/fandom_enemy_data.json` | `enemies/semantic.py`（语义补充，数值权威为 tbgd 六表） | `adapters/`, `sim/` |
 | `data/fandom_meta/character_lightcones.json` | `build/semantic.py lightcones`（cache） | 人审 |
 | `data/signature_light_cones.json` | `build/semantic.py lightcones` | `query-game-data` skill, `adapters/` |
 | `data/stages/` | `hsr-data-update --stages` | `stages_loader`, `adapters/` |
@@ -236,7 +236,7 @@ for eid, name in list_enemies()[:5]:
 ### `hsr-data` —— 统一数据入口（推荐）
 
 ```bash
-# 全量更新（缺省三域全跑：StarRailRes 中英 + tbgd 敌人五件 + theBowja 冻结备料
+# 全量更新（缺省三域全跑：StarRailRes 中英 + tbgd 敌人六件 + theBowja 冻结备料
 # + Hakushin/buh 期数 + 机制数值 + Fandom 语义）——零 flag 记忆
 hsr-data update
 
@@ -260,7 +260,7 @@ hsr-data update --ssh --dry-run
 hsr-data-update            # = hsr-data update build --lang en
 hsr-data-update --lang cn
 hsr-data-update --enemies  # theBowja 冻结备料
-hsr-data-update --enemies-tbgd  # = hsr-data update enemies 的 tbgd 五件段
+hsr-data-update --enemies-tbgd  # = hsr-data update enemies 的 tbgd 六件段
 hsr-data-update --stages   # = hsr-data update stages
 hsr-data-update --mechanics  # tbgd 技能机制提取（build 域段）
 ```
