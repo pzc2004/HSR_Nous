@@ -369,6 +369,335 @@ def _get_item(obj: Any, key: Any, source: str) -> Any:
         raise ExpressionError(f"下标 {key!r} 访问失败：{source!r}（{e}）") from e
 
 
+class _EvalState:
+    """一次 evaluate 的求值状态（节点处理函数共享；每次调用新建一份——嵌套求值互不干扰）."""
+
+    __slots__ = ("ctx", "rng", "functions", "zone_refs", "zone_cache", "source", "funcs_cache")
+
+    def __init__(self, ctx: Dict[str, Any], rng: Optional[_random_mod.Random],
+                 functions: Optional[Mapping[str, Callable[..., Any]]],
+                 zone_refs: Optional[Mapping[str, PreparedExpression]],
+                 zone_cache: Optional[Dict[str, Any]], source: str) -> None:
+        self.ctx = ctx
+        self.rng = rng
+        self.functions = functions
+        # 乘区引用表；求乘区子树时临时置 None（子树内 Name 只读 ctx——引用不嵌套）
+        self.zone_refs = zone_refs
+        self.zone_cache = zone_cache
+        self.source = source            # 报错文本里的表达式原文
+        self.funcs_cache: Optional[Dict[str, Callable[..., Any]]] = None
+
+
+def _state_funcs(st: _EvalState) -> Dict[str, Callable[..., Any]]:
+    """宿主函数表惰性构建：无函数调用的表达式不重建 builtins dict（热循环乘区主力路径）."""
+    cache = st.funcs_cache
+    if cache is None:
+        cache = _builtins(st.rng)
+        for name, fn in (st.functions or {}).items():
+            cache[name] = fn
+        st.funcs_cache = cache
+    return cache
+
+
+# ---------------------------------------------------------------------------
+# trace=False 快路径：按节点类型查表分派（与 trace 路径同求值序/短路语义，零节点值树）
+# ---------------------------------------------------------------------------
+
+def _fast_eval(node: ast.AST, st: _EvalState) -> Any:
+    handler = _FAST_DISPATCH.get(node.__class__)
+    if handler is None:
+        raise ExpressionError(f"未支持的语法结构 {type(node).__name__}：{st.source!r}")
+    return handler(node, st)
+
+
+def _fast_expression(node: ast.Expression, st: _EvalState) -> Any:
+    return _fast_eval(node.body, st)
+
+
+def _fast_constant(node: ast.Constant, st: _EvalState) -> Any:
+    return node.value
+
+
+def _fast_list(node: ast.List, st: _EvalState) -> Any:
+    return [_fast_eval(elt, st) for elt in node.elts]
+
+
+def _fast_tuple(node: ast.Tuple, st: _EvalState) -> Any:
+    return tuple(_fast_eval(elt, st) for elt in node.elts)
+
+
+def _fast_name(node: ast.Name, st: _EvalState) -> Any:
+    zone_refs = st.zone_refs
+    if zone_refs is not None and node.id in zone_refs:
+        zone_cache = st.zone_cache
+        if zone_cache is not None and node.id in zone_cache:
+            return zone_cache[node.id][0]
+        st.zone_refs = None
+        try:
+            value = _fast_eval(zone_refs[node.id].tree.body, st)
+        finally:
+            st.zone_refs = zone_refs
+        if zone_cache is not None:
+            zone_cache[node.id] = (value, {})
+        return value
+    if node.id not in st.ctx:
+        raise ExpressionError(f"未定义变量 {node.id!r}：{st.source!r}")
+    return st.ctx[node.id]
+
+
+def _fast_attribute(node: ast.Attribute, st: _EvalState) -> Any:
+    return _get_attr(_fast_eval(node.value, st), node.attr, st.source)
+
+
+def _fast_subscript(node: ast.Subscript, st: _EvalState) -> Any:
+    return _get_item(_fast_eval(node.value, st), _fast_eval(node.slice, st), st.source)
+
+
+def _fast_binop(node: ast.BinOp, st: _EvalState) -> Any:
+    op = _BIN_OPS.get(type(node.op))
+    if op is None:
+        raise ExpressionError(f"非法运算符 {type(node.op).__name__}：{st.source!r}")
+    return op(_fast_eval(node.left, st), _fast_eval(node.right, st))
+
+
+def _fast_unaryop(node: ast.UnaryOp, st: _EvalState) -> Any:
+    operand = _fast_eval(node.operand, st)
+    if isinstance(node.op, ast.USub):
+        return -operand
+    if isinstance(node.op, ast.UAdd):
+        return +operand
+    if isinstance(node.op, ast.Not):
+        return not operand
+    raise ExpressionError(f"非法一元运算符 {type(node.op).__name__}：{st.source!r}")
+
+
+def _fast_boolop(node: ast.BoolOp, st: _EvalState) -> Any:
+    value: Any = None
+    for item in node.values:
+        value = _fast_eval(item, st)
+        if isinstance(node.op, ast.And) and not value:
+            break
+        if isinstance(node.op, ast.Or) and value:
+            break
+    return value
+
+
+def _fast_compare(node: ast.Compare, st: _EvalState) -> Any:
+    left = _fast_eval(node.left, st)
+    for op_node, comparator in zip(node.ops, node.comparators):
+        right = _fast_eval(comparator, st)
+        op = _CMP_OPS.get(type(op_node))
+        if op is None:
+            raise ExpressionError(f"非法比较运算符 {type(op_node).__name__}：{st.source!r}")
+        if not op(left, right):
+            return False
+        left = right
+    return True
+
+
+def _fast_ifexp(node: ast.IfExp, st: _EvalState) -> Any:
+    return _fast_eval(node.body, st) if _fast_eval(node.test, st) else _fast_eval(node.orelse, st)
+
+
+def _fast_call(node: ast.Call, st: _EvalState) -> Any:
+    name = node.func.id  # parse 时已校验是白名单 Name
+    fn = _state_funcs(st).get(name)
+    if fn is None:
+        raise ExpressionError(f"函数 {name!r} 无宿主实现：{st.source!r}")
+    args = [_fast_eval(a, st) for a in node.args]
+    kwargs = {kw.arg: _fast_eval(kw.value, st) for kw in node.keywords}
+    return fn(*args, **kwargs)
+
+
+_FAST_DISPATCH = {
+    ast.Expression: _fast_expression,
+    ast.Constant: _fast_constant,
+    ast.List: _fast_list,
+    ast.Tuple: _fast_tuple,
+    ast.Name: _fast_name,
+    ast.Attribute: _fast_attribute,
+    ast.Subscript: _fast_subscript,
+    ast.BinOp: _fast_binop,
+    ast.UnaryOp: _fast_unaryop,
+    ast.BoolOp: _fast_boolop,
+    ast.Compare: _fast_compare,
+    ast.IfExp: _fast_ifexp,
+    ast.Call: _fast_call,
+}
+
+
+# ---------------------------------------------------------------------------
+# trace 路径：同款查表分派，产出 (值, 节点值树)
+# ---------------------------------------------------------------------------
+
+def _trace_eval(node: ast.AST, st: _EvalState) -> Tuple[Any, Dict[str, Any]]:
+    handler = _TRACE_DISPATCH.get(node.__class__)
+    if handler is None:
+        raise ExpressionError(f"未支持的语法结构 {type(node).__name__}：{st.source!r}")
+    return handler(node, st)
+
+
+def _trace_expression(node: ast.Expression, st: _EvalState) -> Tuple[Any, Dict[str, Any]]:
+    return _trace_eval(node.body, st)
+
+
+def _trace_constant(node: ast.Constant, st: _EvalState) -> Tuple[Any, Dict[str, Any]]:
+    return node.value, {"kind": "Constant", "value": node.value}
+
+
+def _trace_list(node: ast.List, st: _EvalState) -> Tuple[Any, Dict[str, Any]]:
+    items, traces = [], []
+    for elt in node.elts:
+        v, t = _trace_eval(elt, st)
+        items.append(v)
+        traces.append(t)
+    return items, {"kind": "List", "value": items, "children": traces}
+
+
+def _trace_tuple(node: ast.Tuple, st: _EvalState) -> Tuple[Any, Dict[str, Any]]:
+    items, traces = [], []
+    for elt in node.elts:
+        v, t = _trace_eval(elt, st)
+        items.append(v)
+        traces.append(t)
+    value = tuple(items)
+    return value, {"kind": "Tuple", "value": value, "children": traces}
+
+
+def _trace_name(node: ast.Name, st: _EvalState) -> Tuple[Any, Dict[str, Any]]:
+    zone_refs = st.zone_refs
+    if zone_refs is not None and node.id in zone_refs:
+        # 乘区引用（统一 AST）：缓存命中回传（exactly-once——未取分支同样已求值）；
+        # 未命中就地求值并写回缓存，trace 挂 ZoneRef 标记节点
+        zone_cache = st.zone_cache
+        if zone_cache is not None and node.id in zone_cache:
+            value, sub_trace = zone_cache[node.id]
+            return value, {"kind": "ZoneRef", "id": node.id, "value": value,
+                           "children": [sub_trace]}
+        st.zone_refs = None
+        try:
+            value, sub_trace = _trace_eval(zone_refs[node.id].tree.body, st)
+        finally:
+            st.zone_refs = zone_refs
+        if zone_cache is not None:
+            zone_cache[node.id] = (value, sub_trace)
+        return value, {"kind": "ZoneRef", "id": node.id, "value": value,
+                       "children": [sub_trace]}
+    if node.id not in st.ctx:
+        raise ExpressionError(f"未定义变量 {node.id!r}：{st.source!r}")
+    return st.ctx[node.id], {"kind": "Name", "id": node.id, "value": st.ctx[node.id]}
+
+
+def _trace_attribute(node: ast.Attribute, st: _EvalState) -> Tuple[Any, Dict[str, Any]]:
+    obj, obj_trace = _trace_eval(node.value, st)
+    value = _get_attr(obj, node.attr, st.source)
+    return value, {"kind": "Attribute", "attr": node.attr, "value": value,
+                   "children": [obj_trace]}
+
+
+def _trace_subscript(node: ast.Subscript, st: _EvalState) -> Tuple[Any, Dict[str, Any]]:
+    obj, obj_trace = _trace_eval(node.value, st)
+    key, key_trace = _trace_eval(node.slice, st)
+    value = _get_item(obj, key, st.source)
+    return value, {"kind": "Subscript", "value": value, "children": [obj_trace, key_trace]}
+
+
+def _trace_binop(node: ast.BinOp, st: _EvalState) -> Tuple[Any, Dict[str, Any]]:
+    left, lt = _trace_eval(node.left, st)
+    right, rt = _trace_eval(node.right, st)
+    op = _BIN_OPS.get(type(node.op))
+    if op is None:
+        raise ExpressionError(f"非法运算符 {type(node.op).__name__}：{st.source!r}")
+    value = op(left, right)
+    return value, {"kind": "BinOp", "op": type(node.op).__name__, "value": value,
+                   "children": [lt, rt]}
+
+
+def _trace_unaryop(node: ast.UnaryOp, st: _EvalState) -> Tuple[Any, Dict[str, Any]]:
+    operand, ot = _trace_eval(node.operand, st)
+    if isinstance(node.op, ast.USub):
+        value = -operand
+    elif isinstance(node.op, ast.UAdd):
+        value = +operand
+    elif isinstance(node.op, ast.Not):
+        value = not operand
+    else:
+        raise ExpressionError(f"非法一元运算符 {type(node.op).__name__}：{st.source!r}")
+    return value, {"kind": "UnaryOp", "op": type(node.op).__name__, "value": value,
+                   "children": [ot]}
+
+
+def _trace_boolop(node: ast.BoolOp, st: _EvalState) -> Tuple[Any, Dict[str, Any]]:
+    results: List[Tuple[Any, Dict[str, Any]]] = []
+    for item in node.values:
+        v, t = _trace_eval(item, st)
+        results.append((v, t))
+        if isinstance(node.op, ast.And) and not v:
+            break
+        if isinstance(node.op, ast.Or) and v:
+            break
+    value = results[-1][0]
+    return value, {"kind": "BoolOp", "op": type(node.op).__name__, "value": value,
+                   "children": [t for _, t in results]}
+
+
+def _trace_compare(node: ast.Compare, st: _EvalState) -> Tuple[Any, Dict[str, Any]]:
+    left, lt = _trace_eval(node.left, st)
+    traces = [lt]
+    for op_node, comparator in zip(node.ops, node.comparators):
+        right, rt = _trace_eval(comparator, st)
+        traces.append(rt)
+        op = _CMP_OPS.get(type(op_node))
+        if op is None:
+            raise ExpressionError(f"非法比较运算符 {type(op_node).__name__}：{st.source!r}")
+        if not op(left, right):
+            return False, {"kind": "Compare", "value": False, "children": traces}
+        left = right
+    return True, {"kind": "Compare", "value": True, "children": traces}
+
+
+def _trace_ifexp(node: ast.IfExp, st: _EvalState) -> Tuple[Any, Dict[str, Any]]:
+    cond, ct = _trace_eval(node.test, st)
+    branch = node.body if cond else node.orelse
+    value, bt = _trace_eval(branch, st)
+    return value, {"kind": "IfExp", "value": value, "children": [ct, bt]}
+
+
+def _trace_call(node: ast.Call, st: _EvalState) -> Tuple[Any, Dict[str, Any]]:
+    name = node.func.id  # parse 时已校验是白名单 Name
+    fn = _state_funcs(st).get(name)
+    if fn is None:
+        raise ExpressionError(f"函数 {name!r} 无宿主实现：{st.source!r}")
+    args, arg_traces, kwargs = [], [], {}
+    for a in node.args:
+        v, t = _trace_eval(a, st)
+        args.append(v)
+        arg_traces.append(t)
+    for kw in node.keywords:
+        v, t = _trace_eval(kw.value, st)
+        kwargs[kw.arg] = v
+        arg_traces.append(t)
+    value = fn(*args, **kwargs)
+    return value, {"kind": "Call", "func": name, "value": value, "children": arg_traces}
+
+
+_TRACE_DISPATCH = {
+    ast.Expression: _trace_expression,
+    ast.Constant: _trace_constant,
+    ast.List: _trace_list,
+    ast.Tuple: _trace_tuple,
+    ast.Name: _trace_name,
+    ast.Attribute: _trace_attribute,
+    ast.Subscript: _trace_subscript,
+    ast.BinOp: _trace_binop,
+    ast.UnaryOp: _trace_unaryop,
+    ast.BoolOp: _trace_boolop,
+    ast.Compare: _trace_compare,
+    ast.IfExp: _trace_ifexp,
+    ast.Call: _trace_call,
+}
+
+
 def evaluate(
     prepared: PreparedExpression,
     context: Optional[Mapping[str, Any]] = None,
@@ -394,253 +723,12 @@ def evaluate(
       恰好求值一次（**含短路与三元未取分支**——zone 级 eager 求值语义冻结：
       随机流消耗序 = 引用点在求值器首遇序），调用方可在求值前按 AST 首遇序
       预填缓存以钉死顺序。
+
+    两条路径都按节点类型查表分派（`_FAST_DISPATCH` / `_TRACE_DISPATCH`）：节点类型
+    → 处理函数，处理函数共用本次求值的状态 `_EvalState`。
     """
-    ctx = dict(context or {})
-    funcs_cache: Optional[Dict[str, Callable[..., Any]]] = None
-    in_zone_ref = False  # 乘区子树求值中——子树内 Name 只读 context（引用不嵌套）
-
-    def funcs() -> Dict[str, Callable[..., Any]]:
-        # 宿主函数表惰性构建：无函数调用的表达式不重建 builtins dict（热循环乘区主力路径）
-        nonlocal funcs_cache
-        if funcs_cache is None:
-            funcs_cache = _builtins(rng)
-            for name, fn in (functions or {}).items():
-                funcs_cache[name] = fn
-        return funcs_cache
-
-    def ev_fast(node: ast.AST) -> Any:
-        """trace=False 求值器：与 ev 同求值序/短路语义（rng 消耗序一致），零节点值树."""
-        if isinstance(node, ast.Expression):
-            return ev_fast(node.body)
-
-        if isinstance(node, ast.Name):
-            nonlocal in_zone_ref
-            if zone_refs is not None and not in_zone_ref and node.id in zone_refs:
-                if zone_cache is not None and node.id in zone_cache:
-                    return zone_cache[node.id][0]
-                in_zone_ref = True
-                try:
-                    value = ev_fast(zone_refs[node.id].tree.body)
-                finally:
-                    in_zone_ref = False
-                if zone_cache is not None:
-                    zone_cache[node.id] = (value, {})
-                return value
-            if node.id not in ctx:
-                raise ExpressionError(f"未定义变量 {node.id!r}：{prepared.source!r}")
-            return ctx[node.id]
-
-        if isinstance(node, ast.Constant):
-            return node.value
-
-        if isinstance(node, ast.BinOp):
-            op = _BIN_OPS.get(type(node.op))
-            if op is None:
-                raise ExpressionError(f"非法运算符 {type(node.op).__name__}：{prepared.source!r}")
-            return op(ev_fast(node.left), ev_fast(node.right))
-
-        if isinstance(node, ast.Attribute):
-            return _get_attr(ev_fast(node.value), node.attr, prepared.source)
-
-        if isinstance(node, ast.Compare):
-            left = ev_fast(node.left)
-            for op_node, comparator in zip(node.ops, node.comparators):
-                right = ev_fast(comparator)
-                op = _CMP_OPS.get(type(op_node))
-                if op is None:
-                    raise ExpressionError(f"非法比较运算符 {type(op_node).__name__}：{prepared.source!r}")
-                if not op(left, right):
-                    return False
-                left = right
-            return True
-
-        if isinstance(node, ast.BoolOp):
-            value: Any = None
-            for item in node.values:
-                value = ev_fast(item)
-                if isinstance(node.op, ast.And) and not value:
-                    break
-                if isinstance(node.op, ast.Or) and value:
-                    break
-            return value
-
-        if isinstance(node, ast.Call):
-            name = node.func.id  # parse 时已校验是白名单 Name
-            fn = funcs().get(name)
-            if fn is None:
-                raise ExpressionError(f"函数 {name!r} 无宿主实现：{prepared.source!r}")
-            args = [ev_fast(a) for a in node.args]
-            kwargs = {kw.arg: ev_fast(kw.value) for kw in node.keywords}
-            return fn(*args, **kwargs)
-
-        if isinstance(node, ast.UnaryOp):
-            operand = ev_fast(node.operand)
-            if isinstance(node.op, ast.USub):
-                return -operand
-            if isinstance(node.op, ast.UAdd):
-                return +operand
-            if isinstance(node.op, ast.Not):
-                return not operand
-            raise ExpressionError(f"非法一元运算符 {type(node.op).__name__}：{prepared.source!r}")
-
-        if isinstance(node, ast.IfExp):
-            return ev_fast(node.body) if ev_fast(node.test) else ev_fast(node.orelse)
-
-        if isinstance(node, (ast.List, ast.Tuple)):
-            items = [ev_fast(elt) for elt in node.elts]
-            return items if isinstance(node, ast.List) else tuple(items)
-
-        if isinstance(node, ast.Subscript):
-            return _get_item(ev_fast(node.value), ev_fast(node.slice), prepared.source)
-
-        raise ExpressionError(f"未支持的语法结构 {type(node).__name__}：{prepared.source!r}")
-
-    def ev(node: ast.AST) -> Tuple[Any, Dict[str, Any]]:
-        label = type(node).__name__
-
-        if isinstance(node, ast.Expression):
-            value, trace = ev(node.body)
-            return value, trace
-
-        if isinstance(node, ast.Name):
-            nonlocal in_zone_ref
-            if zone_refs is not None and not in_zone_ref and node.id in zone_refs:
-                # 乘区引用（统一 AST）：缓存命中回传（exactly-once——未取分支同样
-                # 已求值）；未命中就地求值并写回缓存，trace 挂 ZoneRef 标记节点
-                if zone_cache is not None and node.id in zone_cache:
-                    value, sub_trace = zone_cache[node.id]
-                    return value, {"kind": "ZoneRef", "id": node.id, "value": value,
-                                   "children": [sub_trace]}
-                in_zone_ref = True
-                try:
-                    value, sub_trace = ev(zone_refs[node.id].tree.body)
-                finally:
-                    in_zone_ref = False
-                if zone_cache is not None:
-                    zone_cache[node.id] = (value, sub_trace)
-                return value, {"kind": "ZoneRef", "id": node.id, "value": value,
-                               "children": [sub_trace]}
-            if node.id not in ctx:
-                raise ExpressionError(f"未定义变量 {node.id!r}：{prepared.source!r}")
-            return ctx[node.id], {"kind": "Name", "id": node.id, "value": ctx[node.id]}
-
-        if isinstance(node, ast.Constant):
-            return node.value, {"kind": "Constant", "value": node.value}
-
-        if isinstance(node, ast.BinOp):
-            left, lt = ev(node.left)
-            right, rt = ev(node.right)
-            op = _BIN_OPS.get(type(node.op))
-            if op is None:
-                raise ExpressionError(f"非法运算符 {type(node.op).__name__}：{prepared.source!r}")
-            value = op(left, right)
-            return value, {
-                "kind": "BinOp", "op": type(node.op).__name__, "value": value,
-                "children": [lt, rt],
-            }
-
-        if isinstance(node, ast.Attribute):
-            obj, obj_trace = ev(node.value)
-            value = _get_attr(obj, node.attr, prepared.source)
-            return value, {
-                "kind": "Attribute", "attr": node.attr, "value": value,
-                "children": [obj_trace],
-            }
-
-        if isinstance(node, ast.Compare):
-            left, lt = ev(node.left)
-            traces = [lt]
-            for op_node, comparator in zip(node.ops, node.comparators):
-                right, rt = ev(comparator)
-                traces.append(rt)
-                op = _CMP_OPS.get(type(op_node))
-                if op is None:
-                    raise ExpressionError(f"非法比较运算符 {type(op_node).__name__}：{prepared.source!r}")
-                if not op(left, right):
-                    return False, {"kind": "Compare", "value": False, "children": traces}
-                left = right
-            return True, {"kind": "Compare", "value": True, "children": traces}
-
-        if isinstance(node, ast.BoolOp):
-            results: List[Tuple[Any, Dict[str, Any]]] = []
-            for item in node.values:
-                v, t = ev(item)
-                results.append((v, t))
-                if isinstance(node.op, ast.And) and not v:
-                    break
-                if isinstance(node.op, ast.Or) and v:
-                    break
-            value = results[-1][0]
-            return value, {
-                "kind": "BoolOp", "op": type(node.op).__name__, "value": value,
-                "children": [t for _, t in results],
-            }
-
-        if isinstance(node, ast.Call):
-            name = node.func.id  # parse 时已校验是白名单 Name
-            fn = funcs().get(name)
-            if fn is None:
-                raise ExpressionError(f"函数 {name!r} 无宿主实现：{prepared.source!r}")
-            args, arg_traces, kwargs = [], [], {}
-            for a in node.args:
-                v, t = ev(a)
-                args.append(v)
-                arg_traces.append(t)
-            for kw in node.keywords:
-                v, t = ev(kw.value)
-                kwargs[kw.arg] = v
-                arg_traces.append(t)
-            value = fn(*args, **kwargs)
-            return value, {
-                "kind": "Call", "func": name, "value": value,
-                "children": arg_traces,
-            }
-
-        if isinstance(node, ast.UnaryOp):
-            operand, ot = ev(node.operand)
-            if isinstance(node.op, ast.USub):
-                value = -operand
-            elif isinstance(node.op, ast.UAdd):
-                value = +operand
-            elif isinstance(node.op, ast.Not):
-                value = not operand
-            else:
-                raise ExpressionError(f"非法一元运算符 {type(node.op).__name__}：{prepared.source!r}")
-            return value, {
-                "kind": "UnaryOp", "op": type(node.op).__name__, "value": value,
-                "children": [ot],
-            }
-
-        if isinstance(node, ast.IfExp):
-            cond, ct = ev(node.test)
-            branch = node.body if cond else node.orelse
-            value, bt = ev(branch)
-            return value, {
-                "kind": "IfExp", "value": value,
-                "children": [ct, bt],
-            }
-
-        if isinstance(node, (ast.List, ast.Tuple)):
-            items, traces = [], []
-            for elt in node.elts:
-                v, t = ev(elt)
-                items.append(v)
-                traces.append(t)
-            value = items if isinstance(node, ast.List) else tuple(items)
-            return value, {"kind": type(node).__name__, "value": value, "children": traces}
-
-        if isinstance(node, ast.Subscript):
-            obj, obj_trace = ev(node.value)
-            key, key_trace = ev(node.slice)
-            value = _get_item(obj, key, prepared.source)
-            return value, {
-                "kind": "Subscript", "value": value,
-                "children": [obj_trace, key_trace],
-            }
-
-        raise ExpressionError(f"未支持的语法结构 {type(node).__name__}：{prepared.source!r}")
-
+    st = _EvalState(dict(context or {}), rng, functions, zone_refs, zone_cache, prepared.source)
     if not trace:
-        return EvalOutcome(value=ev_fast(prepared.tree), trace={})
-    value, trace_tree = ev(prepared.tree)
+        return EvalOutcome(value=_fast_eval(prepared.tree, st), trace={})
+    value, trace_tree = _trace_eval(prepared.tree, st)
     return EvalOutcome(value=value, trace=trace_tree)
