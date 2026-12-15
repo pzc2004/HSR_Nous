@@ -261,10 +261,9 @@ print(result.outcome, result.action_value)  # win / loss / timeout 与引擎终�
 > 发放仅普通回合开始（相位不走额外回合）、`OnActionEnd`→`on_action_end` 扣额度、
 > 重置监听所有回合结束、MaxOneMoreCount 默认 1 待实测）。持有者窄化条件按事件主体选
 > `$event.target` / `$event.actor` / `$event.source == $self.actor_id`，不混用攻击者与受击者
-> （owner 死亡不触发的 alive 闸天然生效）。无载体事件
-> （OnAllowAction 族无发射点、OnBeforeAttack
-> 族无发射点、limbo 域未收编等）
-> 显式 unsupported 进 human_queue，逐条写理由；回调内容为纯表现（`_presentation_only`）时
+> （owner 死亡不触发的 alive 闸天然生效）。其余无载体事件（limbo 域未收编等）
+> 显式 unsupported 进 human_queue，逐条写理由；OnAllowAction/OnBeforeAttack 族已按上文映射到
+> `on_turn_start`/`before_action`，不属此类。回调内容为纯表现（`_presentation_only`）时
 > 无映射事件也可安全忽略。空被动（无 OnAdd/OnStart/回调机制内容，如 AI 控制壳）空翻译
 > ok=True。公共 `Monster_ChangePhase` 模板使用 `emit_phase_custom_event`：13 在恢复前发
 > `monster_phase_change_begin` 且包含 limbo，8 在恢复后发 `monster_phase_change_end` 且不含

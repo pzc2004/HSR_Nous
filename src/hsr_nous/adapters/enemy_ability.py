@@ -443,7 +443,7 @@ _PASSIVE_EVENT_MAP = {
     "OnPhase1": ("definition", "", ""),
     "OnPhase2": ("definition", "", ""),
     "OnStage": ("definition", "", ""),
-    # —— 无载体事件：显式 unsupported（理由逐条写明） ——
+    # —— 事件映射与显式 unsupported（None = 无载体，理由逐条写明） ——
     "OnHPOverflow": ("hook", "on_hp_increase", "$event.excess > 0"),
     "OnBeforeBeingLoseHP": ("hook", "before_drain", "$event.target == $self.actor_id"),
     "OnListenRevive": ("hook", "on_revive", "true"),
