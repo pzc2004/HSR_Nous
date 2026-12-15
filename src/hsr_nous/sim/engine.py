@@ -321,7 +321,9 @@ class CombatEngine:
             return
         for st in self.state.actors.values():
             if not self._is_enemy(st.actor) and st.alive:
-                self._modifiers._sync_speed(st)   # 内部本就全队扫——任一我方单位作入口即可
+                # changed=() = 本次没挂摘任何件：只按「场上有无速度动态件」判定——HP 变化
+                # 只可能翻转速度动态件（带条件的速度件），没有它时全队重算必然无变化
+                self._modifiers._sync_speed(st, changed=())
                 break
 
     def team_namespace(self) -> Any:

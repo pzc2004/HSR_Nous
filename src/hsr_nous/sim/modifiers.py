@@ -9,7 +9,7 @@ engine 上同名方法为薄委托（tests 直调口径不变）。
 from __future__ import annotations
 
 import math
-from typing import TYPE_CHECKING, Any, Dict, List, Optional
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Sequence
 
 from hsr_nous.sim.state import BREAK_DOT_ID_PREFIX, MOON_COCOON_ID, ActorState, Modifier, ShieldInstance
 from hsr_nous.sim_schema.actor import Actor
@@ -24,6 +24,10 @@ _DURATION_TICK_ON = {"$modifier.source": "source_turn_end"}
 
 #: duration dict 糖合法键（until 已登记未落地——写了报错指路，不静默吞）
 _DURATION_DICT_KEYS = frozenset({"value", "tick_on", "until"})
+
+#: 有效速度键——面板 spd 只由这两个键经 flat/pct、转化（scaling）与覆写（override）产出
+#: （pipeline._compute 各层：stat_effects/stat_exprs → Layer 1/1.5，scaling/override → Layer 2）
+_SPEED_KEYS = ("spd", "spd_pct")
 
 
 def _parse_duration_spec(spec: Dict[str, Any]) -> tuple[int, Optional[str]]:
@@ -142,16 +146,59 @@ class ModifierBook:
             "target": target.actor.actor_id, "source": mod.source_id,
             "behavior_flags": list(mod.behavior_flags),
             "stacks": subject.stacks, "duration": subject.duration}, self._engine.state)
-        self._sync_speed(target)
+        self._sync_speed(target, changed=(mod, existing) if existing is not None else (mod,))
         return True
 
-    def _sync_speed(self, target: ActorState) -> None:
+    @staticmethod
+    def _touches_speed(m: Modifier) -> bool:
+        """该件自身是否产出速度（flat/pct/转化/覆写/表达式任一通道带速度键）."""
+        return any(k in d for d in (m.stat_effects, m.scaling_effects, m.override_effects,
+                                    m.stat_exprs, m.override_exprs) for k in _SPEED_KEYS)
+
+    @classmethod
+    def _speed_dynamic(cls, m: Modifier) -> bool:
+        """该件是否让有效速度依赖「自身挂摘」以外的东西.
+
+        带速度键且带条件门控/表达式/转化：条件随战场状态开关（别的件挂摘也可能翻转它），
+        转化随源属性变——这类件在场时任何挂摘都须全队重算。
+        """
+        return cls._touches_speed(m) and bool(
+            m.enable_if_expr is not None or m.stat_exprs or m.override_exprs or m.scaling_effects)
+
+    def _speed_dynamic_live(self) -> bool:
+        """场上是否有速度动态件——扫实际挂载态，不做增量记账（存档恢复/深拷贝回溯等旁路
+        写 modifiers 时也不会漂）.
+
+        另把「速度光环挂在阵亡/放逐持有者身上」也算动态：光环辐射随持有者存活/放逐开关
+        （engine 光环提供者按 alive/banished 过滤），持有者状态一变、别人的有效速度就变，
+        而那一刻不一定有碰速度的件挂摘。
+        """
+        for st in self._engine.state.actors.values():
+            for m in st.modifiers.values():
+                for x in (m, *m.instances):
+                    if self._speed_dynamic(x):
+                        return True
+                    if (x.effect_scope == "team" and (not st.alive or st.banished)
+                            and self._touches_speed(x)):
+                        return True
+        return False
+
+    def _sync_speed(self, target: ActorState,
+                    *, changed: Optional[Sequence[Modifier]] = None) -> None:
         """有效速度同步到调度器（速度类 modifier 挂上/摘除后行动序才生效）.
 
         历史缺口：有效速度（effective_stats.spd）变化从未传给调度器——速度 buff 在行动序上
         曾是"死"的（on_speed_change 无人调用）。此处为唯一接线点。
+
+        `changed` = 本次挂/摘涉及的件（`None` = 非挂摘入口，如 HP 事件）。它们都不碰速度、
+        且场上没有速度动态件时，任何单位的有效速度都不可能变（面板 spd = 白值 + 速度键件的
+        flat/pct/转化/覆写），直接跳过全队重算——实测全队重算占 effective_stats 调用近六成，
+        而九成以上挂摘与速度无关。
         """
         if self._engine.scheduler is None:
+            return
+        if (changed is not None and not any(self._touches_speed(m) for m in changed)
+                and not self._speed_dynamic_live()):
             return
         # 光环（scope=team）与敌方属性覆写同样影响调度——同步全体存活单位。
         for st in self._engine.state.actors.values():
@@ -231,7 +278,7 @@ class ModifierBook:
         for cid in {s.shield_id for s in gone if s.shield_id and s.shield_id != modifier_id}:
             if cid in target.modifiers:
                 self._remove_modifier(target, cid, reason)
-        self._sync_speed(target)
+        self._sync_speed(target, changed=instances)
         if fully_removed:
             self._recheck_negative_hp_death(target, death_mod)
 
