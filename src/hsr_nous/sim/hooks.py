@@ -14,7 +14,7 @@ import math
 import re
 import types
 from dataclasses import replace
-from typing import TYPE_CHECKING, Any, Dict, List, Mapping, Optional, Tuple
+from typing import TYPE_CHECKING, Any, Callable, Dict, List, Mapping, Optional, Tuple
 
 from hsr_nous.sim.frame import ExecutionFrame
 from hsr_nous.sim.pipeline import MODE_ROLL
@@ -39,6 +39,41 @@ def _scoped_roll_key(key: Any, payload: Dict[str, Any]) -> str:
         return f"{name}@loop:{'.'.join(str(i) for i in path)}"
     index = payload.get("loop_index")
     return f"{name}@loop:{index}" if index is not None else name
+
+
+class _LazyHookTable(Mapping[str, Any]):
+    """宿主函数表的惰性只读视图：首次读取才构建（与 `_HookSelfNS` 面板键同款按需）.
+
+    实测六到八成的索取最终没读表（表达式不调宿主函数），急切构建纯是浪费；闭包全是
+    调用时读活对象，何时建不影响结果。
+    """
+
+    __slots__ = ("_build", "_table")
+
+    def __init__(self, build: Callable[[], Dict[str, Any]]) -> None:
+        self._build = build
+        self._table: Optional[Dict[str, Any]] = None
+
+    def _resolve(self) -> Dict[str, Any]:
+        table = self._table
+        if table is None:
+            table = self._table = self._build()
+        return table
+
+    def __getitem__(self, key: str) -> Any:
+        return self._resolve()[key]
+
+    def __iter__(self):
+        return iter(self._resolve())
+
+    def __len__(self) -> int:
+        return len(self._resolve())
+
+    def items(self):
+        return self._resolve().items()
+
+    def __bool__(self) -> bool:
+        return True   # 恒真：真值判断（如 `functions or {}`）不得触发构建——不读不建
 
 
 class _HookSelfNS:
@@ -130,7 +165,7 @@ class HookRuntime:
         clone = self.__class__.__new__(self.__class__)
         memo[id(self)] = clone
         for name, value in self.__dict__.items():
-            if name == "_hook_fn_memo":   # 记忆整体丢弃（只读视图也不可深拷贝），不拷
+            if name == "_hook_fn_memo":   # 记忆整体丢弃（闭包绑本引擎，拷过去会误命中），不拷
                 continue
             setattr(clone, name, copy.deepcopy(value, memo))
         clone._hook_fn_memo = (clone._engine, None, False, types.MappingProxyType({}))
@@ -392,14 +427,13 @@ class HookRuntime:
         故复用与重建等价。**只记一条**：实测（demo_白厄队 400 回合）命中几乎全来自紧邻
         重复——单条即命中约四成，128 条 LRU 才多出几个百分点，而多留的闭包会抬高分代 GC
         成本、128 条 LRU 反而慢约三成，单条快约一成。按 `is` 比身份，不靠 id。
-        返回的是只读视图（`MappingProxyType`）而非拷贝：命中与重建共用同一张表、不花拷贝
-        钱（无 hook 的战斗零命中，拷贝纯是开销），想改它的调用方当场报 TypeError、伤不到
-        记忆——现有两处要改表的调用方本就先 `dict()` 拷贝。"""
+        返回的是惰性只读视图（`_LazyHookTable`）：首次读到才构建，不花拷贝钱；想改它的
+        调用方当场报 TypeError、伤不到记忆——现有两处要改表的调用方本就先 `dict()` 拷贝。"""
         last_st, last_payload, last_readonly, last_table = self._hook_fn_memo
         if last_st is st and last_payload is payload and last_readonly == _roll_readonly:
             return last_table
-        table = types.MappingProxyType(
-            self._build_hook_functions(st, payload, _roll_readonly=_roll_readonly))
+        table = _LazyHookTable(
+            lambda: self._build_hook_functions(st, payload, _roll_readonly=_roll_readonly))
         self._hook_fn_memo = (st, payload, _roll_readonly, table)
         return table
 
