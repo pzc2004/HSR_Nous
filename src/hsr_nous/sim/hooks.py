@@ -8,12 +8,13 @@ CompiledHook 订阅进事件总线、hook 条件/数值的白名单表达式求�
 """
 from __future__ import annotations
 
+import copy
 import json
 import math
 import re
 import types
 from dataclasses import replace
-from typing import TYPE_CHECKING, Any, Dict, List, Optional
+from typing import TYPE_CHECKING, Any, Dict, List, Mapping, Optional, Tuple
 
 from hsr_nous.sim.frame import ExecutionFrame
 from hsr_nous.sim.pipeline import MODE_ROLL
@@ -115,6 +116,25 @@ class HookRuntime:
         # 累积队列（§23.9）：id(CompiledHook) → [payload 快照...]——挂在实例上随引擎深拷贝
         # （检查点语义：back/goto 恢复的是检查点时刻的未消费队列；放共享 _cell 会串账）
         self._acc_queues: Dict[int, list] = {}
+        # 宿主函数表单条目记忆（见 _hook_functions）：上一次构建的 (st, payload, 域, 只读函数表)。
+        # 首项用 engine 占位——它永远不是 ActorState，空记忆不会误命中。
+        self._hook_fn_memo: Tuple[Any, Any, bool, Mapping[str, Any]] = (
+            engine, None, False, types.MappingProxyType({}))
+
+    def __deepcopy__(self, memo: Dict[int, Any]) -> "HookRuntime":
+        """深拷贝（debug 检查点）不带函数表记忆。
+
+        记忆里的闭包绑着本引擎与本 st/payload：拷过去后新引擎的 st 恰好是它的深拷贝，
+        `is` 判定会命中、拿到绑旧引擎的闭包。丢掉最省事。
+        """
+        clone = self.__class__.__new__(self.__class__)
+        memo[id(self)] = clone
+        for name, value in self.__dict__.items():
+            if name == "_hook_fn_memo":   # 记忆整体丢弃（只读视图也不可深拷贝），不拷
+                continue
+            setattr(clone, name, copy.deepcopy(value, memo))
+        clone._hook_fn_memo = (clone._engine, None, False, types.MappingProxyType({}))
+        return clone
 
     def _subscribe_compiled_hooks(self) -> None:
         by_event: Dict[str, list] = {}
@@ -364,7 +384,27 @@ class HookRuntime:
             spec, owner, event_payload, allow_sample=False)))
 
     def _hook_functions(self, st: ActorState, payload: Optional[Dict[str, Any]] = None,
-                        *, _roll_readonly: bool = False) -> Dict[str, Any]:
+                        *, _roll_readonly: bool = False) -> Mapping[str, Any]:
+        """宿主函数表（带单条目记忆；构建体见 `_build_hook_functions`）.
+
+        同一 (st, payload, 域) 在一次 hook 执行链上会被连续索取多次（target_filter /
+        condition / amount 各求值一次）。函数表里全是调用时读活对象的闭包、构建期零求值，
+        故复用与重建等价。**只记一条**：实测（demo_白厄队 400 回合）命中几乎全来自紧邻
+        重复——单条即命中约四成，128 条 LRU 才多出几个百分点，而多留的闭包会抬高分代 GC
+        成本、128 条 LRU 反而慢约三成，单条快约一成。按 `is` 比身份，不靠 id。
+        返回的是只读视图（`MappingProxyType`）而非拷贝：命中与重建共用同一张表、不花拷贝
+        钱（无 hook 的战斗零命中，拷贝纯是开销），想改它的调用方当场报 TypeError、伤不到
+        记忆——现有两处要改表的调用方本就先 `dict()` 拷贝。"""
+        last_st, last_payload, last_readonly, last_table = self._hook_fn_memo
+        if last_st is st and last_payload is payload and last_readonly == _roll_readonly:
+            return last_table
+        table = types.MappingProxyType(
+            self._build_hook_functions(st, payload, _roll_readonly=_roll_readonly))
+        self._hook_fn_memo = (st, payload, _roll_readonly, table)
+        return table
+
+    def _build_hook_functions(self, st: ActorState, payload: Optional[Dict[str, Any]] = None,
+                              *, _roll_readonly: bool = False) -> Dict[str, Any]:
         """hook 表达式可用的宿主函数实现（stacks/enemies_alive：§22.4 登记，缺省 0 钉死）.
 
         `_roll_readonly`：condition（快照）域为 True——roll 只读已绑定、禁止采样；
