@@ -413,13 +413,6 @@ def evaluate(
         if isinstance(node, ast.Expression):
             return ev_fast(node.body)
 
-        if isinstance(node, ast.Constant):
-            return node.value
-
-        if isinstance(node, (ast.List, ast.Tuple)):
-            items = [ev_fast(elt) for elt in node.elts]
-            return items if isinstance(node, ast.List) else tuple(items)
-
         if isinstance(node, ast.Name):
             nonlocal in_zone_ref
             if zone_refs is not None and not in_zone_ref and node.id in zone_refs:
@@ -437,11 +430,8 @@ def evaluate(
                 raise ExpressionError(f"未定义变量 {node.id!r}：{prepared.source!r}")
             return ctx[node.id]
 
-        if isinstance(node, ast.Attribute):
-            return _get_attr(ev_fast(node.value), node.attr, prepared.source)
-
-        if isinstance(node, ast.Subscript):
-            return _get_item(ev_fast(node.value), ev_fast(node.slice), prepared.source)
+        if isinstance(node, ast.Constant):
+            return node.value
 
         if isinstance(node, ast.BinOp):
             op = _BIN_OPS.get(type(node.op))
@@ -449,25 +439,8 @@ def evaluate(
                 raise ExpressionError(f"非法运算符 {type(node.op).__name__}：{prepared.source!r}")
             return op(ev_fast(node.left), ev_fast(node.right))
 
-        if isinstance(node, ast.UnaryOp):
-            operand = ev_fast(node.operand)
-            if isinstance(node.op, ast.USub):
-                return -operand
-            if isinstance(node.op, ast.UAdd):
-                return +operand
-            if isinstance(node.op, ast.Not):
-                return not operand
-            raise ExpressionError(f"非法一元运算符 {type(node.op).__name__}：{prepared.source!r}")
-
-        if isinstance(node, ast.BoolOp):
-            value: Any = None
-            for item in node.values:
-                value = ev_fast(item)
-                if isinstance(node.op, ast.And) and not value:
-                    break
-                if isinstance(node.op, ast.Or) and value:
-                    break
-            return value
+        if isinstance(node, ast.Attribute):
+            return _get_attr(ev_fast(node.value), node.attr, prepared.source)
 
         if isinstance(node, ast.Compare):
             left = ev_fast(node.left)
@@ -481,8 +454,15 @@ def evaluate(
                 left = right
             return True
 
-        if isinstance(node, ast.IfExp):
-            return ev_fast(node.body) if ev_fast(node.test) else ev_fast(node.orelse)
+        if isinstance(node, ast.BoolOp):
+            value: Any = None
+            for item in node.values:
+                value = ev_fast(item)
+                if isinstance(node.op, ast.And) and not value:
+                    break
+                if isinstance(node.op, ast.Or) and value:
+                    break
+            return value
 
         if isinstance(node, ast.Call):
             name = node.func.id  # parse 时已校验是白名单 Name
@@ -493,6 +473,26 @@ def evaluate(
             kwargs = {kw.arg: ev_fast(kw.value) for kw in node.keywords}
             return fn(*args, **kwargs)
 
+        if isinstance(node, ast.UnaryOp):
+            operand = ev_fast(node.operand)
+            if isinstance(node.op, ast.USub):
+                return -operand
+            if isinstance(node.op, ast.UAdd):
+                return +operand
+            if isinstance(node.op, ast.Not):
+                return not operand
+            raise ExpressionError(f"非法一元运算符 {type(node.op).__name__}：{prepared.source!r}")
+
+        if isinstance(node, ast.IfExp):
+            return ev_fast(node.body) if ev_fast(node.test) else ev_fast(node.orelse)
+
+        if isinstance(node, (ast.List, ast.Tuple)):
+            items = [ev_fast(elt) for elt in node.elts]
+            return items if isinstance(node, ast.List) else tuple(items)
+
+        if isinstance(node, ast.Subscript):
+            return _get_item(ev_fast(node.value), ev_fast(node.slice), prepared.source)
+
         raise ExpressionError(f"未支持的语法结构 {type(node).__name__}：{prepared.source!r}")
 
     def ev(node: ast.AST) -> Tuple[Any, Dict[str, Any]]:
@@ -501,18 +501,6 @@ def evaluate(
         if isinstance(node, ast.Expression):
             value, trace = ev(node.body)
             return value, trace
-
-        if isinstance(node, ast.Constant):
-            return node.value, {"kind": "Constant", "value": node.value}
-
-        if isinstance(node, (ast.List, ast.Tuple)):
-            items, traces = [], []
-            for elt in node.elts:
-                v, t = ev(elt)
-                items.append(v)
-                traces.append(t)
-            value = items if isinstance(node, ast.List) else tuple(items)
-            return value, {"kind": type(node).__name__, "value": value, "children": traces}
 
         if isinstance(node, ast.Name):
             nonlocal in_zone_ref
@@ -536,22 +524,8 @@ def evaluate(
                 raise ExpressionError(f"未定义变量 {node.id!r}：{prepared.source!r}")
             return ctx[node.id], {"kind": "Name", "id": node.id, "value": ctx[node.id]}
 
-        if isinstance(node, ast.Attribute):
-            obj, obj_trace = ev(node.value)
-            value = _get_attr(obj, node.attr, prepared.source)
-            return value, {
-                "kind": "Attribute", "attr": node.attr, "value": value,
-                "children": [obj_trace],
-            }
-
-        if isinstance(node, ast.Subscript):
-            obj, obj_trace = ev(node.value)
-            key, key_trace = ev(node.slice)
-            value = _get_item(obj, key, prepared.source)
-            return value, {
-                "kind": "Subscript", "value": value,
-                "children": [obj_trace, key_trace],
-            }
+        if isinstance(node, ast.Constant):
+            return node.value, {"kind": "Constant", "value": node.value}
 
         if isinstance(node, ast.BinOp):
             left, lt = ev(node.left)
@@ -565,34 +539,12 @@ def evaluate(
                 "children": [lt, rt],
             }
 
-        if isinstance(node, ast.UnaryOp):
-            operand, ot = ev(node.operand)
-            if isinstance(node.op, ast.USub):
-                value = -operand
-            elif isinstance(node.op, ast.UAdd):
-                value = +operand
-            elif isinstance(node.op, ast.Not):
-                value = not operand
-            else:
-                raise ExpressionError(f"非法一元运算符 {type(node.op).__name__}：{prepared.source!r}")
+        if isinstance(node, ast.Attribute):
+            obj, obj_trace = ev(node.value)
+            value = _get_attr(obj, node.attr, prepared.source)
             return value, {
-                "kind": "UnaryOp", "op": type(node.op).__name__, "value": value,
-                "children": [ot],
-            }
-
-        if isinstance(node, ast.BoolOp):
-            results: List[Tuple[Any, Dict[str, Any]]] = []
-            for item in node.values:
-                v, t = ev(item)
-                results.append((v, t))
-                if isinstance(node.op, ast.And) and not v:
-                    break
-                if isinstance(node.op, ast.Or) and v:
-                    break
-            value = results[-1][0]
-            return value, {
-                "kind": "BoolOp", "op": type(node.op).__name__, "value": value,
-                "children": [t for _, t in results],
+                "kind": "Attribute", "attr": node.attr, "value": value,
+                "children": [obj_trace],
             }
 
         if isinstance(node, ast.Compare):
@@ -609,13 +561,19 @@ def evaluate(
                 left = right
             return True, {"kind": "Compare", "value": True, "children": traces}
 
-        if isinstance(node, ast.IfExp):
-            cond, ct = ev(node.test)
-            branch = node.body if cond else node.orelse
-            value, bt = ev(branch)
+        if isinstance(node, ast.BoolOp):
+            results: List[Tuple[Any, Dict[str, Any]]] = []
+            for item in node.values:
+                v, t = ev(item)
+                results.append((v, t))
+                if isinstance(node.op, ast.And) and not v:
+                    break
+                if isinstance(node.op, ast.Or) and v:
+                    break
+            value = results[-1][0]
             return value, {
-                "kind": "IfExp", "value": value,
-                "children": [ct, bt],
+                "kind": "BoolOp", "op": type(node.op).__name__, "value": value,
+                "children": [t for _, t in results],
             }
 
         if isinstance(node, ast.Call):
@@ -636,6 +594,48 @@ def evaluate(
             return value, {
                 "kind": "Call", "func": name, "value": value,
                 "children": arg_traces,
+            }
+
+        if isinstance(node, ast.UnaryOp):
+            operand, ot = ev(node.operand)
+            if isinstance(node.op, ast.USub):
+                value = -operand
+            elif isinstance(node.op, ast.UAdd):
+                value = +operand
+            elif isinstance(node.op, ast.Not):
+                value = not operand
+            else:
+                raise ExpressionError(f"非法一元运算符 {type(node.op).__name__}：{prepared.source!r}")
+            return value, {
+                "kind": "UnaryOp", "op": type(node.op).__name__, "value": value,
+                "children": [ot],
+            }
+
+        if isinstance(node, ast.IfExp):
+            cond, ct = ev(node.test)
+            branch = node.body if cond else node.orelse
+            value, bt = ev(branch)
+            return value, {
+                "kind": "IfExp", "value": value,
+                "children": [ct, bt],
+            }
+
+        if isinstance(node, (ast.List, ast.Tuple)):
+            items, traces = [], []
+            for elt in node.elts:
+                v, t = ev(elt)
+                items.append(v)
+                traces.append(t)
+            value = items if isinstance(node, ast.List) else tuple(items)
+            return value, {"kind": type(node).__name__, "value": value, "children": traces}
+
+        if isinstance(node, ast.Subscript):
+            obj, obj_trace = ev(node.value)
+            key, key_trace = ev(node.slice)
+            value = _get_item(obj, key, prepared.source)
+            return value, {
+                "kind": "Subscript", "value": value,
+                "children": [obj_trace, key_trace],
             }
 
         raise ExpressionError(f"未支持的语法结构 {type(node).__name__}：{prepared.source!r}")

@@ -181,9 +181,9 @@ class SettlementPipeline:
         return evaluate(self._rb.zones[name], context=ctx, rng=self.rng)
 
     def _formula(self, category: str, ctx: Dict[str, Any]) -> float:
-        """顶层公式求值：伤害类别经 route 表映射到本模式的公式键."""
+        """顶层公式求值：伤害类别经 route 表映射到本模式的公式键（只要值 → trace=False）."""
         key = self._rb.route[category][self.mode]
-        return evaluate(self._rb.formulas[key], context=ctx, rng=self.rng).value
+        return evaluate(self._rb.formulas[key], context=ctx, rng=self.rng, trace=False).value
 
     # ------------------------------------------------------------------
     # 两层属性求值（§4.10：Layer 1 白值+flat → Layer 2 转化/覆写）
@@ -589,7 +589,7 @@ class SettlementPipeline:
         regen = 1.0 if err_exempt else float(self.effective_stats(target)["energy_regen"])
         value = evaluate(self._rb.formulas["gain_energy"], context={
             "amount": amount, "energy_regen": regen,
-        }, rng=self.rng).value
+        }, rng=self.rng, trace=False).value
         old = target.current_energy
         target.current_energy = (target.current_energy + value
                                  if target.actor.actor_type == "battle_event"
@@ -655,7 +655,7 @@ class SettlementPipeline:
             "weakness_break_efficiency_boost": se.get("weakness_break_efficiency_boost", 0.0),
             "toughness_taken": target_se.get("toughness_taken", 0.0),
             "fixed_toughness_dmg": 0.0,  # 固定削韧：无实例，中性喂入
-        }, rng=self.rng).value
+        }, rng=self.rng, trace=False).value
 
     def toughness_damage(
         self,
