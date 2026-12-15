@@ -190,8 +190,24 @@ class ModifierBook:
         return removed
 
     def _remove_modifier(self, target: ActorState, modifier_id: str, reason: str = "expire") -> None:
+        """按名整组摘除（主实例 + 全部额外实例）；级联走 `_removal_cascade` 单源."""
         removed = target.modifiers.pop(modifier_id, None)
         if removed is not None:
+            self._removal_cascade(target, modifier_id, [removed, *removed.instances], reason,
+                                  fully_removed=True, death_mod=removed)
+
+    def _removal_cascade(self, target: ActorState, modifier_id: str,
+                         instances: List[Modifier], reason: str, *,
+                         fully_removed: bool, death_mod: Modifier) -> None:
+        """摘除后级联单源：反向摘盾 → 逐实例 on_remove/事件 → 连带摘载体 → 同步速度 → 负血复检.
+
+        两条摘除路径共用（整组 `_remove_modifier` / 单实例 `_remove_instance`），差异只在
+        「是否完全摘除」与「发事件的实例集合」——旧两处各抄一份级联，已漂移过（多实例
+        提升时护盾被误删）。护盾/载体级联仅在组**完全摘除**时执行：组仍有存活实例时
+        护盾属整组共享，不能随单个到期实例删掉（否则剩存实例无盾）。
+        """
+        gone: List[Any] = []
+        if fully_removed:
             # 反向摘盾：关联件（modifier_id）或载体（shield_id）任一消失，护盾实例一并移除。
             # InitShield 载体≠关联件（shield_id=INIT_SHIELD 载体、modifier_id=Shell 关联件），
             # 旧只按 modifier_id 删 → 摘载体留孤儿盾（永久残留）。
@@ -199,25 +215,25 @@ class ModifierBook:
                     if s.modifier_id == modifier_id or s.shield_id == modifier_id]
             target.shields = [s for s in target.shields
                               if s.modifier_id != modifier_id and s.shield_id != modifier_id]
-            # multiple：按名摘除覆盖主实例 + 全部额外实例，逐实例 OnDestroy/事件。
-            for instance in [removed, *removed.instances]:
-                payload = {
-                    "modifier_id": modifier_id, "reason": reason, "target": target.actor.actor_id,
-                    "source": instance.source_id,
-                    "behavior_flags": list(instance.behavior_flags),
-                }
-                for eff in instance.on_remove:
-                    self._engine._run_hook_effect(target, eff, payload)
-                self._engine.bus.emit("after_remove_modifier", {
-                    "modifier_id": modifier_id, "reason": reason, "target": target.actor.actor_id,
-                    "source": instance.source_id,
-                    "behavior_flags": list(instance.behavior_flags)}, self._engine.state)
-            # 载体与关联件不同件时连带摘载体，不留孤儿载体（has_modifier 仍 1 但无盾）
-            for cid in {s.shield_id for s in gone if s.shield_id and s.shield_id != modifier_id}:
-                if cid in target.modifiers:
-                    self._remove_modifier(target, cid, reason)
-            self._sync_speed(target)
-            self._recheck_negative_hp_death(target, removed)
+        for instance in instances:
+            payload = {
+                "modifier_id": modifier_id, "reason": reason, "target": target.actor.actor_id,
+                "source": instance.source_id,
+                "behavior_flags": list(instance.behavior_flags),
+            }
+            for eff in instance.on_remove:
+                self._engine._run_hook_effect(target, eff, payload)
+            self._engine.bus.emit("after_remove_modifier", {
+                "modifier_id": modifier_id, "reason": reason, "target": target.actor.actor_id,
+                "source": instance.source_id,
+                "behavior_flags": list(instance.behavior_flags)}, self._engine.state)
+        # 载体与关联件不同件时连带摘载体，不留孤儿载体（has_modifier 仍 1 但无盾）
+        for cid in {s.shield_id for s in gone if s.shield_id and s.shield_id != modifier_id}:
+            if cid in target.modifiers:
+                self._remove_modifier(target, cid, reason)
+        self._sync_speed(target)
+        if fully_removed:
+            self._recheck_negative_hp_death(target, death_mod)
 
     def _recheck_negative_hp_death(self, target: ActorState, mod: Modifier) -> None:
         """负血放行件完全摘除后复检死亡（复查 B#37，两摘件路径共用）.
@@ -233,8 +249,8 @@ class ModifierBook:
     def _remove_instance(self, target: ActorState, mod: Modifier, reason: str = "expire") -> None:
         """摘除单个实例（multiple 逐实例到期）；主实例到期且有额外实例时提升首个额外实例.
 
-        护盾/载体级联仅在该 modifier 组**完全摘除**时执行——组仍有存活实例（promoted
-        或额外实例）时护盾属整组共享，不能随单个到期实例删掉（否则剩存实例无盾）。
+        级联走 `_removal_cascade` 单源；护盾/载体级联仅在该 modifier 组**完全摘除**时
+        执行——组仍有存活实例（promoted 或额外实例）时护盾属整组共享。
         """
         primary = target.modifiers.get(mod.modifier_id)
         fully_removed = False
@@ -250,27 +266,8 @@ class ModifierBook:
             primary.instances.remove(mod)
         else:
             return
-        gone: List[Any] = []
-        if fully_removed:
-            gone = [s for s in target.shields
-                    if s.modifier_id == mod.modifier_id or s.shield_id == mod.modifier_id]
-            target.shields = [s for s in target.shields
-                              if s.modifier_id != mod.modifier_id and s.shield_id != mod.modifier_id]
-        payload = {
-            "modifier_id": mod.modifier_id, "reason": reason, "target": target.actor.actor_id,
-            "source": mod.source_id, "behavior_flags": list(mod.behavior_flags),
-        }
-        for eff in mod.on_remove:
-            self._engine._run_hook_effect(target, eff, payload)
-        self._engine.bus.emit("after_remove_modifier", {
-            "modifier_id": mod.modifier_id, "reason": reason, "target": target.actor.actor_id,
-            "source": mod.source_id, "behavior_flags": list(mod.behavior_flags)}, self._engine.state)
-        for cid in {s.shield_id for s in gone if s.shield_id and s.shield_id != mod.modifier_id}:
-            if cid in target.modifiers:
-                self._remove_modifier(target, cid, reason)
-        self._sync_speed(target)
-        if fully_removed:
-            self._recheck_negative_hp_death(target, mod)
+        self._removal_cascade(target, mod.modifier_id, [mod], reason,
+                              fully_removed=fully_removed, death_mod=mod)
 
     def _tick_dots(self, actor_state: ActorState) -> None:
         """A 类结算：回合开始 DOT 跳伤."""
