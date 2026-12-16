@@ -405,6 +405,7 @@ def _save_scheduler(sch: Scheduler) -> Dict[str, Any]:
         "clock": sch.clock,
         "entities": entities,
         "extra_queue": [[h, kind] for h, kind in sch._extra_queue],
+        "after_action_queue": [[h, kind] for h, kind in sch._after_action_queue],
     }
 
 
@@ -416,6 +417,7 @@ def _restore_scheduler(d: Dict[str, Any], actors_by_id: Dict[str, Actor]) -> Sch
     sch._tie_of = {}
     sch._frozen = set()
     sch._extra_queue = []
+    sch._after_action_queue = []
     sch._countdown = {}
     sch._wave_reset_exempt = set()
     sch._remaining = {}
@@ -438,6 +440,7 @@ def _restore_scheduler(d: Dict[str, Any], actors_by_id: Dict[str, Actor]) -> Sch
             sch._wave_reset_exempt.add(h)
         sch._tree.insert(float(e["eta"]), tie=int(e["tie"]), entity=h)
     sch._extra_queue = [(int(h), str(kind)) for h, kind in d["extra_queue"]]
+    sch._after_action_queue = [(int(h), str(kind)) for h, kind in d.get("after_action_queue", [])]
     return sch
 
 

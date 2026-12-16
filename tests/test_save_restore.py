@@ -476,7 +476,7 @@ class TestCompletenessGate:
                                      template_roots=TEST_TEMPLATE_ROOTS)
         eng = CombatEngine.from_compiled(compiled, mode=MODE_ROLL, seed=42)
         _steps(eng, 5)
-        saved = {"_tie_of", "_frozen", "_extra_queue", "_countdown",
+        saved = {"_tie_of", "_frozen", "_extra_queue", "_after_action_queue", "_countdown",
                  "_wave_reset_exempt", "_remaining", "_spd_now", "clock"}
         derived = {"_tree", "_actors", "_handles"}  # 恢复时从存档逐句柄 insert 派生
         unknown = set(vars(eng.scheduler)) - saved - derived

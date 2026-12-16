@@ -324,7 +324,7 @@ actor:
 
 插入行动（追加攻击、终结技、额外回合）**不消耗 buff 回合数**（例外：`grant_extra_turn` 的 `after_action` 模式视同普通回合、正常消耗——见 `05_effects.md`）。
 
-> **引擎现状（divergence 在案）**：引擎对插入/额外回合（含倒计时类）照走 buff tick（`sim/engine.py` `_run_turn` 阶段 1/4 均调 `_tick_modifiers`，仅广播事件按倒计时闸了、tick 没闸）——与本节"不消耗"口径偏离，再现类/倒计时类额外回合 buff 时长被多扣。已登记本地待办台账在案，过堂时清算（处置方向：调度 kind 带出 queue_mode，insert/countdown 抑制 tick、after_action 保留）。
+> **已对齐**（2026-12-16，B27 #4 清算）：insert / 倒计时类额外回合不再跑 owner / source 两类 buff tick（`sim/engine.py` `_run_turn` 按回合类型闸）；`grant_extra_turn` 的 `queue_mode: after_action`（「本回合不结束」战技类）视同普通回合照走字，排在 insert 队列之后。
 
 ### 3.6 战技点特殊案例
 

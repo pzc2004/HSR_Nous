@@ -352,6 +352,8 @@ hooks:
           stat_exprs:
             dmg_skill_dmg_boost: "param(101502, 2) * min(stacks($self, 'ARCHER_SKILL_STACK'), param(101502, 3))"
       - effect_type: "grant_extra_turn"   # 回路连接"本回合不结束"（语义差待实测见上）
+        queue_mode: "after_action"
+        # 「本回合不结束」战技类 → after_action：视同普通回合、buff 照走字（05_effects grant_extra_turn）
 
   # 退出条件①：主动施放战技累计 5 次（lv10 #5）→ 退出回路连接（叠层增伤随之清零——
   # modifier 摘除承载；官方"lasting until he exits"按退出即清零读，换波行为待实测）。

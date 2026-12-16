@@ -18,12 +18,12 @@ from typing import TYPE_CHECKING, Any, Callable, Dict, List, Mapping, Optional, 
 
 from hsr_nous.sim.frame import ExecutionFrame
 from hsr_nous.sim.pipeline import MODE_ROLL
-from hsr_nous.sim.scheduler import DISTANCE, EXTRA_NORMAL
+from hsr_nous.sim.scheduler import DISTANCE, EXTRA_AFTER_ACTION, EXTRA_NORMAL
 from hsr_nous.sim.state import MOON_COCOON_ID, ActorState
 from hsr_nous.sim_schema.action import DOT_KIND_ELEMENTS, ELEMENTS, Action
 from hsr_nous.sim_schema.actor import Actor, StatBlock
 from hsr_nous.sim_schema.config_ai import MONSTER_RANK_VALUES
-from hsr_nous.sim_schema.effect_types import HOOK_TARGET_SELECTORS
+from hsr_nous.sim_schema.effect_types import EXTRA_TURN_QUEUE_MODES, HOOK_TARGET_SELECTORS
 from hsr_nous.sim_schema.expression import ExpressionError
 
 if TYPE_CHECKING:
@@ -2744,8 +2744,17 @@ class HookRuntime:
     def _h_grant_extra_turn(self, st, eff, payload, updates):
         # target 同其他 hook effect 走统一解析（曾恒授 hook 携带者——1313 拉目标
         # 变拉自己的雷）；缺省 self = 再现/青雀族原行为不变
+        # queue_mode（词表 sim_schema/effect_types.py；编译期已闸）：insert（缺省）=
+        # 第 2 层额外回合队列、不消耗 buff 回合；after_action =「本回合不结束」战技类，
+        # 排在 insert 之后、视同普通回合
+        mode = str(eff.get("queue_mode", "insert"))
+        if mode not in EXTRA_TURN_QUEUE_MODES:
+            raise ValueError(
+                f"grant_extra_turn 的 queue_mode 非法：{mode!r}"
+                f"（合法：{list(EXTRA_TURN_QUEUE_MODES)}）")
+        kind = EXTRA_AFTER_ACTION if mode == "after_action" else EXTRA_NORMAL
         for t2 in self._hook_target_states(eff.get("target", "self"), st, payload):
-            self._engine.scheduler.grant_extra_turn(t2.actor.actor_id, EXTRA_NORMAL)
+            self._engine.scheduler.grant_extra_turn(t2.actor.actor_id, kind)
 
 
     def _h_immediate_action(self, st, eff, payload, updates):

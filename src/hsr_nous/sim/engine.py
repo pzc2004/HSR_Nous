@@ -24,7 +24,8 @@ from hsr_nous.sim.policy_api import (  # CompiledPolicyRuntime 本体已迁 poli
 )
 from hsr_nous.sim.resources import ult_threshold_of, ultimate_available
 from hsr_nous.sim.save_load import restore_into, save_engine
-from hsr_nous.sim.scheduler import EXTRA_COUNTDOWN, EXTRA_NORMAL, Scheduler
+from hsr_nous.sim.scheduler import (
+    EXTRA_AFTER_ACTION, EXTRA_COUNTDOWN, EXTRA_NORMAL, Scheduler)
 from hsr_nous.sim.state import BREAK_DOT_ID_PREFIX, MOON_COCOON_ID, ActorState, BattleState, Modifier, StateConfig
 from hsr_nous.sim_schema.action import DOT_KIND_ELEMENTS, Action
 from hsr_nous.sim_schema.actor import Actor, StatBlock, TARGET_POOL_EXCLUDE_FLAGS
@@ -2996,6 +2997,9 @@ class CombatEngine:
         self._current_turn_actor_id = actor.actor_id
         self._turn_owner_action_phase_end = False
         is_countdown = kind == EXTRA_COUNTDOWN
+        # 插入式额外回合（insert / countdown）不计入回合数 → buff 不走字（03_actor §3.5、
+        # mechanics 03 §3.4）；after_action 额外回合视同普通回合照走字
+        ticks_buffs = kind not in (EXTRA_NORMAL, EXTRA_COUNTDOWN)
 
         # 阶段 1 · 回合开始（A 类结算：DOT 跳伤；倒计时类不广播）
         previous_phase1_begin = self._modifier_phase1_begin
@@ -3003,8 +3007,9 @@ class CombatEngine:
         try:
             if not is_countdown:
                 self.bus.emit("on_turn_start", {"actor": actor.actor_id, "kind": kind}, self.state)
-            self._tick_modifiers(actor_state, "owner_turn_start")  # 计时锚"回合开始"（阮梅弦外音族）
-            self._tick_source_modifiers(actor, "source_turn_start")  # 施加者回合开始锚（长夜月忆灵光环族）
+            if ticks_buffs:
+                self._tick_modifiers(actor_state, "owner_turn_start")  # 计时锚"回合开始"（阮梅弦外音族）
+                self._tick_source_modifiers(actor, "source_turn_start")  # 施加者回合开始锚（长夜月忆灵光环族）
             self._tick_dots(actor_state)
         finally:
             self._modifier_phase1_begin = previous_phase1_begin
@@ -3073,8 +3078,9 @@ class CombatEngine:
         # 阶段 4 · 回合结束（B 类结算：modifier tick；倒计时类不广播）
         if not is_countdown:
             self.bus.emit("on_turn_end", {"actor": actor.actor_id, "kind": kind}, self.state)
-        self._tick_modifiers(actor_state)
-        self._tick_source_modifiers(actor)  # source_turn_end 锚（§4.14 tick_on：按施加者回合走字）
+        if ticks_buffs:
+            self._tick_modifiers(actor_state)
+            self._tick_source_modifiers(actor)  # source_turn_end 锚（§4.14 tick_on：按施加者回合走字）
         if self._is_enemy(actor):
             self._tick_enemy_policy_cooldown(actor.actor_id)
         self.state.turn_count += 1
@@ -3135,8 +3141,8 @@ class CombatEngine:
             self._emit_battle_end(self._termination_reason())
             return None
         actor, kind, now = self.scheduler.next_actor()
-        # 正常类额外回合发射 on_extra_turn（倒计时类按文档口径不发射，03_actor §3.11）
-        if kind == EXTRA_NORMAL:
+        # 正常类额外回合发射 on_extra_turn（insert / after_action；倒计时类按文档口径不发射，03_actor §3.11）
+        if kind in (EXTRA_NORMAL, EXTRA_AFTER_ACTION):
             self.bus.emit("on_extra_turn", {"actor": actor.actor_id}, self.state)
         # AV 预算截断看"本回合时刻"：超过上限的回合不执行（含端点：恰好在上限的回合照跑）
         term = self.encounter.termination

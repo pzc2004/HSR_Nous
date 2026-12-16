@@ -397,6 +397,8 @@ hooks:
           dispellable: False
           forced_taunt: True
       - effect_type: "grant_extra_turn"
+        queue_mode: "after_action"
+        # 「本回合不结束」战技类 → after_action：视同普通回合、buff 照走字（05_effects grant_extra_turn）
 
   # ② 对峙解除统一链：自身 STANDOFF 消失（走字到期 expire / 击杀击破钩摘除 remove——
   # _remove_modifier 单漏斗全发 after_remove_modifier）→ 清敌侧标记（all_enemies 池
