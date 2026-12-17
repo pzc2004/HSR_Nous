@@ -113,6 +113,18 @@ class TestStackMode:
                                          duration=1, stacks=1, stack_mode="replace"))
         assert st.modifiers["S"].stacks == 1 and st.modifiers["S"].name == "新"
 
+    def test_replace_negative_stacks_decrements_existing_layers(self):
+        """负 LayerAddWhenStack 重挂=旧层数减层，允许到 0 进入破坏分支."""
+        eng = self._fresh_setup()
+        st = eng.state.actors["hero"]
+        eng._apply_modifier(st, Modifier(modifier_id="S", name="战甲", modifier_type="buff",
+                                         duration=0, stacks=3, max_stack=3))
+        for expected in (2, 1, 0):
+            eng._apply_modifier(st, Modifier(
+                modifier_id="S", name="战甲", modifier_type="debuff",
+                duration=0, stacks=-1, max_stack=3, stack_mode="replace"))
+            assert st.modifiers["S"].stacks == expected
+
     def test_set_stacks(self):
         eng = self._fresh_setup()
         st = eng.state.actors["hero"]

@@ -111,6 +111,9 @@ class ModifierBook:
             if mod.stack_mode in {"replace", "replace_keep_duration"}:
                 if mod.stack_mode == "replace_keep_duration":
                     mod.duration = existing.duration
+                if mod.stacks < 0:
+                    # 负 LayerAddWhenStack 是受击等重挂路径的扣层量，允许降到 0 进入破坏分支。
+                    mod.stacks = max(0, existing.stacks + mod.stacks)
                 self._remove_modifier(target, mod.modifier_id, "replace")
                 target.modifiers[mod.modifier_id] = mod
             elif mod.stack_mode == "set":

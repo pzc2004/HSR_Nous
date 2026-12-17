@@ -9456,6 +9456,30 @@ def test_real_custom_values_resolve_dynamic_symbols():
 
 
 @_need_ability
+def test_stone_shield_hit_reapply_consumes_one_layer():
+    """天谴斗士受击重挂 StoneShield：3→2→1→0，不再把 -1 当初始层数."""
+    from hsr_nous.sim.state import Modifier
+    from tests._builders import engine_vs_dummy, make_dummy
+
+    out = _real_compiler("4012010").compile_enemy()
+    effect = next(
+        effect for hook in out["hooks"] if hook.get("event") == "after_being_hit"
+        for effect in hook.get("effects") or []
+        if (effect.get("modifier") or {}).get("modifier_id") == "MMonster_Heaven_StoneShield")
+    assert effect["modifier"]["stacks"] == -1
+    assert effect["modifier"]["stack_mode"] == "replace"
+
+    eng = engine_vs_dummy(enemies=[make_dummy("4012010")])
+    target = eng.state.actors["4012010"]
+    eng._apply_modifier(target, Modifier(
+        modifier_id="MMonster_Heaven_StoneShield", name="战甲", modifier_type="debuff",
+        duration=0, stacks=3, max_stack=3))
+    for expected in (2, 1, 0):
+        eng._hooks._run_hook_effect(target, effect, {"target": "4012010", "source": "hero"})
+        assert target.modifiers["MMonster_Heaven_StoneShield"].stacks == expected
+
+
+@_need_ability
 def test_real_visual_callbacks_preserve_modifier():
     from hsr_nous.pipeline.enemies.loader import get_enemy_ability_sources, get_enemy_skills
 
