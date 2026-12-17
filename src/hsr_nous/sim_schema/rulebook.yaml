@@ -90,7 +90,7 @@
 #     读快照；def_pen 另加反查 scoped)；base_universal=holder.broken；vuln=目标面板+
 #     scoped；dmg_red=目标桶；跳伤扣血。
 #   bleed（bleed_tick）: bleed_base=zones(bleed_coeff[rank]×目标裸 hp‖cap；rank=
-#     actor_type 推导——引擎原语)；dot_ratio=mod 字段；be/final_dmg=快照直读；目标侧链
+#     Actor.rank 档位（bleed_rank_tier；未标注回落 actor_type 推导）——引擎原语)；dot_ratio=mod 字段；be/final_dmg=快照直读；目标侧链
 #     同 dot；跳伤扣血。
 
 # 乘区取值顺序（确定性冻结规则——显式规则，不靠"公式碰巧这么写"的隐式约定）：
@@ -514,7 +514,7 @@ zones:
 # 风化 DoT 每层 1.0（Fandom Toughness 页 Wind Shear = 1 × Stack Count × Level Multiplier），勿与风 scaling 1.5 混淆）；
 # dot_duration / control_duration = 持续回合（mechanics 04 §4.8 击破效果持续回合表：DoT 2 / 控制 1）
 break_effects:
-  physical:  { dot_ratio: null, bleed_ratio: 1.0, control: "", delay: 0.25, scaling: 2.0, dot_duration: 2, bleed_coeff: {elite: 0.07, normal: 0.16} }  # 裂伤走 bleed_base_multi 特判（dot_ratio=null；bleed_ratio = 裂伤标记兼击破裂伤 ratio 值；bleed_coeff = 敌类型系数，精英/首领 7%、普通 16%）
+  physical:  { dot_ratio: null, bleed_ratio: 1.0, control: "", delay: 0.25, scaling: 2.0, dot_duration: 2, bleed_coeff: {elite: 0.07, normal: 0.16}, bleed_rank_tier: {Minion: normal, MinionLv2: normal, Elite: elite, LittleBoss: elite, BigBoss: elite} }  # 裂伤走 bleed_base_multi 特判（dot_ratio=null；bleed_ratio = 裂伤标记兼击破裂伤 ratio 值；bleed_coeff = 敌类型系数，精英/首领 7%、普通 16%；bleed_rank_tier = monster.json rank → 系数档，须覆盖 MONSTER_RANK_VALUES 全集；档位归属按 rank 命名推定（Minion/MinionLv2=普通、Elite/LittleBoss/BigBoss=精英首领），文档只给两档系数、无逐 rank 对照——待实测终审）
   fire:      { dot_ratio: 1.0,  control: "",        delay: 0.25, scaling: 2.0, dot_duration: 2 }  # 灼烧 DoT = 1.0×atk
   ice:       { dot_ratio: 0.0,  control: "freeze",  delay: 0.25, scaling: 1.0, control_duration: 1 }  # 冻结：跳过行动 + 附加伤害
   thunder:   { dot_ratio: 2.0,  control: "",        delay: 0.25, scaling: 1.0, dot_duration: 2 }  # 触电 DoT = 2.0×atk

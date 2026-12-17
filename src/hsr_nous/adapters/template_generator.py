@@ -13120,6 +13120,7 @@ def generate_enemy_template(
     return {
         "enemy_id": str(enemy_id),
         "name": name_en,
+        "rank": str(meta.get("rank") or ""),   # 敌方档位（裂伤敌类型系数按档取值）
         "level": level,
         "base_stats": {
             "hp": stats["hp"], "atk": stats["atk"], "def": stats["def_"],

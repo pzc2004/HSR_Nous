@@ -846,17 +846,33 @@ class SettlementPipeline:
         }
         return {"self": self_ns, "snapshot": snapshot_ns, "modifier": modifier_ns}
 
+    def _bleed_tier(self, actor: Any) -> str:
+        """裂伤敌类型档（rulebook break_effects.physical.bleed_coeff 的键）.
+
+        按 Actor.rank 取（rulebook bleed_rank_tier：Minion/MinionLv2=normal，
+        Elite/LittleBoss/BigBoss=elite）；未标注回落 actor_type 推导（怪物一律 elite——
+        手写沙包/测试假人/旧模板口径不变）；声明了词表外的档位显式报错，不静默兜底。
+        档位归属按 rank 命名推定（文档只给两档系数、无逐 rank 对照），待实测终审。
+        """
+        if not actor.rank:
+            return "elite" if actor.actor_type in ("monster", "enemy") else "normal"
+        tier = (self._rb.break_effects.get("physical") or {}).get("bleed_rank_tier", {}).get(actor.rank)
+        if tier is None:
+            raise ValueError(
+                f"裂伤档位未知：Actor.rank={actor.rank!r}"
+                f"（词表见 rulebook break_effects.physical.bleed_rank_tier）")
+        return str(tier)
+
     def _bleed_base_multi(self, holder: ActorState) -> tuple:
         """击破裂伤基数区（bleed_base_multi zone 求值 + rank 档回传——dot_tick_base 裂伤档用）.
 
         min（敌人类型系数×目标生命上限, 2×3767.5533×(0.5+最大韧性/40)）；敌类型系数
-        （rulebook break_effects.physical.bleed_coeff：elite 7% / normal 16%）——
-        sim_schema Actor 无 rank/elite 字段，按现有最贴近的 actor_type 喂入，
-        怪物（monster/enemy）一律精英档（rank 字段落地后接真实档位）。
+        （rulebook break_effects.physical.bleed_coeff：elite 7% / normal 16%）按
+        `_bleed_tier` 取（Actor.rank 档位；未标注回落 actor_type）。
         target_hp 取裸面板生命上限（spec 未写 effective 口径，按代码现状冻结）。
         """
         coeff_table = self._rb.break_effects["physical"].get("bleed_coeff", {})
-        rank = "elite" if holder.actor.actor_type in ("monster", "enemy") else "normal"
+        rank = self._bleed_tier(holder.actor)
         return self._zone("bleed_base_multi", {
             "enemy_type_coeff": coeff_table.get(rank, 0.0),
             "target_hp": holder.actor.stats.hp,
@@ -1400,8 +1416,8 @@ class _SettleCtx:
         raise ValueError(f"通用 settle：未知解析原语 {name!r}")
 
     def _bleed_rank(self) -> str:
-        """裂伤敌类型档（引擎原语——Actor 无 rank 字段，按 actor_type 最贴近喂入）."""
-        return "elite" if self.tgt.actor.actor_type in ("monster", "enemy") else "normal"
+        """裂伤敌类型档（引擎原语——单源 SettlementPipeline._bleed_tier）."""
+        return self.pipe._bleed_tier(self.tgt.actor)
 
     # ---- scoped 聚合（通用原语——_scoped_boost 复用；携带侧声明驱动） ----
 

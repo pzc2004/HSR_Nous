@@ -205,6 +205,7 @@ FIELD_CODECS: Dict[type, Dict[str, str]] = {
         "speed_rule": _CODEC_PLAIN,
         "initial_special_sp": _CODEC_PLAIN,
         "turn_handler": _CODEC_PLAIN,
+        "rank": _CODEC_PLAIN,
     },
     ActorState: {
         "actor": _CODEC_ACTOR,
