@@ -4923,26 +4923,29 @@ def test_formation_remove_without_restore_stays_ignored():
 _PROBE_LOOP_ENEMIES = ["1002021", "2024020", "2024021"]
 
 
-@pytest.mark.skipif(not (enemy_data_available() and enemy_ability_available()),
-                    reason="敌人模板数据缺失")
-def test_smoke_gate_rejects_truncated_battle():
-    # 修复闸：smoke 必须把撞 MAX_TURNS 截断的死循环局判 fail（原只查 turns>0 放行）。
+def test_smoke_gate_rejects_truncated_battle(monkeypatch):
+    """冒烟闸拒绝截断局；截断状态独立构造，不依赖特定敌人的暂时缺陷."""
+    import json
+    import subprocess
     from hsr_nous.ops.annotator.enemy_nodes import smoke_enemy_node
-    for eid in _PROBE_LOOP_ENEMIES:
-        node = smoke_enemy_node(eid)
-        result = node.fn({"compile": {"path": "/tmp/x/staging/e.yaml", "tpl": {}, "tpl_text": ""}})
-        assert not result["ok"], f"{eid} 死循环局应被 smoke 闸拦下"
-        assert "截断" in result["err"]
+
+    def fake_run(*args, **kwargs):
+        return subprocess.CompletedProcess(args[0], 0, stdout=json.dumps({
+            "turns": 200, "truncated": True,
+        }), stderr="")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    node = smoke_enemy_node("synthetic")
+    result = node.fn({"compile": {"path": "/tmp/x/staging/e.yaml", "tpl": {}, "tpl_text": ""}})
+    assert not result["ok"]
+    assert "截断" in result["err"]
 
 
 @pytest.mark.skipif(not (enemy_data_available() and enemy_ability_available()),
                     reason="敌人模板数据缺失")
-@pytest.mark.xfail(reason="行动条死循环：SetActionDelay(全队,0) 自触发 + 冷却被立即回合抵消"
-                          "（冷却语义未定稿），待 engine 修复后 XPASS 转正", strict=True)
 @pytest.mark.parametrize("eid", _PROBE_LOOP_ENEMIES)
 def test_enemy_does_not_infinite_loop(eid):
-    # 引擎 bug 登记：Cirrus(2024020/2024021) 全队立即行动自触发死循环、Vagrant(1002021)
-    # 序列无可执行行动卡死，均撞 MAX_TURNS 截断。修好冷却/回合语义后应 XPASS。
+    """当前施放者不被立即行动重复拉条，浮烟与流浪者的战斗时钟正常推进."""
     from pathlib import Path
     from hsr_nous.sim import CombatEngine, MODE_EXPECTED
     from hsr_nous.sim.compile import compile_encounter
@@ -15277,6 +15280,38 @@ def test_set_monster_phase_inc_updates_each_selected_target_once():
     eng._hooks._run_hook_effect(source, group_effect, {})
     assert eng._enemy_policy_state["source"]["current_phase"] == 2
     assert eng._enemy_policy_state["partner"]["current_phase"] == 5
+
+
+def test_immediate_action_excludes_caster_from_friendly_targets():
+    from tests._builders import engine_vs_dummy, make_dummy
+
+    all_team = _task_skill({
+        "$type": "RPG.GameCore.SetActionDelay",
+        "TargetType": {"$type": "RPG.GameCore.TargetAlias", "Alias": "AllTeammate"},
+        "Value": {"IsDynamic": False, "FixedValue": {"Value": 0}},
+    })
+    single = _task_skill({
+        "$type": "RPG.GameCore.SetActionDelay",
+        "TargetType": {"$type": "RPG.GameCore.TargetAlias", "Alias": "AbilityTargetEntity"},
+        "Value": {"IsDynamic": False, "FixedValue": {"Value": 0}},
+    })
+    assert all_team["ok"] and single["ok"]
+    team_effect = all_team["hooks"][0]["effects"][0]
+    single_effect = single["hooks"][0]["effects"][0]
+    assert team_effect["target"] == {
+        "pool": "enemies", "where": "$it.actor_id != $self.actor_id"}
+    assert single_effect["condition"] == "$event.target != $self.actor_id"
+
+    eng = engine_vs_dummy(enemies=[make_dummy("source"), make_dummy("partner")])
+    source = eng.state.actors["source"]
+    eng._hooks._run_hook_effect(source, team_effect, {})
+    assert eng.scheduler._remaining[eng.scheduler.handle_of("source")] == 10000.0
+    assert eng.scheduler._remaining[eng.scheduler.handle_of("partner")] == 0.0
+
+    eng._hooks._run_hook_effect(source, single_effect, {"target": "source"})
+    assert eng.scheduler._remaining[eng.scheduler.handle_of("source")] == 10000.0
+    eng._hooks._run_hook_effect(source, single_effect, {"target": "partner"})
+    assert eng.scheduler._remaining[eng.scheduler.handle_of("partner")] == 0.0
 
 
 def test_set_action_delay_normalized_value_sets_remaining_distance():

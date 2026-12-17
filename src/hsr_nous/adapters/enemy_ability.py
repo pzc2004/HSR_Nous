@@ -7721,13 +7721,17 @@ class AbilityCompiler:
         alias = self._alias(task)
         target = self._task_target(task, ctx, path)
         semantic = self.semantics.get(str(ctx.skill.get("trigger_key")), {})
-        if alias == "AllTeammate" and "apart from this unit" in str(semantic.get("desc") or ""):
+        if alias == "AllTeammate" and (
+                value == 0 or "apart from this unit" in str(semantic.get("desc") or "")):
             target = {"pool": "enemies", "where": "$it.actor_id != $self.actor_id"}
         if value is None or target is None:
             self._issue(ctx, path, str(task.get("$type")), "行动条设值或目标未注册")
             return
         if value == 0:
-            self._add_effect(ctx, {"effect_type": "immediate_action", "target": target})
+            effect = {"effect_type": "immediate_action", "target": target}
+            if alias == "AbilityTargetEntity":
+                effect["condition"] = "$event.target != $self.actor_id"
+            self._add_effect(ctx, effect)
             return
         if _is_number(value) and value < 0:
             self._issue(ctx, path, str(task.get("$type")), "行动条设值必须是非负比例")

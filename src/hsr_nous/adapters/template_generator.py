@@ -1754,7 +1754,8 @@ def _enemy_combat_redeployment_action(
 def _enemy_rapid_gambit_action(
     raw: Dict[str, Any], semantic: Dict[str, Any],
 ) -> Optional[tuple[Dict[str, Any], Dict[str, Any]]]:
-    """Rapid Gambit：全体立即行动；Urge/Slay 另附可叠增益."""
+    """Rapid Gambit：除施放者外的全体友方立即行动；Urge/Slay 另附可叠增益."""
+    other_friendlies = {"pool": "enemies", "where": "$it.actor_id != $self.actor_id"}
     if semantic.get("name") == "Rapid Gambit: Slay":
         if (str(raw.get("skill_id")) != "202402105" or semantic.get("type") != "Others"
                 or semantic.get("desc") != (
@@ -1780,7 +1781,7 @@ def _enemy_rapid_gambit_action(
                     "stack_mode": "refresh", "dispellable": True,
                 },
             })
-        effects.append({"effect_type": "immediate_action", "target": "all_enemies"})
+        effects.append({"effect_type": "immediate_action", "target": other_friendlies})
         hook = {
             "event": "on_action",
             "condition": f"$event.actor == $self.actor_id and $event.action_id == '{action_id}'",
@@ -1810,7 +1811,7 @@ def _enemy_rapid_gambit_action(
                     "stacks": 1, "duration": 0, "max_stack": 99,
                     "stack_mode": "refresh", "dispellable": True,
                 },
-            }, {"effect_type": "immediate_action", "target": "all_enemies"}],
+            }, {"effect_type": "immediate_action", "target": other_friendlies}],
         }
         return action, hook
     if semantic.get("name") == "Rapid Gambit: Urge":
@@ -1836,7 +1837,7 @@ def _enemy_rapid_gambit_action(
                     "stacks": 1, "duration": 0, "max_stack": 99,
                     "stack_mode": "refresh", "dispellable": True,
                 },
-            }, {"effect_type": "immediate_action", "target": "all_enemies"}],
+            }, {"effect_type": "immediate_action", "target": other_friendlies}],
         }
         return action, hook
     if (str(raw.get("skill_id")) != "202402002" or semantic.get("type") != "Support"
@@ -1853,7 +1854,7 @@ def _enemy_rapid_gambit_action(
     hook = {
         "event": "on_action",
         "condition": f"$event.actor == $self.actor_id and $event.action_id == '{action_id}'",
-        "effects": [{"effect_type": "immediate_action", "target": "all_enemies"}],
+        "effects": [{"effect_type": "immediate_action", "target": other_friendlies}],
     }
     return action, hook
 
@@ -1903,7 +1904,10 @@ def _enemy_inspire_action(
         },
     }]
     if monster_id != "100202104":
-        effects.append({"effect_type": "immediate_action", "target": "$event.target"})
+        effects.append({
+            "effect_type": "immediate_action", "target": "$event.target",
+            "condition": "$event.target != $self.actor_id",
+        })
     hook = {
         "event": "on_action",
         "condition": f"$event.actor == $self.actor_id and $event.action_id == '{action_id}'",
