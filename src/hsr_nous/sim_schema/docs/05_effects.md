@@ -682,7 +682,7 @@ target: "self"
 queue_mode: "insert"      # insert = 插入第 2 层额外回合队列（再现/终结技类）；after_action = 战技类"本回合不结束"
 ```
 
-> **已实现**（2026-12-16，B27 #4 清算）：`queue_mode` 两值均落地——`insert`（缺省）入第 2 层 FIFO、不消耗 buff 回合数；`after_action` 入其后的独立队列、视同普通回合（buff 照走字）。`target` 走统一目标解析（`$event.<字段>` 可用；缺省 `self` = 授予 hook 携带者）；非法值编译期炸（词表 `sim_schema/effect_types.py` `EXTRA_TURN_QUEUE_MODES`，hooks 映射同读）。
+> **已实现**（2026-12-16）：`queue_mode` 两值均落地——`insert`（缺省）入第 2 层 FIFO、不消耗 buff 回合数；`after_action` 入其后的独立队列、视同普通回合（buff 照走字）。`target` 走统一目标解析（`$event.<字段>` 可用；缺省 `self` = 授予 hook 携带者）；非法值编译期炸（词表 `sim_schema/effect_types.py` `EXTRA_TURN_QUEUE_MODES`，hooks 映射同读）。
 
 语义（详见 `../../../../docs/mechanics/03_action_sequence.md` §3.4 分层 FIFO）：
 
