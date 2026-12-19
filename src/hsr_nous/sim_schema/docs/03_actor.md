@@ -474,7 +474,7 @@ base_stats:
 | 类型 | 回合事件 | 回合数 | 波次开始 | 实例 |
 |------|---------|--------|---------|------|
 | 正常回合类 | 有回合开始/结束事件（`on_turn_start` / `on_turn_end` / `on_extra_turn` 照常发射） | 视 `queue_mode`（见 `05_effects.md` grant_extra_turn） | 行动值随波次重置 | 希儿再现、终结技后额外回合 |
-| 倒计时类 | **无**回合开始/结束事件（`on_extra_turn` 亦不发射） | **不消耗回合数**（卡厄斯兰那官方 tooltip 口径） | **不重置行动值**——跨波次按原行动值续跑 | 卡厄斯兰那倒计时回合（白厄变身）、衣匠 Garmentmaker 倒计时（见 `12_summon.md` §12.4） |
+| 倒计时类 | **无**回合开始/结束事件（`on_extra_turn` 亦不发射） | **不消耗回合数**（游戏内帮助文本"额外回合不消耗回合数"；技能文本只写"不进入自身回合"） | **不重置行动值**——跨波次按原行动值续跑 | 卡厄斯兰那倒计时回合（白厄变身）、衣匠 Garmentmaker 倒计时（见 `12_summon.md` §12.4） |
 
 - 倒计时类由**倒计时通道**承载（引擎现状：调度器 `EXTRA_COUNTDOWN` 通道——`grant_countdown` 按 基础速度 × `countdown_spd_ratio` 起表，自身回合点存在但不广播 `on_extra_turn`、不耗回合数、跨波按原行动值续跑，见 `sim/scheduler.py` 与 `sim/engine.py` `register_state_config`；"行动轴上固定速度的独立倒计时单位（非 actor）"为目标态表述，不吃增益/治疗/推拉条的语义由"不在回合结算链上"覆盖）
 - **不得误用**：德谬歌式手动衰减（`adjust_duration`，见 `05_effects.md`）与 buff 走字不得作用于倒计时类——它不在回合结算链上
