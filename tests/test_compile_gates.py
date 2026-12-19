@@ -91,6 +91,30 @@ class TestEffectTypeWhitelist:
                 "effect_type": "set_dynamic_value", "dynamic_key": "Phase_Flag",
             }], "模板 X")
 
+    def test_bind_roll_requires_roll_key(self):
+        compiler = BuildCompiler()
+        compiler._validate_effects([{
+            "effect_type": "bind_roll", "roll_key": "damage_50",
+        }], "模板 X")
+        with pytest.raises(ValueError, match="roll_key 不能为空"):
+            compiler._validate_effects([{"effect_type": "bind_roll"}], "模板 X")
+
+    def test_lock_action_delay_requires_lock_id(self):
+        compiler = BuildCompiler()
+        compiler._validate_effects([{
+            "effect_type": "lock_action_delay", "lock_id": "enemy:s1",
+        }], "模板 X")
+        with pytest.raises(ValueError, match="lock_id 不能为空"):
+            compiler._validate_effects([{"effect_type": "lock_action_delay"}], "模板 X")
+
+    def test_create_battle_event_requires_event_id(self):
+        compiler = BuildCompiler()
+        compiler._validate_effects([{
+            "effect_type": "create_battle_event", "event_id": 20034,
+        }], "模板 X")
+        with pytest.raises(ValueError, match="event_id 不能为空"):
+            compiler._validate_effects([{"effect_type": "create_battle_event"}], "模板 X")
+
     def test_modify_shield_required_amount(self):
         """modify_shield 缺 amount 编译期拒（缺省 0+set 会误破盾摘件）."""
         compiler = BuildCompiler()

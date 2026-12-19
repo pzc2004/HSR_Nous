@@ -4923,6 +4923,16 @@ def test_formation_remove_without_restore_stays_ignored():
 _PROBE_LOOP_ENEMIES = ["1002021", "2024020", "2024021"]
 
 
+def test_enemy_vocabulary_requires_roll_key():
+    from hsr_nous.ops.annotator.enemy_nodes import _enemy_vocabulary_cheatsheet
+
+    prompt = _enemy_vocabulary_cheatsheet()
+    assert "bind_roll 必须同时提供非空 roll_key" in prompt
+    assert "lock_action_delay 必须提供非空 lock_id" in prompt
+    assert "create_battle_event 必须提供整数 event_id" in prompt
+    assert "禁止留空或省略" in prompt
+
+
 def test_smoke_gate_rejects_truncated_battle(monkeypatch):
     """冒烟闸拒绝截断局；截断状态独立构造，不依赖特定敌人的暂时缺陷."""
     import json

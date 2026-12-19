@@ -351,6 +351,8 @@ def _enemy_vocabulary_cheatsheet() -> str:
         "## 敌人 DSL 闭合词表（词表外键/值编译闸必炸）\n"
         f"effect_type 合法集（{len(ENGINE_EFFECT_TYPES)}）：{effects}\n"
         f"effect.target 合法选择器：{targets}（另支持 $event.<字段> 与代数 dict）\n"
+        "bind_roll 必须同时提供非空 roll_key（稳定字符串，按触发路径唯一区分，禁止留空或省略）：\n"
+        "lock_action_delay 必须提供非空 lock_id；create_battle_event 必须提供整数 event_id；\n"
         "常用事件载荷（condition 只许引用本事件下列字段）：\n" + payloads + "\n"
         "注：离场用 leave_battle（无 actor_exit）；退出击破态 exit_break_state；"
         "再动 grant_extra_turn/immediate_action；削韧 add_toughness_bar/break_damage。\n"

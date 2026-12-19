@@ -2208,6 +2208,12 @@ class BuildCompiler:
                     f"（合法集合：['all_allies', 'self'] + '$event.<字段>' + 代数 dict，"
                     f"见 05_effects §回复能量）"
                 )
+            if t == "bind_roll" and not str(eff.get("roll_key", "")).strip():
+                raise ValueError(f"{e_desc} bind_roll 的 roll_key 不能为空")
+            if t == "lock_action_delay" and not str(eff.get("lock_id", "")).strip():
+                raise ValueError(f"{e_desc} lock_action_delay 的 lock_id 不能为空")
+            if t == "create_battle_event" and not str(eff.get("event_id", "")).strip():
+                raise ValueError(f"{e_desc} create_battle_event 的 event_id 不能为空")
             if t == "set_dynamic_value":
                 if not str(eff.get("dynamic_key", "")).strip():
                     raise ValueError(f"{e_desc} set_dynamic_value 的 dynamic_key 不能为空")
