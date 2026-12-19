@@ -92,6 +92,16 @@ class TestExtraTurnQueueOrder:
         kinds = [eng.scheduler.preview(3)[i][1] for i in range(3)]
         assert kinds == [EXTRA_NORMAL, EXTRA_AFTER_ACTION, "normal"]
 
+    def test_next_actor_order_on_real_path(self):
+        """真实路径（eng.step）也钉住顺序：insert 先于 after_action（不只 preview）."""
+        eng = engine_vs_dummy(max_av=500)
+        eng.scheduler.grant_extra_turn("hero", EXTRA_AFTER_ACTION)
+        eng.scheduler.grant_extra_turn("hero", EXTRA_NORMAL)
+
+        kinds = [eng.step()["kind"] for _ in range(2)]
+
+        assert kinds == [EXTRA_NORMAL, EXTRA_AFTER_ACTION]
+
     def test_hook_queue_mode_maps_to_kind(self):
         eng = engine_vs_dummy()
         st = eng.state.actors["hero"]

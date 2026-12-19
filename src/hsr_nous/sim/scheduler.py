@@ -143,18 +143,23 @@ class Scheduler:
         self._remaining[handle] = DISTANCE * min(max(initial_ratio, 0.0), 1.0)
         self._reschedule(self._actors[handle], self._eta(handle))
 
+    def _extra_queues(self) -> Tuple[List[Tuple[int, str]], ...]:
+        """待执行额外回合队列，按优先序（单一顺序来源）：insert 在前、after_action 在后.
+
+        `next_actor` 与 `preview` 同读本序——两处各写一份顺序会漂移（mechanics 03 §3.4）。
+        """
+        return (self._extra_queue, self._after_action_queue)
+
     def next_actor(self) -> Tuple[Actor, str, float]:
         """取下一行动者，返回 (actor, 回合类型, now).
 
         额外回合队列优先于正常行动条（额外回合优先级高于普通回合，mechanics 03）。
         回合类型："normal"（正常回合）/ EXTRA_NORMAL / EXTRA_AFTER_ACTION / EXTRA_COUNTDOWN。
         """
-        if self._extra_queue:
-            handle, kind = self._extra_queue.pop(0)
-            return self._actors[handle], kind, self.clock
-        if self._after_action_queue:
-            handle, kind = self._after_action_queue.pop(0)
-            return self._actors[handle], kind, self.clock
+        for queue in self._extra_queues():
+            if queue:
+                handle, kind = queue.pop(0)
+                return self._actors[handle], kind, self.clock
 
         while True:
             time, _tie, handle = self._tree.pop_min()
@@ -193,7 +198,7 @@ class Scheduler:
         """
         items: List[Tuple[Actor, str, float]] = [
             (self._actors[h], kind, self.clock)
-            for h, kind in (*self._extra_queue, *self._after_action_queue) if h not in self._frozen
+            for queue in self._extra_queues() for h, kind in queue if h not in self._frozen
         ]
         rest = [
             (self._actors[h], EXTRA_COUNTDOWN if h in self._countdown else "normal", self._eta(h))
