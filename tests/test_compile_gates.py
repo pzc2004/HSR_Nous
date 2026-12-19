@@ -115,6 +115,31 @@ class TestEffectTypeWhitelist:
         with pytest.raises(ValueError, match="event_id 不能为空"):
             compiler._validate_effects([{"effect_type": "create_battle_event"}], "模板 X")
 
+    def test_after_apply_modifier_rejects_unconditional_apply(self):
+        compiler = BuildCompiler()
+        bad_hook = {
+            "event": "after_apply_modifier",
+            "effects": [{
+                "effect_type": "apply_modifier",
+                "modifier": {"modifier_id": "LOOP", "modifier_type": "buff"},
+            }],
+        }
+        with pytest.raises(ValueError, match="递归触发自身"):
+            compiler._compile_hooks([bad_hook], "模板 X", "x", [])
+        with pytest.raises(ValueError, match="递归触发自身"):
+            compiler._compile_hooks([{
+                **bad_hook,
+                "condition": "$event.target == $self.actor_id",
+            }], "模板 X", "x", [])
+        compiler._compile_hooks([{
+            **bad_hook,
+            "condition": "$event.modifier_id == 'SOURCE'",
+        }], "模板 X", "x", [])
+        compiler._compile_hooks([{
+            **bad_hook,
+            "condition": "$event.target == $self.actor_id && res__talent_guard < 1",
+        }], "模板 X", "x", [])
+
     def test_modify_shield_required_amount(self):
         """modify_shield 缺 amount 编译期拒（缺省 0+set 会误破盾摘件）."""
         compiler = BuildCompiler()

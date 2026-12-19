@@ -4930,6 +4930,7 @@ def test_enemy_vocabulary_requires_roll_key():
     assert "bind_roll 必须同时提供非空 roll_key" in prompt
     assert "lock_action_delay 必须提供非空 lock_id" in prompt
     assert "create_battle_event 必须提供整数 event_id" in prompt
+    assert "after_apply_modifier 内 apply_modifier 必须有防递归 condition" in prompt
     assert "禁止留空或省略" in prompt
 
 

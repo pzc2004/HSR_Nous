@@ -2353,6 +2353,14 @@ class BuildCompiler:
                 )
             effects = [dict(x) for x in h.get("effects") or []]
             cond_src = h.get("condition")
+            if event == "after_apply_modifier" and any(
+                    e.get("effect_type") == "apply_modifier" for e in effects):
+                self_only = str(cond_src or "").replace(" ", "") in {
+                    "$event.target==$self.actor_id", "$event.actor==$self.actor_id"}
+                if not cond_src or self_only:
+                    raise ValueError(
+                        f"{source_desc} hook(after_apply_modifier) 的 apply_modifier 会递归触发自身，"
+                        "必须给出防递归 condition，不能只限定目标")
             if cond_src:
                 cond_src = sub(str(cond_src),
                                where=f"{source_desc} hook({event}) condition")
