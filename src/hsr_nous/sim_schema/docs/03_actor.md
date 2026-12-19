@@ -322,9 +322,9 @@ actor:
 
 ### 3.5 插入行动与 buff 回合
 
-插入行动（追加攻击、终结技、额外回合）**不消耗 buff 回合数**（例外：`grant_extra_turn` 的 `after_action` 模式视同普通回合、正常消耗——见 `05_effects.md`）。
+插入行动（追加攻击、终结技、额外回合）**不消耗 buff 回合数**（官方帮助文本"额外回合不消耗回合数"）。
 
-> **已对齐**（2026-12-16）：insert / 倒计时类额外回合不再跑 owner / source 两类 buff tick（`sim/engine.py` `_run_turn` 按回合类型闸）；`grant_extra_turn` 的 `queue_mode: after_action`（「本回合不结束」战技类）视同普通回合照走字，排在 insert 队列之后。
+> **已对齐**（2026-12-16）：insert / 倒计时类额外回合不再跑 owner / source 两类 buff tick（`sim/engine.py` `_run_turn` 按回合类型闸）；`grant_extra_turn` 的 `queue_mode: after_action`（「本回合不会结束」战技类）排在 insert 队列之后。**口径修正**（2026-12-19）：after_action 曾照走字；官方帮助文本对全体额外回合写"不消耗回合数"，且"本回合不会结束"按字面是同一回合继续（无新回合开始即无走字），故 after_action 也走字闸——该模式只剩排队顺序含义（是否视同真回合——回合开始类效果/能量回复是否再触发——待实测）。
 
 ### 3.6 战技点特殊案例
 
@@ -473,7 +473,7 @@ base_stats:
 
 | 类型 | 回合事件 | 回合数 | 波次开始 | 实例 |
 |------|---------|--------|---------|------|
-| 正常回合类 | 有回合开始/结束事件（`on_turn_start` / `on_turn_end` / `on_extra_turn` 照常发射） | 视 `queue_mode`（见 `05_effects.md` grant_extra_turn） | 行动值随波次重置 | 希儿再现、终结技后额外回合 |
+| 正常回合类 | 有回合开始/结束事件（`on_turn_start` / `on_turn_end` / `on_extra_turn` 照常发射） | **不消耗回合数**（`queue_mode` 只定排队顺序，见 `05_effects.md` grant_extra_turn） | 行动值随波次重置 | 希儿再现、终结技后额外回合 |
 | 倒计时类 | **无**回合开始/结束事件（`on_extra_turn` 亦不发射） | **不消耗回合数**（游戏内帮助文本"额外回合不消耗回合数"；技能文本只写"不进入自身回合"） | **不重置行动值**——跨波次按原行动值续跑 | 卡厄斯兰那倒计时回合（白厄变身）、衣匠 Garmentmaker 倒计时（见 `12_summon.md` §12.4） |
 
 - 倒计时类由**倒计时通道**承载（引擎现状：调度器 `EXTRA_COUNTDOWN` 通道——`grant_countdown` 按 基础速度 × `countdown_spd_ratio` 起表，自身回合点存在但不广播 `on_extra_turn`、不耗回合数、跨波按原行动值续跑，见 `sim/scheduler.py` 与 `sim/engine.py` `register_state_config`；"行动轴上固定速度的独立倒计时单位（非 actor）"为目标态表述，不吃增益/治疗/推拉条的语义由"不在回合结算链上"覆盖）

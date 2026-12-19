@@ -229,7 +229,8 @@ hooks:
         amount: "param(120102, 1)"          # lv10 = 2 张
       - effect_type: "grant_extra_turn"
         queue_mode: "after_action"
-        # 「本回合不结束」战技类 → after_action：视同普通回合、buff 照走字（05_effects grant_extra_turn）
+        # 官方"施放该战技后，本回合不会结束" → after_action：只排在 insert 队列之后；
+        # buff 不消耗回合数（05_effects grant_extra_turn）
       - effect_type: "apply_modifier"
         target: "self"
         modifier:

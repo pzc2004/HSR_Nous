@@ -679,17 +679,17 @@ target: "self"
 ```yaml
 effect_type: "grant_extra_turn"
 target: "self"
-queue_mode: "insert"      # insert = 插入第 2 层额外回合队列（再现/终结技类）；after_action = 战技类"本回合不结束"
+queue_mode: "insert"      # insert = 插入第 2 层额外回合队列（再现/终结技类）；after_action = 战技类"本回合不会结束"，排在其后
 ```
 
-> **已实现**（2026-12-16）：`queue_mode` 两值均落地——`insert`（缺省）入第 2 层 FIFO、不消耗 buff 回合数；`after_action` 入其后的独立队列、视同普通回合（buff 照走字）。`target` 走统一目标解析（`$event.<字段>` 可用；缺省 `self` = 授予 hook 携带者）；非法值编译期炸（词表 `sim_schema/effect_types.py` `EXTRA_TURN_QUEUE_MODES`，hooks 映射同读）。
+> **已实现**（2026-12-16）：`queue_mode` 两值均落地——`insert`（缺省）入第 2 层 FIFO；`after_action` 入其后的独立队列；两者都不消耗 buff 回合数（2026-12-19 口径修正，见 `03_actor.md` §3.5）。`target` 走统一目标解析（`$event.<字段>` 可用；缺省 `self` = 授予 hook 携带者）；非法值编译期炸（词表 `sim_schema/effect_types.py` `EXTRA_TURN_QUEUE_MODES`，hooks 映射同读）。
 
 语义（详见 `../../../../docs/mechanics/03_action_sequence.md` §3.4 分层 FIFO）：
 
 | `queue_mode` | 机制 | 语义 |
 |---|---|---|
 | `"insert"`（默认） | 希儿再现、终结技后额外回合类 | 进入第 2 层额外回合队列（与终结技同级 FIFO，不能插其他额外回合的队）；**不消耗 buff 回合数**；不受推条/减速影响；触发 `on_extra_turn` 事件 |
-| `"after_action"` | 刃/青雀/波提欧战技、乱破终结技（游戏文本"本回合不会结束"） | 排在第 2 层队列**之后**，视同普通回合（消耗 buff 回合数） |
+| `"after_action"` | 青雀/波提欧/Archer 战技（游戏文本"施放该战技后，本回合不会结束"） | 排在第 2 层队列**之后**；buff 同样**不消耗回合数**（是否视同真回合——回合开始类效果/能量回复是否再触发——待实测） |
 
 与 `advance_action` / `immediate_action` 的区别：后两者产出的是行动轴上的**普通回合**（消耗 buff 回合数；advance 可被推条抵消）；`grant_extra_turn` 产出**插入式**额外回合，不动行动轴。再现（希儿）标准写法见 `09_faq.md` 多段伤害示例。
 

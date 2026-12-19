@@ -9,8 +9,8 @@ effect_type 编译期即炸（不允许静默吞）。文档侧登记见 `docs/0
 """
 
 #: grant_extra_turn 的 queue_mode 合法值（05_effects §grant_extra_turn；编译期闸 + hooks 映射同读）：
-#: insert（缺省）= 第 2 层额外回合队列、不消耗 buff 回合数；after_action = 「本回合不结束」战技类，
-#: 排在 insert 队列之后、视同普通回合（buff 照常走字）
+#: insert（缺省）= 第 2 层额外回合队列；after_action = 「本回合不会结束」战技类，排在 insert
+#: 队列之后；两者都不消耗 buff 回合数
 EXTRA_TURN_QUEUE_MODES = ("insert", "after_action")
 
 #: 引擎已实现的 hook effect_type（与 _run_hook_effect 分支一一对应）

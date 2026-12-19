@@ -2997,9 +2997,9 @@ class CombatEngine:
         self._current_turn_actor_id = actor.actor_id
         self._turn_owner_action_phase_end = False
         is_countdown = kind == EXTRA_COUNTDOWN
-        # 插入式额外回合（insert / countdown）不计入回合数 → buff 不走字（03_actor §3.5、
-        # mechanics 03 §3.4）；after_action 额外回合视同普通回合照走字
-        ticks_buffs = kind not in (EXTRA_NORMAL, EXTRA_COUNTDOWN)
+        # 额外回合（insert / after_action / countdown）一律不计入回合数 → buff 不走字
+        # （03_actor §3.5、mechanics 03 §3.4；官方帮助文本"额外回合不消耗回合数"）
+        ticks_buffs = kind == "normal"
 
         # 阶段 1 · 回合开始（A 类结算：DOT 跳伤；倒计时类不广播）
         previous_phase1_begin = self._modifier_phase1_begin

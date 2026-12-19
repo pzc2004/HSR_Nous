@@ -49,8 +49,8 @@
 #   ⑯ E6 目标侧 +40% 收编（同天赋触发链第二 break_damage，ratio=原倍率×0.4）；
 #   相邻 70% 待收（目标代数无相邻池——同类挡因）。
 #   ⑰ 对峙生命周期重构（压缩优先）：draft _standoff_t 计数器+快照补偿双轨
-#   删除——STANDOFF modifier duration 3（含⑦额外回合 1 次 owner_turn_start
-#   走字补偿：官方 2 真实回合=引擎 3 次走字；希儿/Archer 语义差同族在案）+
+#   删除——STANDOFF modifier duration 2（官方 2 真实回合；⑦额外回合不消耗 buff
+#   回合数，2026-12-19 前的 1 次走字补偿随引擎口径修正退役；希儿/Archer 语义差同族在案）+
 #   after_remove_modifier 统一清理链（到期/解除同钩清敌侧标记）；available_if
 #   改读 has_modifier($self,'STANDOFF')（modifier 单一事实源，_standoff_on
 #   闩一并退役——少一个可失同步件）。
@@ -78,7 +78,7 @@
 #       强化普攻仅能以对峙目标为目标——available_if/policy 不过滤候选
 #       （prefer_target 仅 owner_last_target 忆灵族）/ E6 相邻 70%（过堂⑯）/
 #       优势口袋跨战斗保留——单场 encounter 语义外 / E2  BE buff 与额外回合
-#       走字交互（grant_extra_turn 语义差总注——希儿/Archer 同族待实测）/
+#       交互（额外回合不消耗 buff 回合数；是否视同真回合待实测——希儿/Archer 同族）/
 #       E2 BE buff 是否惠及触发它的那一下击破——引擎结构序 _trigger_break
 #       先发 on_break 再结算击破伤害（buff 先挂→同击按 be 1.673），游戏内
 #       同序真相待实测（e2e 已按引擎现序钉值在案）
@@ -236,14 +236,13 @@ actions:
     energy_gain: 0          # 官方"该战技无法恢复能量" + tbgd energy=0 一致
     # 无伤害（Impair 类）：scaling 不适用（target_type=single 无伤害段编译 warn 在案——敌方 debuff 植入技合法）
     apply_modifiers:
-      # 【绝命对峙】自身侧标记：duration 3 = 官方 #3=2 真实回合 + 战技额外回合 1 次
-      # owner_turn_start 走字补偿（过堂⑰——grant_extra_turn 语义差：额外回合吃回合开始
-      # 走字，官方"本回合不会结束"=回合延续不走字；希儿 1102/Archer 1015 同族注记）
+      # 【绝命对峙】自身侧标记：duration 2 = 官方 #3=2 真实回合（过堂⑰——战技额外回合
+      # 不消耗 buff 回合数，官方"本回合不会结束"=回合延续不走字；希儿 1102/Archer 1015 同族注记）
       - target: "self"
         modifier_id: "STANDOFF"
         name: "绝命对峙"
         modifier_type: "buff"
-        duration: 3
+        duration: 2
         tick_anchor: "owner_turn_start"
         dispellable: False
     # 敌侧 STANDOFF_TARGET（嘲讽 forced_taunt）+ 额外回合：见 hooks ①（过堂⑦⑪）
@@ -398,7 +397,8 @@ hooks:
           forced_taunt: True
       - effect_type: "grant_extra_turn"
         queue_mode: "after_action"
-        # 「本回合不结束」战技类 → after_action：视同普通回合、buff 照走字（05_effects grant_extra_turn）
+        # 官方"施放该战技后，本回合不会结束" → after_action：只排在 insert 队列之后；
+        # buff 不消耗回合数（05_effects grant_extra_turn）
 
   # ② 对峙解除统一链：自身 STANDOFF 消失（走字到期 expire / 击杀击破钩摘除 remove——
   # _remove_modifier 单漏斗全发 after_remove_modifier）→ 清敌侧标记（all_enemies 池
@@ -544,7 +544,7 @@ hooks:
 
 scaling_notes:
   - "换技能（131501↔131508 对峙中普攻强化；131502 对峙期间硬关）：已收——三技 available_if 互斥声明改读 has_modifier($self,'STANDOFF')（modifier 单一事实源；draft 的 _standoff_on 闩与 _standoff_t 计数器双轨退役——过堂⑰ 压缩；1407 140702↔140709 同先例）"
-  - "对峙生命周期：自身 STANDOFF（duration 3 含额外回合走字补偿，tick owner_turn_start——官方『每回合开始时持续回合数减 1』同锚）+ 敌侧 STANDOFF_TARGET（嘲讽 + 标记）+ after_remove_modifier 统一清理链；击杀/击破双链只负责叠层 + 摘自身件"
+  - "对峙生命周期：自身 STANDOFF（duration 2，tick owner_turn_start——官方『每回合开始时持续回合数减 1』同锚；额外回合不走字）+ 敌侧 STANDOFF_TARGET（嘲讽 + 标记）+ after_remove_modifier 统一清理链；击杀/击破双链只负责叠层 + 摘自身件"
   - "已收通道 = 换技能互斥 / 对峙双标记 + 额外回合 / 优势口袋叠层（击杀+击破双链）/ 天赋击破伤害按层 / 大招植弱点+推条 / 秘技植入 / 蛇之上行减伤 / 抵近射击回能 / Ghost Load 双暴转化 / E1 无视防御+开战层 / E2 回点+BE+单回合闩 / E6 目标侧追加；其余按头注待收清单逐项挂起"
 
 caveats:

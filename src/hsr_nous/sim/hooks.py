@@ -2745,8 +2745,8 @@ class HookRuntime:
         # target 同其他 hook effect 走统一解析（曾恒授 hook 携带者——1313 拉目标
         # 变拉自己的雷）；缺省 self = 再现/青雀族原行为不变
         # queue_mode（词表 sim_schema/effect_types.py；编译期已闸）：insert（缺省）=
-        # 第 2 层额外回合队列、不消耗 buff 回合；after_action =「本回合不结束」战技类，
-        # 排在 insert 之后、视同普通回合
+        # 第 2 层额外回合队列；after_action =「本回合不会结束」战技类，排在 insert 之后；
+        # 两者都不消耗 buff 回合
         mode = str(eff.get("queue_mode", "insert"))
         if mode not in EXTRA_TURN_QUEUE_MODES:
             raise ValueError(

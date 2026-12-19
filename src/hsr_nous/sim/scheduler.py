@@ -27,8 +27,8 @@ DISTANCE = float(get_rulebook().constants["action_distance"])
 # 额外回合类型
 EXTRA_NORMAL = "normal_extra"  # 吃回合事件（与普通回合 kind="normal" 区分，发射 on_extra_turn）
 EXTRA_COUNTDOWN = "countdown"  # 不广播，自身回合点存在
-#: 「本回合不结束」战技类额外回合（grant_extra_turn 的 after_action 模式）：排在 insert
-#: 队列之后、行动条之前；视同普通回合（buff 照走字）——mechanics 03 §3.4
+#: 「本回合不会结束」战技类额外回合（grant_extra_turn 的 after_action 模式）：排在 insert
+#: 队列之后、行动条之前；buff 同样不走字——mechanics 03 §3.4
 EXTRA_AFTER_ACTION = "after_action_extra"
 
 

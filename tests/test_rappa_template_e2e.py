@@ -139,9 +139,9 @@ class TestSealform:
         mod = st.modifiers["RAPPA_SEALFORM"]
         assert math.isclose(mod.stat_effects["weakness_break_efficiency_boost"], 0.5)
         assert math.isclose(mod.stat_effects["break_effect"], 0.3)
-        handles = [h for h, _kind in eng.scheduler._after_action_queue]
+        handles = [h for h, _kind in eng.scheduler._extra_queue]
         assert eng.scheduler._handles["1317"] in handles, (
-            "额外回合（grant_extra_turn queue_mode=after_action——乱破终结技属「本回合不结束」族）")
+            "额外回合（grant_extra_turn——官方文本即『立即获得1个额外回合』，insert 类）")
         eff = eng.pipeline.effective_stats(st)
         assert math.isclose(eff["break_effect"], BE_SEAL, rel_tol=1e-9)
         assert math.isclose(eff["weakness_break_efficiency_boost"], 0.5, rel_tol=1e-9)

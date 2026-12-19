@@ -1,7 +1,7 @@
 """额外回合与 buff 走字（03_actor §3.5 / mechanics 03 §3.4 / 05_effects grant_extra_turn）.
 
-insert 与倒计时类额外回合不计入回合数 → owner / source 两类 buff tick 都不跑；
-after_action（「本回合不结束」战技类）视同普通回合照走字，排在 insert 队列之后。
+额外回合（insert / after_action / countdown）一律不计入回合数 → owner / source 两类 buff
+tick 都不跑；after_action（「本回合不会结束」战技类）只排在 insert 队列之后。
 """
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from hsr_nous.sim.state import Modifier
 from tests._builders import engine_vs_dummy
 
 #: (回合类型, 该回合是否走 buff tick)
-KINDS = [("normal", True), (EXTRA_NORMAL, False), (EXTRA_AFTER_ACTION, True),
+KINDS = [("normal", True), (EXTRA_NORMAL, False), (EXTRA_AFTER_ACTION, False),
          (EXTRA_COUNTDOWN, False)]
 
 
@@ -33,11 +33,11 @@ class TestExtraTurnBuffTick:
         eng._run_turn(st, kind)
 
         assert st.modifiers["BUFF"].duration == (1 if ticks else 2), (
-            f"{kind} 回合的 buff 走字口径不对（insert/countdown 不消耗，after_action 视同普通回合）")
+            f"{kind} 回合的 buff 走字口径不对（额外回合一律不消耗，只有普通回合走字）")
 
     @pytest.mark.parametrize("kind,ticks", KINDS)
     def test_source_anchored_buff_tick_by_turn_kind(self, kind, ticks):
-        """施加者回合锚（tick_on=$modifier.source）：施加者的插入式额外回合同样不走字."""
+        """施加者回合锚（tick_on=$modifier.source）：施加者的额外回合同样不走字."""
         eng = engine_vs_dummy()
         hero, foe = eng.state.actors["hero"], _foe(eng)
         assert eng._apply_modifier_spec(foe, {
@@ -67,19 +67,23 @@ class TestExtraTurnBuffTick:
         assert eng.step() is not None                       # hero 下个普通回合
         assert "BUFF" not in st.modifiers
 
-    def test_after_action_extra_turn_ticks_on_real_path(self):
+    def test_after_action_extra_turn_keeps_buff_on_real_path(self):
+        """调度器真实路径：普通回合扣 1 → after_action 额外回合不扣 → 下个普通回合到期."""
         eng = engine_vs_dummy(max_av=500)
         st = eng.state.actors["hero"]
         eng._apply_modifier(st, Modifier(
             modifier_id="BUFF", name="b", modifier_type="buff", duration=2))
 
-        assert eng.step() is not None
+        assert eng.step() is not None                       # hero 普通回合（spd 200 先动）
         assert st.modifiers["BUFF"].duration == 1
 
         eng.scheduler.grant_extra_turn("hero", EXTRA_AFTER_ACTION)
-        assert eng.step() is not None
-        assert "BUFF" not in st.modifiers or st.modifiers["BUFF"].duration == 0, (
-            "after_action 额外回合视同普通回合、照走字（剩 1 层 → 本回合到期摘除）")
+        assert eng.step() is not None                       # after_action 额外回合
+        assert st.modifiers["BUFF"].duration == 1, "after_action 额外回合不消耗 buff 回合数"
+
+        assert eng.step() is not None                       # 假人回合
+        assert eng.step() is not None                       # hero 下个普通回合
+        assert "BUFF" not in st.modifiers
 
 
 class TestExtraTurnQueueOrder:

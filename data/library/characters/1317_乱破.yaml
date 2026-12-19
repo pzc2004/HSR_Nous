@@ -429,8 +429,7 @@ hooks:
             weakness_break_efficiency_boost: "param(131703, 1)"   # param 编译期取档→float 主通道（纯字面量无烘焙告警）
             break_effect: "param(131703, 2)"
       - effect_type: "grant_extra_turn"
-        queue_mode: "after_action"
-        # 「本回合不结束」战技类 → after_action：视同普通回合、buff 照走字（05_effects grant_extra_turn）
+        # 官方文本即"立即获得1个额外回合"（无"本回合不会结束"表述）→ insert 类，不消耗 buff 回合数
         target: "self"
 
   # 强化普攻逐次消耗彩墨 1 点（官方 "After using Enhanced Basic ATK, consumes 1 point"）
