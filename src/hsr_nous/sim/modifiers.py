@@ -9,7 +9,7 @@ engine 上同名方法为薄委托（tests 直调口径不变）。
 from __future__ import annotations
 
 import math
-from typing import TYPE_CHECKING, Any, Dict, List, Optional
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Sequence
 
 from hsr_nous.sim.state import BREAK_DOT_ID_PREFIX, MOON_COCOON_ID, ActorState, Modifier, ShieldInstance
 from hsr_nous.sim_schema.actor import Actor
@@ -24,6 +24,10 @@ _DURATION_TICK_ON = {"$modifier.source": "source_turn_end"}
 
 #: duration dict 糖合法键（until 已登记未落地——写了报错指路，不静默吞）
 _DURATION_DICT_KEYS = frozenset({"value", "tick_on", "until"})
+
+#: 有效速度键——面板 spd 只由这两个键经 flat/pct、转化（scaling）与覆写（override）产出
+#: （pipeline._compute 各层：stat_effects/stat_exprs → Layer 1/1.5，scaling/override → Layer 2）
+_SPEED_KEYS = ("spd", "spd_pct")
 
 
 def _parse_duration_spec(spec: Dict[str, Any]) -> tuple[int, Optional[str]]:
@@ -142,16 +146,59 @@ class ModifierBook:
             "target": target.actor.actor_id, "source": mod.source_id,
             "behavior_flags": list(mod.behavior_flags),
             "stacks": subject.stacks, "duration": subject.duration}, self._engine.state)
-        self._sync_speed(target)
+        self._sync_speed(target, changed=(mod, existing) if existing is not None else (mod,))
         return True
 
-    def _sync_speed(self, target: ActorState) -> None:
+    @staticmethod
+    def _touches_speed(m: Modifier) -> bool:
+        """该件自身是否产出速度（flat/pct/转化/覆写/表达式任一通道带速度键）."""
+        return any(k in d for d in (m.stat_effects, m.scaling_effects, m.override_effects,
+                                    m.stat_exprs, m.override_exprs) for k in _SPEED_KEYS)
+
+    @classmethod
+    def _speed_dynamic(cls, m: Modifier) -> bool:
+        """该件是否让有效速度依赖「自身挂摘」以外的东西.
+
+        带速度键且带条件门控/表达式/转化：条件随战场状态开关（别的件挂摘也可能翻转它），
+        转化随源属性变——这类件在场时任何挂摘都须全队重算。
+        """
+        return cls._touches_speed(m) and bool(
+            m.enable_if_expr is not None or m.stat_exprs or m.override_exprs or m.scaling_effects)
+
+    def _speed_dynamic_live(self) -> bool:
+        """场上是否有速度动态件——扫实际挂载态，不做增量记账（存档恢复/深拷贝回溯等旁路
+        写 modifiers 时也不会漂）.
+
+        另把「速度光环挂在阵亡/放逐持有者身上」也算动态：光环辐射随持有者存活/放逐开关
+        （engine 光环提供者按 alive/banished 过滤），持有者状态一变、别人的有效速度就变，
+        而那一刻不一定有碰速度的件挂摘。
+        """
+        for st in self._engine.state.actors.values():
+            for m in st.modifiers.values():
+                for x in (m, *m.instances):
+                    if self._speed_dynamic(x):
+                        return True
+                    if (x.effect_scope == "team" and (not st.alive or st.banished)
+                            and self._touches_speed(x)):
+                        return True
+        return False
+
+    def _sync_speed(self, target: ActorState,
+                    *, changed: Optional[Sequence[Modifier]] = None) -> None:
         """有效速度同步到调度器（速度类 modifier 挂上/摘除后行动序才生效）.
 
         历史缺口：有效速度（effective_stats.spd）变化从未传给调度器——速度 buff 在行动序上
         曾是"死"的（on_speed_change 无人调用）。此处为唯一接线点。
+
+        `changed` = 本次挂/摘涉及的件（`None` = 非挂摘入口，如 HP 事件）。它们都不碰速度、
+        且场上没有速度动态件时，任何单位的有效速度都不可能变（面板 spd = 白值 + 速度键件的
+        flat/pct/转化/覆写），直接跳过全队重算——实测全队重算占 effective_stats 调用近六成，
+        而九成以上挂摘与速度无关。
         """
         if self._engine.scheduler is None:
+            return
+        if (changed is not None and not any(self._touches_speed(m) for m in changed)
+                and not self._speed_dynamic_live()):
             return
         # 光环（scope=team）与敌方属性覆写同样影响调度——同步全体存活单位。
         for st in self._engine.state.actors.values():
@@ -190,8 +237,24 @@ class ModifierBook:
         return removed
 
     def _remove_modifier(self, target: ActorState, modifier_id: str, reason: str = "expire") -> None:
+        """按名整组摘除（主实例 + 全部额外实例）；级联走 `_removal_cascade` 单源."""
         removed = target.modifiers.pop(modifier_id, None)
         if removed is not None:
+            self._removal_cascade(target, modifier_id, [removed, *removed.instances], reason,
+                                  fully_removed=True, death_mod=removed)
+
+    def _removal_cascade(self, target: ActorState, modifier_id: str,
+                         instances: List[Modifier], reason: str, *,
+                         fully_removed: bool, death_mod: Modifier) -> None:
+        """摘除后级联单源：反向摘盾 → 逐实例 on_remove/事件 → 连带摘载体 → 同步速度 → 负血复检.
+
+        两条摘除路径共用（整组 `_remove_modifier` / 单实例 `_remove_instance`），差异只在
+        「是否完全摘除」与「发事件的实例集合」——旧两处各抄一份级联，已漂移过（多实例
+        提升时护盾被误删）。护盾/载体级联仅在组**完全摘除**时执行：组仍有存活实例时
+        护盾属整组共享，不能随单个到期实例删掉（否则剩存实例无盾）。
+        """
+        gone: List[Any] = []
+        if fully_removed:
             # 反向摘盾：关联件（modifier_id）或载体（shield_id）任一消失，护盾实例一并移除。
             # InitShield 载体≠关联件（shield_id=INIT_SHIELD 载体、modifier_id=Shell 关联件），
             # 旧只按 modifier_id 删 → 摘载体留孤儿盾（永久残留）。
@@ -199,25 +262,25 @@ class ModifierBook:
                     if s.modifier_id == modifier_id or s.shield_id == modifier_id]
             target.shields = [s for s in target.shields
                               if s.modifier_id != modifier_id and s.shield_id != modifier_id]
-            # multiple：按名摘除覆盖主实例 + 全部额外实例，逐实例 OnDestroy/事件。
-            for instance in [removed, *removed.instances]:
-                payload = {
-                    "modifier_id": modifier_id, "reason": reason, "target": target.actor.actor_id,
-                    "source": instance.source_id,
-                    "behavior_flags": list(instance.behavior_flags),
-                }
-                for eff in instance.on_remove:
-                    self._engine._run_hook_effect(target, eff, payload)
-                self._engine.bus.emit("after_remove_modifier", {
-                    "modifier_id": modifier_id, "reason": reason, "target": target.actor.actor_id,
-                    "source": instance.source_id,
-                    "behavior_flags": list(instance.behavior_flags)}, self._engine.state)
-            # 载体与关联件不同件时连带摘载体，不留孤儿载体（has_modifier 仍 1 但无盾）
-            for cid in {s.shield_id for s in gone if s.shield_id and s.shield_id != modifier_id}:
-                if cid in target.modifiers:
-                    self._remove_modifier(target, cid, reason)
-            self._sync_speed(target)
-            self._recheck_negative_hp_death(target, removed)
+        for instance in instances:
+            payload = {
+                "modifier_id": modifier_id, "reason": reason, "target": target.actor.actor_id,
+                "source": instance.source_id,
+                "behavior_flags": list(instance.behavior_flags),
+            }
+            for eff in instance.on_remove:
+                self._engine._run_hook_effect(target, eff, payload)
+            self._engine.bus.emit("after_remove_modifier", {
+                "modifier_id": modifier_id, "reason": reason, "target": target.actor.actor_id,
+                "source": instance.source_id,
+                "behavior_flags": list(instance.behavior_flags)}, self._engine.state)
+        # 载体与关联件不同件时连带摘载体，不留孤儿载体（has_modifier 仍 1 但无盾）
+        for cid in {s.shield_id for s in gone if s.shield_id and s.shield_id != modifier_id}:
+            if cid in target.modifiers:
+                self._remove_modifier(target, cid, reason)
+        self._sync_speed(target, changed=instances)
+        if fully_removed:
+            self._recheck_negative_hp_death(target, death_mod)
 
     def _recheck_negative_hp_death(self, target: ActorState, mod: Modifier) -> None:
         """负血放行件完全摘除后复检死亡（复查 B#37，两摘件路径共用）.
@@ -233,8 +296,8 @@ class ModifierBook:
     def _remove_instance(self, target: ActorState, mod: Modifier, reason: str = "expire") -> None:
         """摘除单个实例（multiple 逐实例到期）；主实例到期且有额外实例时提升首个额外实例.
 
-        护盾/载体级联仅在该 modifier 组**完全摘除**时执行——组仍有存活实例（promoted
-        或额外实例）时护盾属整组共享，不能随单个到期实例删掉（否则剩存实例无盾）。
+        级联走 `_removal_cascade` 单源；护盾/载体级联仅在该 modifier 组**完全摘除**时
+        执行——组仍有存活实例（promoted 或额外实例）时护盾属整组共享。
         """
         primary = target.modifiers.get(mod.modifier_id)
         fully_removed = False
@@ -250,27 +313,8 @@ class ModifierBook:
             primary.instances.remove(mod)
         else:
             return
-        gone: List[Any] = []
-        if fully_removed:
-            gone = [s for s in target.shields
-                    if s.modifier_id == mod.modifier_id or s.shield_id == mod.modifier_id]
-            target.shields = [s for s in target.shields
-                              if s.modifier_id != mod.modifier_id and s.shield_id != mod.modifier_id]
-        payload = {
-            "modifier_id": mod.modifier_id, "reason": reason, "target": target.actor.actor_id,
-            "source": mod.source_id, "behavior_flags": list(mod.behavior_flags),
-        }
-        for eff in mod.on_remove:
-            self._engine._run_hook_effect(target, eff, payload)
-        self._engine.bus.emit("after_remove_modifier", {
-            "modifier_id": mod.modifier_id, "reason": reason, "target": target.actor.actor_id,
-            "source": mod.source_id, "behavior_flags": list(mod.behavior_flags)}, self._engine.state)
-        for cid in {s.shield_id for s in gone if s.shield_id and s.shield_id != mod.modifier_id}:
-            if cid in target.modifiers:
-                self._remove_modifier(target, cid, reason)
-        self._sync_speed(target)
-        if fully_removed:
-            self._recheck_negative_hp_death(target, mod)
+        self._removal_cascade(target, mod.modifier_id, [mod], reason,
+                              fully_removed=fully_removed, death_mod=mod)
 
     def _tick_dots(self, actor_state: ActorState) -> None:
         """A 类结算：回合开始 DOT 跳伤."""

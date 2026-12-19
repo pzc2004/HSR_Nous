@@ -150,6 +150,14 @@ def test_chance_deterministic_with_seed():
     assert ev("chance(50)", rng=random.Random(7)) == ev("chance(50)", rng=random.Random(7))
 
 
+def test_missing_host_function_error_on_both_paths():
+    """白名单内但宿主没提供的函数：trace 与快路径都报「无宿主实现」（不是 TypeError）."""
+    prepared = parse("in_zone('yao_zone')", layer="effect")
+    for trace in (True, False):
+        with pytest.raises(ExpressionError, match="无宿主实现"):
+            evaluate(prepared, {}, trace=trace)
+
+
 def test_in_zone_host_function():
     assert ev("in_zone('yao_zone')", functions={"in_zone": lambda z: z == "yao_zone"}) is True
     assert ev("in_zone('yao_zone')", functions={"in_zone": lambda z: False}) is False

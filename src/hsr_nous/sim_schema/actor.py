@@ -178,3 +178,8 @@ class Actor:
     turn_handler: str = ""
     # 特殊充能初值（CharacterConfig.CurrentSpecialSP；与当前 HP/能量分离的运行时入口）
     initial_special_sp: float = 0.0
+    # 敌方档位（monster.json rank：Minion / MinionLv2 / Elite / LittleBoss / BigBoss，词表 =
+    # config_ai.MONSTER_RANK_VALUES）——裂伤敌类型系数按档取值（普通 16% / 精英首领 7%）；
+    # 我方与未标注者 ""（回落 actor_type 推导：怪物一律精英档）。档位归属按 rank 命名
+    # 推定（待实测终审），映射表在 rulebook break_effects.physical.bleed_rank_tier
+    rank: str = ""
