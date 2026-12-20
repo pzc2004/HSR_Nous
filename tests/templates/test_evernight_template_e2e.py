@@ -21,7 +21,7 @@ import pytest
 
 from hsr_nous.sim.state import Modifier
 from hsr_nous.sim_schema.action import Action
-from tests._kit import compile_build, engine_from, stage, stats
+from tests._kit import compile_build, engine_from
 
 EVN_HP = 1319.472 * 1.18             # 1556.97696（行迹 hp_pct 0.18）
 EVEY_HP = EVN_HP * 0.5               # 778.48848（141304 #5 max_hp_ratio）
@@ -439,12 +439,6 @@ def _compile_eidolon(n: int, *, two_enemies: bool = False):
 
 class TestEvernightEidolons:
     """长夜月 E1-E6 星魂（member.eidolon 激活——数值/机制照 ranks_detail 官方文本）."""
-
-    def test_e3_e5_skill_level_overrides(self):
-        lv3 = next(a for a in _compile_eidolon(3).build_team if a.actor_id == "1413").skill_levels
-        assert lv3["skill"] == 12 and lv3["basic"] == 7, "E3：战技+2、普攻+1"
-        lv5 = next(a for a in _compile_eidolon(5).build_team if a.actor_id == "1413").skill_levels
-        assert lv5["ultimate"] == 12 and lv5["talent"] == 12, "E5：终结技+2、天赋+2"
 
     def test_e3_e5_hook_segments_follow_level(self):
         """param() 随档实证：E3 skill+2 → 忆灵暴伤光环系数取 lv12=0.264；

@@ -7,26 +7,14 @@ from __future__ import annotations
 
 import math
 
-from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.policy_api import ScriptedPolicy
 from hsr_nous.sim.state import Modifier
 from hsr_nous.sim_schema.action import Action
-from hsr_nous.sim_schema.actor import Actor, StatBlock
 from hsr_nous.sim_schema.encounter import Encounter, TerminationConfig
+from tests._builders import engine_of_parts, make_actor, make_dummy
 
 RUIN = "ruin"
-
-
-def _phainon():
-    return Actor(actor_id="1408", name="白厄", level=80,
-                 stats=StatBlock(atk=2000, spd=150, hp=3000, max_energy=100,
-                                 crit_rate=0.5, crit_dmg=1.0))
-
-
-def _dummy(eid):
-    return Actor(actor_id=eid, name=f"假人{eid[1]}", actor_type="monster", level=80,
-                 stats=StatBlock(hp=1e9, spd=100, max_toughness=9999, weakness=["physical"]))
 
 
 def _verdict():
@@ -44,12 +32,14 @@ def _extra():
 
 
 def _engine(av=70.0):
-    dummies = [_dummy(f"e{i}") for i in (1, 2, 3)]
-    enc = Encounter(encounter_id="t", name="t", actors=[_phainon()] + dummies,
+    hero = make_actor("1408", name="白厄", atk=2000, spd=150, hp=3000, max_energy=100,
+                      crit_rate=0.5, crit_dmg=1.0)
+    dummies = [make_dummy(f"e{i}", weakness=["physical"]) for i in (1, 2, 3)]
+    enc = Encounter(encounter_id="t", name="t", actors=[hero] + dummies,
                     termination=TerminationConfig(mode="fixed_av", max_action_value=av))
-    eng = CombatEngine(enc, actions_by_actor={"1408": [_verdict()]},
-                       policy=ScriptedPolicy(rotation=["skill"]), mode=MODE_EXPECTED,
-                       initial_sp=10, initial_energy_ratio=0.0)
+    eng = engine_of_parts(enc, {"1408": [_verdict()]},
+                          policy=ScriptedPolicy(rotation=["skill"]), mode=MODE_EXPECTED,
+                          initial_sp=10, initial_energy_ratio=0.0)
     eng.setup()
 
     # 140811"消耗≥4 毁伤额外均分"hook：负值资源事件判定

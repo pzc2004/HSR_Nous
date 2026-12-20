@@ -7,10 +7,10 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
-from hsr_nous.sim.compile import compile_encounter
 from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
 
+from tests._builders import compile_parts, engine_of
 from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
 #: 直伤链常数：防御区 × 未击破 × 期望暴击区（对 def 1000 假人、暴击 0.05/0.5）
@@ -54,8 +54,9 @@ FUA = action("follow_up")
 
 def wearer(lc_id: Optional[str] = None, *, sup: int = 1, path: Optional[str] = None,
            actor_id: str = "w", actions=(BASIC,), stats: Optional[dict] = None,
-           element: Optional[str] = None, name: Optional[str] = None) -> dict:
-    """inline 装备员（lc_id=None 即不带光锥的队友）。"""
+           element: Optional[str] = None, name: Optional[str] = None,
+           relics: Optional[dict] = None) -> dict:
+    """inline 装备员（lc_id=None 即不带光锥的队友；relics=relic_slots(套装, 件数)）。"""
     m = {"actor_id": actor_id, "name": name or f"装备员{actor_id}", "inline": True,
          "base_stats": {"atk": 1000, "spd": 100, "hp": 3000, "max_energy": 100, **(stats or {})},
          "actions": list(actions)}
@@ -66,6 +67,8 @@ def wearer(lc_id: Optional[str] = None, *, sup: int = 1, path: Optional[str] = N
         m["path"] = path
     if element:
         m["element"] = element
+    if relics is not None:
+        m["relics"] = relics
     return m
 
 
@@ -99,18 +102,29 @@ def stage(*enemies: dict, max_av: int = 1500) -> dict:
                       "termination": {"mode": "fixed_av", "max_action_value": max_av}}}
 
 
+def relic_slots(set_id: str, pieces: int) -> dict:
+    """遗器件数字典：slot0…slot{pieces-1} 全挂同一套装（2 件只触发 2pc、4 件全触发）。"""
+    return {f"slot{i}": {"set_id": set_id} for i in range(pieces)}
+
+
 def make_engine(build: dict, st: Optional[dict] = None, *, initial_sp: int = 3) -> CombatEngine:
-    """编译 + 起引擎（期望模式、初始能量 0）。"""
-    eng = CombatEngine.from_compiled(
-        compile_encounter(build, st or stage(), template_roots=TEST_TEMPLATE_ROOTS),
-        mode=MODE_EXPECTED, initial_energy_ratio=0.0, initial_sp=initial_sp)
+    """编译 + 起引擎 + setup（期望模式、初始能量 0）。"""
+    eng = engine_from(compile_build(build, st), initial_sp=initial_sp)
     eng.setup()
     return eng
 
 
+def relic_engine(set_id: str, pieces: int = 4, *, actions=(BASIC,), extra=(),
+                 stats: Optional[dict] = None, st: Optional[dict] = None,
+                 initial_sp: int = 3) -> CombatEngine:
+    """带套装件数的 inline 装备员（+可选队友）→ 引擎。"""
+    member = wearer(relics=relic_slots(set_id, pieces), actions=actions, stats=stats)
+    return make_engine(team(member, *extra), st, initial_sp=initial_sp)
+
+
 def compile_build(build: dict, st: Optional[dict] = None, *, template_roots=TEST_TEMPLATE_ROOTS):
     """只编译不启引擎（模块级 compiled fixture 用）。"""
-    return compile_encounter(build, st or stage(), template_roots=template_roots)
+    return compile_parts(build, st or stage(), template_roots=template_roots)
 
 
 def engine_from(compiled, **kw: Any) -> CombatEngine:
@@ -120,7 +134,7 @@ def engine_from(compiled, **kw: Any) -> CombatEngine:
     """
     kw.setdefault("mode", MODE_EXPECTED)
     kw.setdefault("initial_energy_ratio", 0.0)
-    return CombatEngine.from_compiled(compiled, **kw)
+    return engine_of(compiled, **kw)
 
 
 def emit(eng: CombatEngine, event: str, **payload: Any) -> None:

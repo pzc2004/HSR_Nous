@@ -11,12 +11,12 @@ import random as _random
 import pytest
 
 from hsr_nous.sim.compile.build_compiler import BuildCompiler
-from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED, MODE_ROLL
 from hsr_nous.sim.policy_api import ScriptedPolicy
 from hsr_nous.sim.state import Modifier
 from hsr_nous.sim_schema.actor import Actor, StatBlock
 from hsr_nous.sim_schema.encounter import Encounter, TerminationConfig
+from tests._builders import engine_of_parts
 
 
 def _mk_engine(mode=MODE_EXPECTED, seed=None):
@@ -31,8 +31,8 @@ def _mk_engine(mode=MODE_EXPECTED, seed=None):
                for i in (1, 2, 3)]
     enc = Encounter(encounter_id="t", name="t", actors=[hero] + allies + enemies,
                     termination=TerminationConfig(mode="fixed_av", max_action_value=70))
-    eng = CombatEngine(enc, actions_by_actor={}, policy=ScriptedPolicy(),
-                       mode=mode, seed=seed, initial_sp=10, initial_energy_ratio=0.0)
+    eng = engine_of_parts(enc, actions_by_actor={}, policy=ScriptedPolicy(),
+                          mode=mode, seed=seed, initial_sp=10, initial_energy_ratio=0.0)
     eng.setup()
     return eng
 

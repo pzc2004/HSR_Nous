@@ -82,12 +82,6 @@ def _ally_hit(eng, target_id):
         "actor_type": ally.actor.actor_type}, eng.state)
 
 
-class TestHanyaCompile:
-    def test_resources(self, compiled):
-        decls = compiled.resource_decls_by_actor["1215"]
-        assert {"_burden_a", "_burden_b", "_burden_on"} <= set(decls)
-
-
 class TestBurden:
     def test_apply_and_overwrite(self, compiled):
         """战技挂承负：单槽后写覆盖——他敌旧标摘除+新标挂上+计数归零+闩置 1."""

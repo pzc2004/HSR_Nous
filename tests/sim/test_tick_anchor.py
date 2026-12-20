@@ -1,15 +1,13 @@
 """tick_anchor 计时锚点测试：回合开始（阮梅弦外音族）/ 每次行动（行动次数型）/ 默认回合结束."""
 from __future__ import annotations
 
-import math
-
-from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.policy_api import ScriptedPolicy
 from hsr_nous.sim.state import Modifier
 from hsr_nous.sim_schema.action import Action
 from hsr_nous.sim_schema.actor import Actor, StatBlock
 from hsr_nous.sim_schema.encounter import Encounter, TerminationConfig
+from tests._builders import engine_of_parts
 
 
 def _actor(aid, spd):
@@ -27,9 +25,9 @@ def _engine(spd=90):
                    damage_type="fire", scaling=[{"atk": 1.0}], toughness_dmg=0)
     enc = Encounter(encounter_id="t", name="t", actors=[_actor("h", spd), _dummy()],
                     termination=TerminationConfig(mode="fixed_av", max_action_value=600))
-    eng = CombatEngine(enc, actions_by_actor={"h": [basic]},
-                       policy=ScriptedPolicy(rotation=["basic"]), mode=MODE_EXPECTED,
-                       initial_sp=10, initial_energy_ratio=0.0)
+    eng = engine_of_parts(enc, actions_by_actor={"h": [basic]},
+                          policy=ScriptedPolicy(rotation=["basic"]), mode=MODE_EXPECTED,
+                          initial_sp=10, initial_energy_ratio=0.0)
     eng.setup()
     return eng
 

@@ -13,6 +13,7 @@ from hsr_nous.sim.policy_api import ScriptedPolicy
 from hsr_nous.sim_schema.action import Action
 from hsr_nous.sim_schema.actor import Actor, StatBlock
 from hsr_nous.sim_schema.encounter import Encounter, TerminationConfig
+from tests._builders import engine_of_parts
 
 
 def _engine(*, mode: str, crit_rate: float = 0.05, seed: int = 7) -> CombatEngine:
@@ -25,8 +26,8 @@ def _engine(*, mode: str, crit_rate: float = 0.05, seed: int = 7) -> CombatEngin
                    damage_type="fire", scaling=[{"atk": 1.0}], toughness_dmg=10)
     enc = Encounter(encounter_id="t", name="t", actors=[hero, dummy],
                     termination=TerminationConfig(mode="fixed_av", max_action_value=50))
-    eng = CombatEngine(enc, actions_by_actor={"hero": [basic]},
-                       policy=ScriptedPolicy(), mode=mode, initial_energy_ratio=0.0, seed=seed)
+    eng = engine_of_parts(enc, actions_by_actor={"hero": [basic]},
+                          policy=ScriptedPolicy(), mode=mode, initial_energy_ratio=0.0, seed=seed)
     eng.setup()
     return eng
 

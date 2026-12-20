@@ -300,7 +300,7 @@ def test_golden_mismatches_lc_unit():
     # ② 行值不在 params 行内
     bad = good.replace("  - 0.15\n", "  - 0.151\n", 1)
     assert any("不在叠影 S2 参数行" in m for m in _golden_mismatches_lc(bad, official))
-    # ③ hooks 空缺（desc 非空但 hooks 空=机制未收编）
+    # ③ hooks 空缺（desc 非空但 hooks 空=机制未实现）
     empty, err = _merge_lc_hooks(official["draft_text"], "hooks: []")
     assert not err
     assert any("机制未收编" in m for m in _golden_mismatches_lc(empty, official))

@@ -5,13 +5,13 @@ on_turn_end 不发、turn_count 不增——回合静默蒸发、永续 modifier
 """
 from __future__ import annotations
 
-from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.policy_api import ScriptedPolicy
 from hsr_nous.sim.state import Modifier
 from hsr_nous.sim_schema.action import Action
 from hsr_nous.sim_schema.actor import Actor, StatBlock
 from hsr_nous.sim_schema.encounter import Encounter, TerminationConfig
+from tests._builders import engine_of_parts
 
 
 def _engine(max_av):
@@ -25,9 +25,9 @@ def _engine(max_av):
                    skill_point_cost=1)
     enc = Encounter(encounter_id="t", name="t", actors=[hero, dummy],
                     termination=TerminationConfig(mode="fixed_av", max_action_value=max_av))
-    eng = CombatEngine(enc, actions_by_actor={"h": [skill]},
-                       policy=ScriptedPolicy(rotation=["skill"]), mode=MODE_EXPECTED,
-                       initial_sp=0, initial_energy_ratio=0.0)
+    eng = engine_of_parts(enc, actions_by_actor={"h": [skill]},
+                          policy=ScriptedPolicy(rotation=["skill"]), mode=MODE_EXPECTED,
+                          initial_sp=0, initial_energy_ratio=0.0)
     eng.setup()
     return eng
 

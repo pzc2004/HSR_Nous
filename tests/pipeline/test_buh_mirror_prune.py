@@ -14,7 +14,7 @@ import sys
 from hsr_nous.common.paths import repo_root
 
 sys.path.insert(0, str(repo_root() / "scripts"))
-import buh_mirror as bm  # noqa: E402
+import buh_mirror as bm
 
 
 def _pins_file(tmp_path, tag, *, single_quotes=False, comment=False):

@@ -17,6 +17,7 @@ from hsr_nous.sim_schema.actor import Actor, StatBlock
 from hsr_nous.sim_schema.encounter import Encounter, TerminationConfig
 from hsr_nous.sim_schema.expression import evaluate
 from hsr_nous.sim_schema.rulebook import get_rulebook
+from tests._builders import engine_of_parts
 
 # 手算锚（与 test_crosscheck_optimizer 同基准）：冰 scaling=1.0、maxTough=120、BE=1.0、
 # lvl80 vs 白板防 1000（defMulti 0.5）、弱点抗 0（resMulti 1.0）、易伤 0
@@ -102,8 +103,8 @@ class TestBreakLiveSourceState:
                         damage_type="ice", scaling=[{"atk": 1.0}], toughness_dmg=30)
         enc = Encounter(encounter_id="t", name="t", actors=actors,
                         termination=TerminationConfig(mode="fixed_av", max_action_value=1000))
-        eng = CombatEngine(enc, actions_by_actor={"hero": [action]},
-                           mode=MODE_EXPECTED, initial_energy_ratio=0.0)
+        eng = engine_of_parts(enc, actions_by_actor={"hero": [action]},
+                              mode=MODE_EXPECTED, initial_energy_ratio=0.0)
         eng.setup()
         return eng
 
@@ -202,8 +203,8 @@ class TestToughnessDualPool:
                         damage_type="fire", scaling=[{"atk": 1.0}], toughness_dmg=30)
         enc = Encounter(encounter_id="t", name="t", actors=[hero, enemy],
                         termination=TerminationConfig(mode="fixed_av", max_action_value=1000))
-        eng = CombatEngine(enc, actions_by_actor={"hero": [action]},
-                           mode=MODE_EXPECTED, initial_energy_ratio=0.0)
+        eng = engine_of_parts(enc, actions_by_actor={"hero": [action]},
+                              mode=MODE_EXPECTED, initial_energy_ratio=0.0)
         eng.setup()
         return eng
 

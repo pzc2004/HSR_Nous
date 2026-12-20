@@ -13,9 +13,8 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
+from tests._builders import compile_parts, engine_of
 
 LV_COEF = 7535.107
 DEF_ZONE = 0.5
@@ -110,13 +109,13 @@ def roots(tmp_path):
 
 
 def _make(roots, tpl="900301"):
-    c = compile_encounter({"build": {"team": [
+    c = compile_parts({"build": {"team": [
         {"character_template": tpl, "level": 80}],
         "policy": {"name": "p", "action_rules": [
             {"condition": "true", "action": "basic", "priority": 0}]}}},
         _STAGE, template_roots=roots)
-    eng = CombatEngine.from_compiled(c, mode=MODE_EXPECTED,
-                                     initial_energy_ratio=0.0, initial_sp=3)
+    eng = engine_of(c, mode=MODE_EXPECTED,
+                    initial_energy_ratio=0.0, initial_sp=3)
     eng.setup()
     return eng
 
@@ -232,13 +231,13 @@ class TestElationToughness:
         「口径待实测」编译互斥闸退役）：category elation × toughness_dmg 编译通过，
         与直伤同走 _apply_toughness_damage 单漏斗（own_element 默认闸——火伤对火弱点
         可削；普攻 10 + 欢愉附伤 10 逐 effect 各削）。900302 模子直施对轴."""
-        c = compile_encounter({"build": {"team": [
+        c = compile_parts({"build": {"team": [
             {"character_template": "900302", "level": 80}],
             "policy": {"name": "p", "action_rules": [
                 {"condition": "true", "action": "basic", "priority": 0}]}}},
             _STAGE, template_roots=roots)
-        eng = CombatEngine.from_compiled(c, mode=MODE_EXPECTED,
-                                         initial_energy_ratio=0.0, initial_sp=3)
+        eng = engine_of(c, mode=MODE_EXPECTED,
+                        initial_energy_ratio=0.0, initial_sp=3)
         eng.setup()
         st = eng.state.actors["900302"]
         tgt = eng.state.actors["e1"]
@@ -265,13 +264,13 @@ class TestElationToughness:
             {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000,
              "def": 1000, "max_toughness": 100, "weakness": ["physical"]}],
             "termination": {"mode": "fixed_av", "max_action_value": 1500}}}
-        c = compile_encounter({"build": {"team": [
+        c = compile_parts({"build": {"team": [
             {"character_template": "900302", "level": 80}],
             "policy": {"name": "p", "action_rules": [
                 {"condition": "true", "action": "basic", "priority": 0}]}}},
             stage, template_roots=roots)
-        eng = CombatEngine.from_compiled(c, mode=MODE_EXPECTED,
-                                         initial_energy_ratio=0.0, initial_sp=3)
+        eng = engine_of(c, mode=MODE_EXPECTED,
+                        initial_energy_ratio=0.0, initial_sp=3)
         eng.setup()
         st = eng.state.actors["900302"]
         tgt = eng.state.actors["e1"]

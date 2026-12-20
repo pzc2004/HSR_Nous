@@ -14,6 +14,7 @@ from hsr_nous.sim.policy_api import ScriptedPolicy
 from hsr_nous.sim_schema.action import Action
 from hsr_nous.sim_schema.actor import Actor, StatBlock
 from hsr_nous.sim_schema.encounter import Encounter, TerminationConfig
+from tests._builders import engine_of_parts
 
 
 def _build() -> CombatEngine:
@@ -44,9 +45,9 @@ def _build() -> CombatEngine:
     acts.update({f"e{i}": actions(f"e{i}") for i in range(3)})
     enc = Encounter(encounter_id="t", name="t", actors=heroes + enemies,
                     termination=TerminationConfig(mode="fixed_av", max_action_value=450))
-    eng = CombatEngine(enc, actions_by_actor=acts,
-                       policy=ScriptedPolicy(rotation=["skill", "basic"]),
-                       mode=MODE_EXPECTED, initial_sp=5, initial_energy_ratio=0.5)
+    eng = engine_of_parts(enc, actions_by_actor=acts,
+                          policy=ScriptedPolicy(rotation=["skill", "basic"]),
+                          mode=MODE_EXPECTED, initial_sp=5, initial_energy_ratio=0.5)
     eng.setup()
     return eng
 
@@ -59,5 +60,4 @@ def test_perf_guard_typical_battle():
         _build().run()
     dt = time.perf_counter() - t0
     per_battle_ms = dt / n * 1000
-    print(f"\n[perf] 单局 {per_battle_ms:.2f}ms（100 局 {dt:.2f}s）")
     assert dt < 5.0, f"性能量级退化：100 局 {dt:.1f}s（单局 {per_battle_ms:.1f}ms），基准 ~0.8ms/局"

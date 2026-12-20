@@ -6,19 +6,15 @@
 """
 from __future__ import annotations
 
-import math
-
 import pytest
 import yaml
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.compile.build_compiler import BuildCompiler
-from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.policy_api import ScriptedPolicy
 from hsr_nous.sim_schema.actor import Actor, StatBlock
 from hsr_nous.sim_schema.encounter import Encounter, TerminationConfig
 
+from tests._builders import compile_parts, engine_of, engine_of_parts
 from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
 
@@ -46,7 +42,7 @@ def _compile_with_cr(tmp_path, cr):
     build = {"build": {"team": [{"character_template": "t901", "level": 80}],
                        "policy": {"name": "p", "action_rules": [
                            {"condition": "true", "action": "basic", "priority": 0}]}}}
-    return compile_encounter(build, _STAGE, template_roots=[str(tmp_path)])
+    return compile_parts(build, _STAGE, template_roots=[str(tmp_path)])
 
 
 class TestResourceBlockGates:
@@ -106,9 +102,9 @@ def _engine(decls=None):
                     stats=StatBlock(hp=1e9, spd=50, max_toughness=9999, weakness=["physical"]))]
     enc = Encounter(encounter_id="t", name="t", actors=actors,
                     termination=TerminationConfig(mode="fixed_av", max_action_value=70))
-    eng = CombatEngine(enc, actions_by_actor={}, policy=ScriptedPolicy(),
-                       mode=MODE_EXPECTED, seed=None, initial_sp=10,
-                       initial_energy_ratio=0.0, resource_decls=decls or {})
+    eng = engine_of_parts(enc, actions_by_actor={}, policy=ScriptedPolicy(),
+                          mode=MODE_EXPECTED, seed=None, initial_sp=10,
+                          initial_energy_ratio=0.0, resource_decls=decls or {})
     eng.setup()
     return eng
 
@@ -189,15 +185,15 @@ class TestBankFixture:
             {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 50,
              "max_toughness": 9999, "weakness": ["physical"]}],
             "termination": {"mode": "fixed_av", "max_action_value": 400}}}
-        eng = CombatEngine.from_compiled(
-            compile_encounter(build, stage, template_roots=TEST_TEMPLATE_ROOTS),
+        eng = engine_of(
+            compile_parts(build, stage, template_roots=TEST_TEMPLATE_ROOTS),
             mode=MODE_EXPECTED, initial_energy_ratio=0.0)
         st = eng.run().actors["999907"]
         # 多轮行动：seed 反复 3 封顶 + 银行反复灌/返还——终态必在合法域（0..3 / 0..3）
         assert 0.0 <= st.resources["seed"] <= 3.0
         assert 0.0 <= st.resources["seed_bank"] <= 3.0
         # 发生过返还（on_ultimate refund hook 触发过——银行被清过至少一次；
-        # 主资源满时返还截断才落日志——本局每轮开大 seed 恒满，截断返还必然在案）
+        # 主资源满时返还截断才落日志——本局每轮开大 seed 恒满，截断返还必然发生）
         assert any("seed_bank" in l and "作废" in l for l in eng.state.log)
         # provenance：来源集合非空（999907 自己）或已耗尽清空——两态都合法，但不得超过 1 个来源
         prov = eng._resource_provenance.get(("999907", "seed"), set())
@@ -218,9 +214,9 @@ def _engine_two_allies(decls=None):
                     stats=StatBlock(hp=1e9, spd=50, max_toughness=9999, weakness=["physical"]))]
     enc = Encounter(encounter_id="t", name="t", actors=actors,
                     termination=TerminationConfig(mode="fixed_av", max_action_value=70))
-    eng = CombatEngine(enc, actions_by_actor={}, policy=ScriptedPolicy(),
-                       mode=MODE_EXPECTED, seed=None, initial_sp=10,
-                       initial_energy_ratio=0.0, resource_decls=decls or {})
+    eng = engine_of_parts(enc, actions_by_actor={}, policy=ScriptedPolicy(),
+                          mode=MODE_EXPECTED, seed=None, initial_sp=10,
+                          initial_energy_ratio=0.0, resource_decls=decls or {})
     eng.setup()
     return eng
 
@@ -322,7 +318,7 @@ def _compile_with_hook(tmp_path, hook):
     build = {"build": {"team": [{"character_template": "t901", "level": 80}],
                        "policy": {"name": "p", "action_rules": [
                            {"condition": "true", "action": "basic", "priority": 0}]}}}
-    return compile_encounter(build, _STAGE, template_roots=[str(tmp_path)])
+    return compile_parts(build, _STAGE, template_roots=[str(tmp_path)])
 
 
 class TestCrossActorRidGate:

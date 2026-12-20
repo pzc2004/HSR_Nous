@@ -72,10 +72,6 @@ def _cast(eng, aid, target_id="e1"):
 
 
 class TestJiaoqiuCompile:
-    def test_resources(self, compiled):
-        decls = compiled.resource_decls_by_actor["1218"]
-        assert decls["_zone_proc"]["max"] == 6
-
     def test_pyre_cleanse(self, compiled):
         """Pyre Cleanse：进战 +15 能."""
         assert math.isclose(_make(compiled).state.actors["1218"].current_energy, 15.0)

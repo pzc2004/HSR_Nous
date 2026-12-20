@@ -6,12 +6,12 @@ import math
 import pytest
 
 from hsr_nous.sim.compile.expr_compiler import ExprCompiler
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED, MODE_ROLL, SettlementPipeline
-from hsr_nous.sim.state import ActorState, Modifier
+from hsr_nous.sim.pipeline import MODE_EXPECTED, MODE_ROLL
+from hsr_nous.sim.state import Modifier
 from hsr_nous.sim_schema.action import Action
 from hsr_nous.sim_schema.actor import Actor, StatBlock
 from hsr_nous.sim_schema.encounter import Encounter, TerminationConfig
+from tests._builders import compile_parts, engine_of, engine_of_parts
 
 
 def _hero(atk=2000, hp=2000, **kw):
@@ -35,8 +35,8 @@ def _basic(element="fire"):
 def _engine(hero, enemies, actions, mode=MODE_EXPECTED, seed=None, av=500):
     enc = Encounter(encounter_id="t", name="t", actors=[hero] + enemies,
                     termination=TerminationConfig(mode="fixed_av", max_action_value=av))
-    return CombatEngine(enc, actions_by_actor=actions, mode=mode, seed=seed,
-                        initial_sp=10, initial_energy_ratio=0.0)
+    return engine_of_parts(enc, actions_by_actor=actions, mode=mode, seed=seed,
+                           initial_sp=10, initial_energy_ratio=0.0)
 
 
 class TestTwoLayerEval:
@@ -263,9 +263,9 @@ class TestScopedBoost:
         from hsr_nous.sim.policy_api import ScriptedPolicy
         enc = Encounter(encounter_id="t", name="t", actors=[hero, _enemy()],
                         termination=TerminationConfig(mode="fixed_av", max_action_value=100))
-        eng = CombatEngine(enc, actions_by_actor={"hero": [_basic(), skill]},
-                           policy=ScriptedPolicy(rotation=["basic", "skill"]),
-                           mode=MODE_EXPECTED, initial_sp=10, initial_energy_ratio=0.0)
+        eng = engine_of_parts(enc, actions_by_actor={"hero": [_basic(), skill]},
+                              policy=ScriptedPolicy(rotation=["basic", "skill"]),
+                              mode=MODE_EXPECTED, initial_sp=10, initial_energy_ratio=0.0)
         eng.setup()
         eng._apply_modifier(eng.state.actors["hero"], Modifier(
             modifier_id="SCOPED", name="战技强化", modifier_type="buff", duration=0,
@@ -337,7 +337,6 @@ def _prov_char(root, ref="9001", **extra):
 
 def _prov_engine(root, member_extra=None):
     """tmp 根角色 + 木桩 → 编译好的引擎（已 setup；角色 spd200 必先手）。"""
-    from hsr_nous.sim.compile import compile_encounter
     member = {"character_template": "9001", "level": 80}
     member.update(member_extra or {})
     build = {"build": {"team": [member],
@@ -347,8 +346,8 @@ def _prov_engine(root, member_extra=None):
     stage = {"stage": {"stage_id": "s", "enemies": [
         {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100, "max_toughness": 60}],
         "termination": {"mode": "fixed_av", "max_action_value": 500}}}
-    eng = CombatEngine.from_compiled(
-        compile_encounter(build, stage, template_roots=[str(root)]),
+    eng = engine_of(
+        compile_parts(build, stage, template_roots=[str(root)]),
         mode=MODE_EXPECTED, initial_energy_ratio=0.0)
     eng.setup()
     return eng
@@ -536,8 +535,8 @@ class TestConditionalAura:
         hero = _hero()
         enc = Encounter(encounter_id="t", name="t", actors=[hero, ally, _enemy()],
                         termination=TerminationConfig(mode="fixed_av", max_action_value=500))
-        eng = CombatEngine(enc, actions_by_actor={"hero": [_basic()]}, mode=MODE_EXPECTED,
-                           initial_sp=10, initial_energy_ratio=0.0)
+        eng = engine_of_parts(enc, actions_by_actor={"hero": [_basic()]}, mode=MODE_EXPECTED,
+                              initial_sp=10, initial_energy_ratio=0.0)
         eng.setup()
         from hsr_nous.sim_schema.expression import parse
         ally_st, hero_st = eng.state.actors["ally"], eng.state.actors["hero"]
@@ -566,8 +565,8 @@ class TestConditionalAura:
                                   max_energy=100))
         enc = Encounter(encounter_id="t", name="t", actors=[hero, m2, m3, _enemy()],
                         termination=TerminationConfig(mode="fixed_av", max_action_value=500))
-        eng = CombatEngine(enc, actions_by_actor={"hero": [_basic()]}, mode=MODE_EXPECTED,
-                           initial_sp=10, initial_energy_ratio=0.0)
+        eng = engine_of_parts(enc, actions_by_actor={"hero": [_basic()]}, mode=MODE_EXPECTED,
+                              initial_sp=10, initial_energy_ratio=0.0)
         eng.setup()
         assert eng._count_team_path("remembrance") == 3.0
         eng.state.actors["m3"].alive = False

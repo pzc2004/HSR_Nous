@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 import ast
+import copy
 import io
 import re
 import tokenize
@@ -89,7 +90,7 @@ def _shape(fn: ast.FunctionDef | ast.AsyncFunctionDef):
     if body and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant) \
             and isinstance(body[0].value.value, str):
         body = body[1:]                              # 去 docstring
-    tree = ast.Module(body=body, type_ignores=[])
+    tree = ast.Module(body=copy.deepcopy(body), type_ignores=[])   # 副本：下面要清断言消息，不能动原树
     for n in ast.walk(tree):
         if isinstance(n, ast.Assert):
             n.msg = None
@@ -168,6 +169,13 @@ def scanned():
 @pytest.mark.parametrize("rule", RULES)
 def test_suite_rule(rule, scanned):
     _check(rule, scanned[0])
+
+
+def test_shape_keeps_assert_messages():
+    """_shape 在副本上算形状——不得清掉原树的断言消息（否则 jargon 闸漏检断言消息）。"""
+    tree = ast.parse("def test_x():\n    assert 1 == 1, '在案'\n")
+    _shape(tree.body[0])
+    assert tree.body[0].body[0].msg is not None
 
 
 def _report():

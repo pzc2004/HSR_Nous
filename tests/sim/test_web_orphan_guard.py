@@ -45,7 +45,7 @@ def _port_open() -> bool:
     try:
         with urllib.request.urlopen(_BASE + "/", timeout=1):
             return True
-    except Exception:  # noqa: BLE001 —— 拒连/超时都视为未开
+    except Exception:  # 拒连/超时都视为未开
         return False
 
 

@@ -12,13 +12,13 @@ import math
 
 import pytest
 
-from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED, MODE_ROLL
 from hsr_nous.sim.policy_api import ScriptedPolicy
 from hsr_nous.sim.state import Modifier
 from hsr_nous.sim_schema.action import Action
 from hsr_nous.sim_schema.actor import Actor, StatBlock
 from hsr_nous.sim_schema.encounter import Encounter, TerminationConfig
+from tests._builders import engine_of_parts
 
 # 期望模式下手算锚点：atk1000 ×1.0倍率 ×0.5防御 ×0.8非弱点抗性 ×0.9未击破 ×1.025期望暴击 = 369
 HIT = 369.0
@@ -43,9 +43,9 @@ def _enemy_atk():
 def _engine(av=250.0, mode=MODE_EXPECTED, seed=None):
     enc = Encounter(encounter_id="t", name="t", actors=[_ally(), _enemy()],
                     termination=TerminationConfig(mode="fixed_av", max_action_value=av))
-    eng = CombatEngine(enc, actions_by_actor={"e": [_enemy_atk()]},
-                       policy=ScriptedPolicy(rotation=["basic"]), mode=mode, seed=seed,
-                       initial_sp=10, initial_energy_ratio=0.0)
+    eng = engine_of_parts(enc, actions_by_actor={"e": [_enemy_atk()]},
+                          policy=ScriptedPolicy(rotation=["basic"]), mode=mode, seed=seed,
+                          initial_sp=10, initial_energy_ratio=0.0)
     eng.setup()
     return eng
 
@@ -257,9 +257,9 @@ class TestShieldDeterminism:
                            damage_type="physical", scaling=[{"atk": 1.0}], toughness_dmg=10)
             enc = Encounter(encounter_id="t", name="t", actors=[ally, _enemy()],
                             termination=TerminationConfig(mode="fixed_av", max_action_value=250))
-            eng = CombatEngine(enc, actions_by_actor={"h": [skill, basic], "e": [_enemy_atk()]},
-                               policy=ScriptedPolicy(rotation=["skill", "basic"]),
-                               mode=MODE_ROLL, seed=42, initial_sp=10, initial_energy_ratio=0.0)
+            eng = engine_of_parts(enc, actions_by_actor={"h": [skill, basic], "e": [_enemy_atk()]},
+                                  policy=ScriptedPolicy(rotation=["skill", "basic"]),
+                                  mode=MODE_ROLL, seed=42, initial_sp=10, initial_energy_ratio=0.0)
             return eng.run().snapshot()
 
         s1, s2 = build(), build()

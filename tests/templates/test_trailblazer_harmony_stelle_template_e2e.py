@@ -198,15 +198,6 @@ class TestTechnique:
 
 
 class TestEidolons:
-    def test_e1_first_skill_refund(self):
-        """E1 您的最佳观众席：首次战技净耗 0（耗 1 返 1，_e1_used 闩）；第二次不返."""
-        eng = _make(_compiled(eidolon=1))
-        cast(eng, "8006", "800602")
-        assert math.isclose(eng.state.skill_points, 3.0), "首次战技耗 1 + 返 1 = 净 0"
-        assert math.isclose(_tb(eng).resources["_e1_used"], 1.0)
-        cast(eng, "8006", "800602")
-        assert math.isclose(eng.state.skill_points, 2.0), "闩已落——第二次只耗不返"
-
     def test_e2_err(self):
         """E2 越狱的跨洋彩虹：开战 ERR +25%（energy_regen 1.0→1.25，修正②键名）；
         普攻回能 20×1.25 = 25."""

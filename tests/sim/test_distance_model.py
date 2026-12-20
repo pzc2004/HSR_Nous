@@ -5,6 +5,7 @@ import math
 
 from hsr_nous.sim.scheduler import DISTANCE, EXTRA_COUNTDOWN, Scheduler
 from hsr_nous.sim_schema.actor import Actor, StatBlock
+from tests._builders import engine_of_parts
 from tests._scheduler_debug import current_av
 
 
@@ -56,7 +57,6 @@ class TestDistanceModel:
 class TestSpeedBuffWiring:
     def test_speed_buff_actually_changes_action_order(self):
         """速度 buff（modifier）挂上后，行动序真实改变（接线验证，历史死代码修复）."""
-        from hsr_nous.sim.engine import CombatEngine
         from hsr_nous.sim.pipeline import MODE_EXPECTED
         from hsr_nous.sim.policy_api import ScriptedPolicy
         from hsr_nous.sim.state import Modifier
@@ -70,9 +70,9 @@ class TestSpeedBuffWiring:
                        damage_type="fire", scaling=[{"atk": 1.0}], toughness_dmg=0)
         enc = Encounter(encounter_id="t", name="t", actors=[hero, dummy],
                         termination=TerminationConfig(mode="fixed_av", max_action_value=400))
-        eng = CombatEngine(enc, actions_by_actor={"h": [basic]},
-                           policy=ScriptedPolicy(rotation=["basic"]), mode=MODE_EXPECTED,
-                           initial_sp=10, initial_energy_ratio=0.0)
+        eng = engine_of_parts(enc, actions_by_actor={"h": [basic]},
+                              policy=ScriptedPolicy(rotation=["basic"]), mode=MODE_EXPECTED,
+                              initial_sp=10, initial_energy_ratio=0.0)
         eng.setup()
         eng._apply_modifier(eng.state.actors["h"], Modifier(
             modifier_id="SPD_UP", name="加速", modifier_type="buff", duration=0,
@@ -88,9 +88,9 @@ class TestSpeedBuffWiring:
         # 对照组：无 buff 按面板 100 速（100 间隔）
         enc2 = Encounter(encounter_id="t2", name="t2", actors=[_actor("h", 100), dummy],
                          termination=TerminationConfig(mode="fixed_av", max_action_value=400))
-        eng2 = CombatEngine(enc2, actions_by_actor={"h": [basic]},
-                            policy=ScriptedPolicy(rotation=["basic"]), mode=MODE_EXPECTED,
-                            initial_sp=10, initial_energy_ratio=0.0)
+        eng2 = engine_of_parts(enc2, actions_by_actor={"h": [basic]},
+                               policy=ScriptedPolicy(rotation=["basic"]), mode=MODE_EXPECTED,
+                               initial_sp=10, initial_energy_ratio=0.0)
         eng2.setup()
         state2 = eng2.run()
         avs2 = [float(l.split(":")[0].replace("AV", ""))
@@ -187,7 +187,6 @@ class TestUndoGaugeResetGuard:
     def test_cancel_recovery_without_delay_not_truncated(self):
         """引擎级回归：韧性恢复被 cancel 且 hook 无推条——旧实现同一时刻无限重弹
         直撞 MAX_TURNS（truncated 毒数据）；护栏后按行动被消耗跳过，局正常终止."""
-        from hsr_nous.sim.engine import CombatEngine
         from hsr_nous.sim.pipeline import MODE_EXPECTED
         from hsr_nous.sim.policy_api import ScriptedPolicy
         from hsr_nous.sim_schema.action import Action
@@ -200,9 +199,9 @@ class TestUndoGaugeResetGuard:
                        damage_type="fire", scaling=[{"atk": 1.0}], toughness_dmg=0)
         enc = Encounter(encounter_id="t", name="t", actors=[hero, dummy],
                         termination=TerminationConfig(mode="fixed_av", max_action_value=250))
-        eng = CombatEngine(enc, actions_by_actor={"h": [basic]},
-                           policy=ScriptedPolicy(rotation=["basic"]), mode=MODE_EXPECTED,
-                           initial_sp=10, initial_energy_ratio=0.0)
+        eng = engine_of_parts(enc, actions_by_actor={"h": [basic]},
+                              policy=ScriptedPolicy(rotation=["basic"]), mode=MODE_EXPECTED,
+                              initial_sp=10, initial_energy_ratio=0.0)
         eng.setup()
         eng.state.actors["e"].broken = True
         # 恒 cancel 且无推条的退化 hook（cancel 恢复未配 delay 的最小复现）

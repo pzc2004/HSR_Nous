@@ -8,10 +8,9 @@ from __future__ import annotations
 
 import math
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED, MODE_ROLL
 
+from tests._builders import compile_parts, engine_of
 from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
 _STAGE = {"stage": {"stage_id": "s", "enemies": [
@@ -25,8 +24,8 @@ _BUILD = {"build": {"team": [{"character_template": "999908", "level": 80}],
 
 
 def _engine(mode, seed=None):
-    eng = CombatEngine.from_compiled(
-        compile_encounter(_BUILD, _STAGE, template_roots=TEST_TEMPLATE_ROOTS),
+    eng = engine_of(
+        compile_parts(_BUILD, _STAGE, template_roots=TEST_TEMPLATE_ROOTS),
         mode=mode, seed=seed, initial_energy_ratio=0.0)
     eng.setup()
     return eng

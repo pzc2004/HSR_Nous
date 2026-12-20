@@ -7,12 +7,12 @@ from __future__ import annotations
 
 import math
 
-from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.policy_api import ScriptedPolicy
 from hsr_nous.sim_schema.action import Action
 from hsr_nous.sim_schema.actor import Actor, StatBlock
 from hsr_nous.sim_schema.encounter import Encounter, TerminationConfig
+from tests._builders import engine_of_parts
 
 
 def _phainon():
@@ -42,9 +42,9 @@ def _engine(av=100.0):
     basic, boss_atk, final = _actions()
     enc = Encounter(encounter_id="t", name="t", actors=[_phainon(), _boss()],
                     termination=TerminationConfig(mode="fixed_av", max_action_value=av))
-    eng = CombatEngine(enc, actions_by_actor={"1408": [basic], "boss": [boss_atk]},
-                       policy=ScriptedPolicy(rotation=["basic"]), mode=MODE_EXPECTED,
-                       initial_sp=10, initial_energy_ratio=0.0)
+    eng = engine_of_parts(enc, actions_by_actor={"1408": [basic], "boss": [boss_atk]},
+                          policy=ScriptedPolicy(rotation=["basic"]), mode=MODE_EXPECTED,
+                          initial_sp=10, initial_energy_ratio=0.0)
     eng.setup()
 
     # 140805 免死机制 hook：每变身一次（v1 假设次数）

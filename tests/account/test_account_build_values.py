@@ -5,7 +5,7 @@ from hsr_nous.account.showcase import _to_character
 from hsr_nous.adapters.account_adapter import account_character_to_member
 from hsr_nous.sim.compile.build_compiler import BuildCompiler
 from hsr_nous.sim_schema.actor import StatBlock
-from tests.account.test_account_showcase import _canned
+from tests._account_showcase import canned
 
 
 def _member(tmp_path):
@@ -15,7 +15,7 @@ def _member(tmp_path):
     (root / "characters" / "1313_test.yaml").write_text("actor_id: '1313'\n", encoding="utf-8")
     (root / "light_cones" / "23049_test.yaml").write_text("light_cone_id: '23049'\n", encoding="utf-8")
     member, dropped = account_character_to_member(
-        _to_character(_canned()["characters"][0]), library_root=root)
+        _to_character(canned()["characters"][0]), library_root=root)
     assert dropped == []
     return member
 

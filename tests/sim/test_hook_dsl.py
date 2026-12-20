@@ -8,9 +8,8 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
+from tests._builders import compile_parts, engine_of, engine_of_parts
 from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
 
@@ -22,8 +21,8 @@ def engine_factory():
         "termination": {"mode": "fixed_av", "max_action_value": 1600}}}
 
     def make(seed_offset=0.0, policy_action="skill"):
-        eng = CombatEngine.from_compiled(
-            compile_encounter(
+        eng = engine_of(
+            compile_parts(
                 {"build": {"team": [{"character_template": "1408", "level": 80}],
                            "policy": {"name": "p", "action_rules": [
                                {"condition": "true", "action": policy_action, "priority": 0}]}}},
@@ -93,7 +92,7 @@ class TestHookDsl:
         transform_av = next(l.split(":")[0] for l in log if "进入形态 卡厄斯兰那" in l)
         assert not any(l.startswith(transform_av) and "黎明创世，地辟天开" in l for l in log), (
             f"回合消耗协议失效：变身当动（{transform_av}）仍执行了基础战技")
-        # 战斗照常走完（倒计时回合/最后一击在案）
+        # 战斗照常走完（倒计时回合/最后一击有记录）
         assert any("最后一击" in l or "退出形态" in l for l in log)
 
 
@@ -112,8 +111,8 @@ def test_after_apply_modifier_payload_carries_type_and_stat():
                   stats=StatBlock(hp=1e9, spd=100, max_toughness=120.0, weakness=["fire"]))
     enc = Encounter(encounter_id="t", name="t", actors=[hero, enemy],
                     termination=TerminationConfig(mode="fixed_av", max_action_value=50))
-    eng = CombatEngine(enc, actions_by_actor={}, mode=MODE_EXPECTED,
-                       initial_sp=10, initial_energy_ratio=0.0)
+    eng = engine_of_parts(enc, actions_by_actor={}, mode=MODE_EXPECTED,
+                          initial_sp=10, initial_energy_ratio=0.0)
     eng.setup()
     seen = []
     eng.bus.subscribe("after_apply_modifier", lambda et, p, ctx: seen.append(p))
@@ -155,8 +154,8 @@ def test_immediate_action_and_grant_extra_turn_resolve_event_target():
                   stats=StatBlock(hp=1e9, spd=80, max_toughness=120.0, weakness=["physical"]))
     enc = Encounter(encounter_id="t", name="t", actors=[sunday, phainon, enemy],
                     termination=TerminationConfig(mode="fixed_av", max_action_value=500))
-    eng = CombatEngine(enc, actions_by_actor={}, mode=MODE_EXPECTED,
-                       initial_sp=3, initial_energy_ratio=0.0)
+    eng = engine_of_parts(enc, actions_by_actor={}, mode=MODE_EXPECTED,
+                          initial_sp=3, initial_energy_ratio=0.0)
     eng.setup()
     st = eng.state.actors["1313"]
     payload = {"target": "1408", "source": "1313", "action_id": "131302"}
@@ -204,8 +203,8 @@ def test_banished_units_frozen_no_hooks_no_ult():
                  target_type="aoe", damage_type="fire", scaling=[{"atk": 1.0}], energy_cost=50)
     enc = Encounter(encounter_id="t", name="t", actors=[hero, ally, enemy],
                     termination=TerminationConfig(mode="fixed_av", max_action_value=500))
-    eng = CombatEngine(enc, actions_by_actor={"ally": [ult]}, mode=MODE_EXPECTED,
-                       initial_sp=3, initial_energy_ratio=0.0)
+    eng = engine_of_parts(enc, actions_by_actor={"ally": [ult]}, mode=MODE_EXPECTED,
+                          initial_sp=3, initial_energy_ratio=0.0)
     eng.setup()
     st = eng.state.actors["ally"]
     # 双 hook：能量 hook（放逐应冻结）+ 资源 hook（军功充能族，放逐照跑）
@@ -250,8 +249,8 @@ def test_emit_hooks_condition_snapshot_no_chain_trigger():
                   stats=StatBlock(hp=1e9, spd=80, max_toughness=120.0, weakness=["fire"]))
     enc = Encounter(encounter_id="t", name="t", actors=[hero, enemy],
                     termination=TerminationConfig(mode="fixed_av", max_action_value=50))
-    eng = CombatEngine(enc, actions_by_actor={}, mode=MODE_EXPECTED,
-                       initial_sp=3, initial_energy_ratio=0.0)
+    eng = engine_of_parts(enc, actions_by_actor={}, mode=MODE_EXPECTED,
+                          initial_sp=3, initial_energy_ratio=0.0)
     eng.setup()
     eng._compiled_hooks = [
         types.SimpleNamespace(   # 分支1：给目标挂 X（无条件的先行分支）
@@ -292,8 +291,8 @@ def test_has_modifier_self_namespace_resolves_to_owner():
                   stats=StatBlock(hp=1e9, spd=80, max_toughness=120.0, weakness=["fire"]))
     enc = Encounter(encounter_id="t", name="t", actors=[hero, enemy],
                     termination=TerminationConfig(mode="fixed_av", max_action_value=50))
-    eng = CombatEngine(enc, actions_by_actor={}, mode=MODE_EXPECTED,
-                       initial_sp=3, initial_energy_ratio=0.0)
+    eng = engine_of_parts(enc, actions_by_actor={}, mode=MODE_EXPECTED,
+                          initial_sp=3, initial_energy_ratio=0.0)
     eng.setup()
     st = eng.state.actors["hero"]
     ctx = eng._hook_ctx(st, {})
@@ -328,8 +327,8 @@ def test_kill_target_enemy_wipe_and_party_wipe_universal():
     # 对面全灭判停：kill_target 无 AV 预算——杀完即终局（fixed_av 800 曾把变身局掐死在半路）
     enc = Encounter(encounter_id="t", name="t", actors=[hero, weak_enemy],
                     termination=TerminationConfig(mode="kill_target"))
-    eng = CombatEngine(enc, actions_by_actor={"hero": [basic]}, mode=MODE_EXPECTED,
-                       initial_sp=3, initial_energy_ratio=0.0)
+    eng = engine_of_parts(enc, actions_by_actor={"hero": [basic]}, mode=MODE_EXPECTED,
+                          initial_sp=3, initial_energy_ratio=0.0)
     state = eng.run()
     assert state.actors["e1"].alive is False
     assert eng._should_terminate() is True
@@ -339,8 +338,8 @@ def test_kill_target_enemy_wipe_and_party_wipe_universal():
                  stats=StatBlock(hp=1e12, spd=80, max_toughness=120.0, weakness=["physical"]))
     enc2 = Encounter(encounter_id="t2", name="t2", actors=[hero, tank],
                      termination=TerminationConfig(mode="kill_target"))
-    eng2 = CombatEngine(enc2, actions_by_actor={"hero": [basic]}, mode=MODE_EXPECTED,
-                        initial_sp=3, initial_energy_ratio=0.0)
+    eng2 = engine_of_parts(enc2, actions_by_actor={"hero": [basic]}, mode=MODE_EXPECTED,
+                           initial_sp=3, initial_energy_ratio=0.0)
     eng2.setup()
     eng2.state.clock = 100000.0   # 远超任何 AV 预算
     assert eng2._should_terminate() is False
@@ -348,8 +347,8 @@ def test_kill_target_enemy_wipe_and_party_wipe_universal():
     # 我方全灭通则：角色阵亡（任何模式）→ 终局（放逐不算死——白厄 solo 期不误判）
     enc3 = Encounter(encounter_id="t3", name="t3", actors=[hero, tank],
                      termination=TerminationConfig(mode="kill_target"))
-    eng3 = CombatEngine(enc3, actions_by_actor={"hero": [basic]}, mode=MODE_EXPECTED,
-                        initial_sp=3, initial_energy_ratio=0.0)
+    eng3 = engine_of_parts(enc3, actions_by_actor={"hero": [basic]}, mode=MODE_EXPECTED,
+                           initial_sp=3, initial_energy_ratio=0.0)
     eng3.setup()
     st = eng3.state.actors["hero"]
     st.current_hp = 0.0
@@ -360,14 +359,11 @@ def test_kill_target_enemy_wipe_and_party_wipe_universal():
 def test_cerydra_surprise_skill_duplication():
     """奇袭战技复制（刻律德菈爵位机制核心，实锤）：
     军功充能≥6 + 军功持有者放战技 → $event.action_id 动态复刻（持有者再放一次），
-    随后消耗 6 充能；insert 闸防奇袭套娃；普攻/战技充能恢复（141204 天赋在案）。"""
-    import yaml
-
+    随后消耗 6 充能；insert 闸防奇袭套娃；普攻/战技充能恢复（141204 天赋有记录）。"""
     from tests._data_env import data_skip_reason, starrailres_available
     if not starrailres_available():
         pytest.skip(data_skip_reason())  # 依赖 data/ 下 1412 模板（gitignored）
 
-    from hsr_nous.sim.compile import compile_encounter
     from hsr_nous.sim.state import Modifier
 
     build = {"build": {"team": [{"character_template": "1412", "level": 80},
@@ -378,8 +374,8 @@ def test_cerydra_surprise_skill_duplication():
         {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100,
          "max_toughness": 9999, "weakness": ["physical"]}],
         "termination": {"mode": "fixed_av", "max_action_value": 400}}}
-    eng = CombatEngine.from_compiled(
-        compile_encounter(build, stage, template_roots=TEST_TEMPLATE_ROOTS),
+    eng = engine_of(
+        compile_parts(build, stage, template_roots=TEST_TEMPLATE_ROOTS),
         mode=MODE_EXPECTED, initial_energy_ratio=0.0)
     eng.setup()
     st_cyd = eng.state.actors["1412"]
@@ -467,8 +463,8 @@ def test_gain_energy_event_channel_and_target_namespace():
                           "scaling": [{"atk": 1.0}], "toughness_dmg": 10}]},
         ], "policy": {"name": "p", "action_rules": [
             {"condition": "true", "action": "basic", "priority": 0}]}}}
-        eng = CombatEngine.from_compiled(
-            compile_encounter(build, stage, template_roots=TEST_TEMPLATE_ROOTS),
+        eng = engine_of(
+            compile_parts(build, stage, template_roots=TEST_TEMPLATE_ROOTS),
             mode=MODE_EXPECTED, initial_energy_ratio=0.0)
         eng.setup()
         eng.state.actors["999901"].current_energy = 100.0   # 满能即放
@@ -571,7 +567,7 @@ class TestRemoveModifierFilter:
 
 class TestRemoveModifierMaxCount:
     """remove_modifier max_count（逐目标 LIFO 按数截断——丹恒•腾荒 141404 龙灵
-    "解除我方全体的 1 个负面效果"族首实例，2026-09-08 收编）."""
+    "解除我方全体的 1 个负面效果"族首实例，2026-09-08 加入）."""
 
     def _apply(self, eng, st, mid, mtype, **kw):
         from hsr_nous.sim.state import Modifier
@@ -628,7 +624,7 @@ class TestRemoveModifierMaxCount:
 
 
 # ---------------------------------------------------------------------------
-# 昔涟 1415 依赖原语簇（2026-09-07 收编）：activate_ultimate / 真伤 category /
+# 昔涟 1415 依赖原语簇（2026-09-07 加入）：activate_ultimate / 真伤 category /
 # gain_resource source 覆写 / max_hp_of / 永续形态入口 / ult_consume_amount
 # ---------------------------------------------------------------------------
 
@@ -650,9 +646,9 @@ def _au_engine(*, resource_decls=None):
     actions = {"ally": [Action(action_id="ally_ult", name="队友大", action_type="ultimate",
                                target_type="single", damage_type="physical",
                                scaling=[{"atk": 1.0}], energy_cost=120)]}
-    eng = CombatEngine(enc, actions_by_actor=actions, policy=ScriptedPolicy(),
-                       mode=MODE_EXPECTED, seed=None, initial_sp=10,
-                       initial_energy_ratio=0.0, resource_decls=resource_decls or {})
+    eng = engine_of_parts(enc, actions_by_actor=actions, policy=ScriptedPolicy(),
+                          mode=MODE_EXPECTED, seed=None, initial_sp=10,
+                          initial_energy_ratio=0.0, resource_decls=resource_decls or {})
     eng.setup()
     return eng
 
@@ -763,7 +759,7 @@ class TestPermanentStateEntry:
 
 
 class TestUltimateFiresOnAction:
-    """终结技施放成功也发 on_action（官方 "uses an ability" 含终结技三层措辞在案）.
+    """终结技施放成功也发 on_action（官方 "uses an ability" 含终结技三层措辞已核对）.
 
     钉：恰好一次（不双发）、形状对齐常态行动、序 = 先 on_action 后 on_ultimate、
     activate_ultimate 免费激活同发、入口变身技同口径、变身被拒两事件都不发。
@@ -1342,7 +1338,7 @@ class TestGainResourceSourceAndMaxHpOf:
 
 
 # ---------------------------------------------------------------------------
-# hook deal_damage 伪行动类别声明槽 "dot"（2026-09-22 收编——桑博 1108 风化 tick
+# hook deal_damage 伪行动类别声明槽 "dot"（2026-09-22 加入——桑博 1108 风化 tick
 # 族对拍钓出：hook 承载 DoT tick 缺省 follow_up 桶路由，吃不到 dot_dmg_boost 桶）
 # ---------------------------------------------------------------------------
 class TestDotActionType:
@@ -1350,7 +1346,7 @@ class TestDotActionType:
     f"{action_type}_dmg_boost" 读 dot_dmg_boost 桶（「持续伤害提高」），攻击侧池
     与声明式 dot_tick 增伤合成同口径（all + 元素 + dot 桶加算）；命中域 event_ctx
     携带 "dot" 与声明式 DoT 通道同字面值。边界：暴击口径不变（事件承载含期望暴击
-    ——R-SV1/R-KF3 在案结构差，官方 DoT 不暴击，待迁移声明式通道后统一）；
+    ——R-SV1/R-KF3 既有结构差，官方 DoT 不暴击，待迁移声明式通道后统一）；
     一次性结算读现值（非施加-跳伤模型，快照切分不适用）."""
 
     @staticmethod
@@ -1408,7 +1404,7 @@ class TestDotActionType:
         assert math.isclose(node["resMulti"], 1.0, rel_tol=1e-9)
         assert math.isclose(node["baseUniversalMulti"], 0.9, rel_tol=1e-9)
         assert math.isclose(node["critMulti"], 1.025, rel_tol=1e-9), (
-            "事件承载含期望暴击（R-SV1/R-KF3 在案口径——dot 声明不改暴击）")
+            "事件承载含期望暴击（R-SV1/R-KF3 既有口径——dot 声明不改暴击）")
         assert node["isCrit"] is False
 
     def test_dot_action_type_compile_gate(self):

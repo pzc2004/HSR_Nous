@@ -88,13 +88,13 @@ def test_golden_herta_zero_anomalies(optimizer_driver, tmp_path):
         assert r["ratio"] == pytest.approx(1.0, abs=1e-3)
     report = json.loads((tmp_path / "oracle_report.json").read_text(encoding="utf-8"))
     assert report["conditionals_effective"]["enemyHpGte50"] is False, (
-        "生效开关回显落报告（过堂判读口径）")
+        "生效开关回显落报告（人工判读口径）")
 
 
 def test_anomaly_detected_known_divergence(optimizer_driver, tmp_path):
     """异常检出：techniqueBuff 钉 true（我方场景无秘技装填，对方 ATK+40%）——
     各行 anomaly 恰 ≈×1.4；threshold 可配：threshold=2.0 时同场 0 异常。
-    （D1 已于 2026-09-23 收编——敌态对齐后双方全等，不再作异常样例。）"""
+    （D1 已于 2026-09-23 修复——敌态对齐后双方全等，不再作异常样例。）"""
     pins = {**_NEUTRAL_PINS, "techniqueBuff": True}
     s = generate_report("1013", HERTA_TPL, _HERTA_OFFICIAL, tmp_path / "a",
                         conditionals=pins)
@@ -198,7 +198,7 @@ def test_dag_integration_oracle_report(optimizer_driver, tmp_path):
     assert "oracle_report" in out and "finalize" in out, "对拍节点在运行图且不阻塞 finalize"
     dp = out["oracle_report"]
     assert dp["status"] == "ok" and dp["compared"] == 3
-    assert dp["anomalies"] >= 1, "对方 defaults 非中性（D1/D2 在案结构差）——异常如实标红"
+    assert dp["anomalies"] >= 1, "对方 defaults 非中性（D1/D2 已知结构差）——异常如实标红"
     fin = out["finalize"]
     assert fin["oracle"]["status"] == "ok" and fin["oracle"]["anomalies"] == dp["anomalies"]
     assert Path(fin["oracle"]["report"]).is_file(), "报告全文落 run 目录"

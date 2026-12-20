@@ -1,7 +1,8 @@
 """DebugController 调试控制器：单步/断点/检视/快照 + step/run 等价性."""
 
-from hsr_nous.sim import CombatEngine, DebugController, ScriptedPolicy, MODE_EXPECTED
+from hsr_nous.sim import DebugController, ScriptedPolicy, MODE_EXPECTED
 from hsr_nous.sim_schema import Action, Actor, Encounter, StatBlock, TerminationConfig
+from tests._builders import engine_of_parts
 
 
 def _build_engine(seed=42):
@@ -14,9 +15,9 @@ def _build_engine(seed=42):
                    target_type="single", damage_type="thunder", scaling=[{"atk": 1.0}])
     enc = Encounter(encounter_id="test", name="单体假人", actors=[hero, enemy],
                     termination=TerminationConfig(mode="fixed_av", max_action_value=150))
-    return CombatEngine(enc, actions_by_actor={"hero": [basic]},
-                        policy=ScriptedPolicy(rotation=["basic"]),
-                        mode=MODE_EXPECTED, seed=seed, initial_energy_ratio=0.0)
+    return engine_of_parts(enc, actions_by_actor={"hero": [basic]},
+                           policy=ScriptedPolicy(rotation=["basic"]),
+                           mode=MODE_EXPECTED, seed=seed, initial_energy_ratio=0.0)
 
 
 def _run_out(debug: DebugController) -> None:
@@ -195,9 +196,9 @@ def _build_two_enemy_engine(seed=42):
                    target_type="single", damage_type="thunder", scaling=[{"atk": 1.0}])
     enc = Encounter(encounter_id="t2", name="双怪", actors=[hero, e1, e2],
                     termination=TerminationConfig(mode="fixed_av", max_action_value=150))
-    return CombatEngine(enc, actions_by_actor={"hero": [basic]},
-                        policy=ScriptedPolicy(rotation=["basic"]),
-                        mode=MODE_EXPECTED, seed=seed, initial_energy_ratio=0.0)
+    return engine_of_parts(enc, actions_by_actor={"hero": [basic]},
+                           policy=ScriptedPolicy(rotation=["basic"]),
+                           mode=MODE_EXPECTED, seed=seed, initial_energy_ratio=0.0)
 
 
 class TestTargetDecisionLog:

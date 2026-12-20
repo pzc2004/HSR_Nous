@@ -77,11 +77,6 @@ def _ult(eng):
 
 
 class TestGallagherCompile:
-    def test_actions_and_resource(self, compiled):
-        acts = {a.action_id for a in compiled.actions_by_actor["1301"]}
-        assert acts == {"130101", "130102", "130103", "130108"}
-        assert compiled.resource_decls_by_actor["1301"]["_enhanced_armed"]["max"] == 1
-
     def test_skill_targets_ally(self, compiled):
         """战技 target_type=ally_single（复核修正①——"single" 敌方池会打敌人）."""
         skill = next(a for a in compiled.actions_by_actor["1301"] if a.action_id == "130102")

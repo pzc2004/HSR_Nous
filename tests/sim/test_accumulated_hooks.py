@@ -8,11 +8,10 @@ from __future__ import annotations
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
 from hsr_nous.sim.compile.build_compiler import BuildCompiler
-from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
 
+from tests._builders import compile_parts, engine_of, engine_of_parts
 from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
 
@@ -68,8 +67,8 @@ def _engine():
         {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 50,
          "max_toughness": 9999, "weakness": ["physical"]}],
         "termination": {"mode": "fixed_av", "max_action_value": 70}}}
-    eng = CombatEngine.from_compiled(
-        compile_encounter(build, stage, template_roots=TEST_TEMPLATE_ROOTS),
+    eng = engine_of(
+        compile_parts(build, stage, template_roots=TEST_TEMPLATE_ROOTS),
         mode=MODE_EXPECTED, initial_energy_ratio=0.0)
     eng.setup()
     return eng
@@ -95,7 +94,7 @@ class TestAccumulatedRuntime:
         hp_hero_before = hero.current_hp
         hp_memo_before = memo.current_hp
         # 无 flush：不结算（忆灵不抢跑）
-        eng._hooks._flush_accumulated  # noqa: B018（存在性钉；不得提前结算）
+        assert callable(eng._hooks._flush_accumulated), "存在性钉；不得提前结算"
         assert hero.current_hp == hp_hero_before and memo.current_hp == hp_memo_before
         # flush：聚合治疗一次——targets 首现序去重且不含忆灵自身
         healed = []
@@ -132,9 +131,9 @@ class TestAccumulatedRuntime:
         ]
         enc = Encounter(encounter_id="t", name="t", actors=actors,
                         termination=TerminationConfig(mode="fixed_av", max_action_value=70))
-        eng = CombatEngine(enc, actions_by_actor={}, policy=ScriptedPolicy(),
-                           mode=MODE_EXPECTED, seed=None, initial_sp=10,
-                           initial_energy_ratio=0.0)
+        eng = engine_of_parts(enc, actions_by_actor={}, policy=ScriptedPolicy(),
+                              mode=MODE_EXPECTED, seed=None, initial_sp=10,
+                              initial_energy_ratio=0.0)
         eng._compiled_hooks = out
         eng.setup()
         _hp_down(eng, "hero", 400.0)

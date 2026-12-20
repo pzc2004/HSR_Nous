@@ -11,12 +11,11 @@ import math
 
 import pytest
 
-from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_ROLL
 from hsr_nous.sim.policy_api import ScriptedPolicy
-from hsr_nous.sim_schema.action import Action
 from hsr_nous.sim_schema.actor import Actor, StatBlock
 from hsr_nous.sim_schema.encounter import Cycle, Encounter, TerminationConfig
+from tests._builders import engine_of_parts
 
 
 def _ally(actor_id: str = "h", name: str = "实验员"):
@@ -40,9 +39,9 @@ def _engine(cycle=None, waves=None, seed=None):
     enc = Encounter(encounter_id="t", name="t", actors=[_ally(), _enemy("e1")],
                     termination=TerminationConfig(mode="fixed_av", max_action_value=10000),
                     cycle=cycle)
-    eng = CombatEngine(enc, policy=ScriptedPolicy(rotation=["basic"]), mode=MODE_ROLL,
-                       seed=seed, initial_sp=10, initial_energy_ratio=0.0,
-                       wave_enemies=waves or {})
+    eng = engine_of_parts(enc, policy=ScriptedPolicy(rotation=["basic"]), mode=MODE_ROLL,
+                          seed=seed, initial_sp=10, initial_energy_ratio=0.0,
+                          wave_enemies=waves or {})
     eng.setup()
     return eng
 

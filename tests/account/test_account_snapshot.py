@@ -188,7 +188,6 @@ def test_adapter_dropped_is_loud():
 def test_env_autoload_from_repo_root(monkeypatch, tmp_path):
     """仓库根 .env 自动加载（tmp 隔离，伪造凭证，不触真实 getFp）。"""
     from hsr_nous.account import client as account_client
-    from hsr_nous.common import paths as common_paths
 
     for name in ("HSR_NOUS_HOYO_LTUID", "HSR_NOUS_HOYO_LTOKEN", "HSR_NOUS_HOYO_SERVER"):
         monkeypatch.delenv(name, raising=False)

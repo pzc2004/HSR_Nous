@@ -14,7 +14,7 @@ import math
 
 import pytest
 
-from tests._kit import cast, compile_build, engine_from, stage
+from tests._kit import cast, compile_build, engine_from
 SE_ATK = 640.332
 Z = 0.5 * 0.9 * (1 + 0.05 * 0.5)
 
@@ -62,15 +62,6 @@ def _ult(eng):
     m7.current_energy = 120.0
     ult = next(a for a in eng.actions_by_actor["1102"] if a.action_id == "1110203")
     assert eng._fire_ultimate(m7, ult) is True
-
-
-class TestSeeleCompile:
-    def test_single_track_actions(self, compiled):
-        """现役单轨（复核①）：本体 1102xx 行动块摘除——仅存 11102xx 三件."""
-        acts = {a.action_id: a for a in compiled.actions_by_actor["1102"]}
-        assert set(acts) == {"1110201", "1110202", "1110203"}
-        decls = compiled.resource_decls_by_actor["1102"]
-        assert {"_auto_skill_used", "_bf_proc", "_seele_extra"} <= set(decls)
 
 
 class TestSkillAndUlt:

@@ -21,8 +21,6 @@ import math
 import operator
 import random
 
-import pytest
-
 from hsr_nous.sim.compile.expr_compiler import ExprCompiler
 from hsr_nous.sim.pipeline import MODE_EXPECTED, MODE_ROLL, SettlementPipeline
 from hsr_nous.sim.state import BREAK_DOT_ID_PREFIX, ActorState, Modifier

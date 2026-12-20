@@ -1,15 +1,13 @@
 """补 1+2：debuff_immune 免疫控制 + on_become_target（140804 获火种/队友暴伤）."""
 from __future__ import annotations
 
-import math
-
-from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.policy_api import ScriptedPolicy
 from hsr_nous.sim.state import Modifier, StateConfig
 from hsr_nous.sim_schema.action import Action
 from hsr_nous.sim_schema.actor import Actor, StatBlock
 from hsr_nous.sim_schema.encounter import Encounter, TerminationConfig
+from tests._builders import engine_of_parts
 
 
 def _phainon():
@@ -32,8 +30,8 @@ class TestDebuffImmune:
         """形态内（grants_immune=[control]）：freeze 硬拒；普通 debuff 照挂；退出后可挂."""
         enc = Encounter(encounter_id="t", name="t", actors=[_phainon(), _monster()],
                         termination=TerminationConfig(mode="fixed_av", max_action_value=50))
-        eng = CombatEngine(enc, actions_by_actor={}, policy=ScriptedPolicy(),
-                           mode=MODE_EXPECTED)
+        eng = engine_of_parts(enc, actions_by_actor={}, policy=ScriptedPolicy(),
+                              mode=MODE_EXPECTED)
         eng.setup()
         st = eng.state.actors["1408"]
         eng.enter_state(st, StateConfig(state="khaslana", grants_immune=["control"]))
@@ -61,9 +59,9 @@ class TestBecomeTarget:
         from hsr_nous.sim.engine import CompiledPolicyRuntime
         enc = Encounter(encounter_id="t", name="t", actors=[_phainon(), _ally(), _monster()],
                         termination=TerminationConfig(mode="fixed_av", max_action_value=130))
-        eng = CombatEngine(enc, actions_by_actor={"ally": [buff], "e1": [bite]},
-                           policy=ScriptedPolicy(rotation=["skill"]), mode=MODE_EXPECTED,
-                           initial_sp=10)
+        eng = engine_of_parts(enc, actions_by_actor={"ally": [buff], "e1": [bite]},
+                              policy=ScriptedPolicy(rotation=["skill"]), mode=MODE_EXPECTED,
+                              initial_sp=10)
         # 队友 buff 目标选攻击最低者（白厄 582 < 队友 2000）
         eng.decision = CompiledPolicyRuntime(CompiledPolicy(
             name="t", action_rules=(),

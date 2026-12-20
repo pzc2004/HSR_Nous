@@ -3,13 +3,13 @@ from __future__ import annotations
 
 import math
 
-from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.policy_api import ScriptedPolicy
 from hsr_nous.sim.state import Modifier
 from hsr_nous.sim_schema.action import Action
 from hsr_nous.sim_schema.actor import Actor, StatBlock
 from hsr_nous.sim_schema.encounter import Encounter, TerminationConfig
+from tests._builders import engine_of_parts
 
 
 def _actor(aid, spd, atk=1000):
@@ -30,9 +30,9 @@ def _engine():
     ally = _actor("a", 80)
     enc = Encounter(encounter_id="t", name="t", actors=[ruan_mei, ally, _dummy()],
                     termination=TerminationConfig(mode="fixed_av", max_action_value=250))
-    eng = CombatEngine(enc, actions_by_actor={"rm": [basic], "a": [basic]},
-                       policy=ScriptedPolicy(rotation=["basic"]), mode=MODE_EXPECTED,
-                       initial_sp=10, initial_energy_ratio=0.0)
+    eng = engine_of_parts(enc, actions_by_actor={"rm": [basic], "a": [basic]},
+                          policy=ScriptedPolicy(rotation=["basic"]), mode=MODE_EXPECTED,
+                          initial_sp=10, initial_energy_ratio=0.0)
     eng.setup()
     # 弦外音：挂阮梅、scope=team（辐射全队）、tick_anchor=阮梅回合开始、duration=2
     eng._apply_modifier(eng.state.actors["rm"], Modifier(

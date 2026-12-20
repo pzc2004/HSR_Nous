@@ -8,15 +8,13 @@ from __future__ import annotations
 
 import math
 
-import pytest
-
-from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.policy_api import ScriptedPolicy
 from hsr_nous.sim.state import Modifier
 from hsr_nous.sim_schema.action import Action
 from hsr_nous.sim_schema.actor import Actor, StatBlock
 from hsr_nous.sim_schema.encounter import Encounter, TerminationConfig
+from tests._builders import engine_of_parts
 
 BASE_PER_TOUGH = 3767.5533 / 10          # super_break_base_multi 系数
 BREAK_DMG = 3767.5533 * 2.0 * 3.0 * 2.0 * 0.5   # 火击破：3767.5533×scaling 2.0×(0.5+100/40)×be 2.0×防御 0.5
@@ -32,9 +30,9 @@ def _engine(hero_stats=None, max_toughness=100):
                                   weakness=["fire"]))
     enc = Encounter(encounter_id="t", name="t", actors=[hero, dummy],
                     termination=TerminationConfig(mode="fixed_av", max_action_value=70))
-    eng = CombatEngine(enc, actions_by_actor={}, policy=ScriptedPolicy(),
-                       mode=MODE_EXPECTED, seed=None, initial_sp=10,
-                       initial_energy_ratio=0.0)
+    eng = engine_of_parts(enc, actions_by_actor={}, policy=ScriptedPolicy(),
+                          mode=MODE_EXPECTED, seed=None, initial_sp=10,
+                          initial_energy_ratio=0.0)
     eng.setup()
     tgt = eng.state.actors["e1"]
     eng.decision.select_target = lambda actor_state, action_type, candidates, engine: (

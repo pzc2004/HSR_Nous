@@ -9,12 +9,13 @@ import math
 import pytest
 
 from hsr_nous.sim.compile.compiled import CompiledPolicy, CompiledPolicyRule
-from hsr_nous.sim.engine import CombatEngine, CompiledPolicyRuntime
+from hsr_nous.sim.engine import CompiledPolicyRuntime
 from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.policy_api import ScriptedPolicy
 from hsr_nous.sim_schema.action import Action
 from hsr_nous.sim_schema.actor import Actor, StatBlock
 from hsr_nous.sim_schema.encounter import Encounter, TerminationConfig
+from tests._builders import engine_of_parts
 
 _HP = {"e1": 1e9, "e2": 5e8, "e3": 2e9}  # e2 最低，e3 最高
 
@@ -39,9 +40,9 @@ def _engine(target_rules, action=None):
     dummies = [_dummy(f"e{i}") for i in (1, 2, 3)]
     enc = Encounter(encounter_id="t", name="t", actors=[_attacker()] + dummies,
                     termination=TerminationConfig(mode="fixed_av", max_action_value=70.0))
-    eng = CombatEngine(enc, actions_by_actor={"atk": [action or _basic()]},
-                       policy=ScriptedPolicy(rotation=["basic"]), mode=MODE_EXPECTED,
-                       initial_sp=10, initial_energy_ratio=0.0)
+    eng = engine_of_parts(enc, actions_by_actor={"atk": [action or _basic()]},
+                          policy=ScriptedPolicy(rotation=["basic"]), mode=MODE_EXPECTED,
+                          initial_sp=10, initial_energy_ratio=0.0)
     eng.decision = CompiledPolicyRuntime(CompiledPolicy(
         name="t", action_rules=(), target_rules=tuple(target_rules), parameters={}))
     eng.setup()
@@ -90,9 +91,9 @@ class TestLowestAtkSelector:
                         actors=[_attacker(), atk_dummy("e1", 500), atk_dummy("e2", 100),
                                 atk_dummy("e3", 200)],
                         termination=TerminationConfig(mode="fixed_av", max_action_value=70.0))
-        eng = CombatEngine(enc, actions_by_actor={"atk": [_basic()]},
-                           policy=ScriptedPolicy(rotation=["basic"]), mode=MODE_EXPECTED,
-                           initial_sp=10, initial_energy_ratio=0.0)
+        eng = engine_of_parts(enc, actions_by_actor={"atk": [_basic()]},
+                              policy=ScriptedPolicy(rotation=["basic"]), mode=MODE_EXPECTED,
+                              initial_sp=10, initial_energy_ratio=0.0)
         eng.decision = CompiledPolicyRuntime(CompiledPolicy(
             name="t", action_rules=(), target_rules=(_rule("lowest_atk"),), parameters={}))
         eng.setup()

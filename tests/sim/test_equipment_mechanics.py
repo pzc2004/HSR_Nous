@@ -10,11 +10,10 @@ import math
 import pytest
 import yaml
 
-from hsr_nous.sim.compile import compile_encounter
 from hsr_nous.sim.compile.build_compiler import BuildCompiler
-from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
 
+from tests._builders import compile_parts, engine_of
 from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
 
@@ -116,8 +115,8 @@ def _run(member, extra_team=None, av=400.0):
         "name": "p", "action_rules": [
             {"condition": "energy >= max_energy", "action": "ultimate", "priority": 90},
             {"condition": "true", "action": "basic", "priority": 0}]}}}
-    eng = CombatEngine.from_compiled(
-        compile_encounter(build, _stage(av), template_roots=TEST_TEMPLATE_ROOTS),
+    eng = engine_of(
+        compile_parts(build, _stage(av), template_roots=TEST_TEMPLATE_ROOTS),
         mode=MODE_EXPECTED, initial_energy_ratio=0.0)
     return eng, eng.run()
 

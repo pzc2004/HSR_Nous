@@ -27,6 +27,7 @@ from hsr_nous.sim_schema.actor import Actor, StatBlock
 from hsr_nous.sim_schema.encounter import Cycle, Encounter, TerminationConfig
 from hsr_nous.sim_schema.templates import RUNTIME_TEMPLATE_ROOT_SPECS, data_root
 from hsr_nous.common.paths import repo_root
+from tests._builders import engine_of_parts
 
 _REPO_ROOT = repo_root()
 
@@ -68,9 +69,9 @@ def _eng(seed: int = 0, *, hero_atk: float = 2000, hero_hp: float = 3000,
     actors = [hero] + list(extra_heroes or []) + [dummy]
     enc = Encounter(encounter_id="t", name="t", actors=actors, cycle=cycle,
                     termination=TerminationConfig(mode=mode, max_action_value=mav))
-    eng = CombatEngine(enc, actions_by_actor=actions,
-                       policy=ScriptedPolicy(rotation=["basic"]), mode=MODE_EXPECTED,
-                       seed=seed, initial_sp=3, initial_energy_ratio=ier)
+    eng = engine_of_parts(enc, actions_by_actor=actions,
+                          policy=ScriptedPolicy(rotation=["basic"]), mode=MODE_EXPECTED,
+                          seed=seed, initial_sp=3, initial_energy_ratio=ier)
     eng.setup()
     return eng
 

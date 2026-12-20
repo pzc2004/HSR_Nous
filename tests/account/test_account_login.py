@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import sys
-from types import SimpleNamespace
 
 from hsr_nous.account import login as login_mod
 from hsr_nous.common import paths as common_paths

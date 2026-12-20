@@ -1,4 +1,4 @@
-"""debuff 判定/计数原语（has_debuff/debuff_count/dot_count）+ 逐目标命中域通道单测与收编件族 e2e.
+"""debuff 判定/计数原语（has_debuff/debuff_count/dot_count）+ 逐目标命中域通道单测与已入库件族 e2e.
 
 引擎通道（2026-09-16）：
 - 三宿主函数（hooks._hook_functions——hook cond / 条件光环 / 目标代数 where 三域同槽，
@@ -22,11 +22,10 @@ import types
 import pytest
 import yaml
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.state import Modifier
 from hsr_nous.sim.target_algebra import eval_algebra
+from tests._builders import compile_parts, engine_of
 from tests._template_materialize import TEST_TEMPLATE_ROOTS
 from hsr_nous.common.paths import repo_root
 
@@ -88,8 +87,8 @@ _STAGE2 = {"stage": {"stage_id": "s", "enemies": [
 
 
 def _make(member, stage=None):
-    eng = CombatEngine.from_compiled(
-        compile_encounter(_build(member), stage or _STAGE, template_roots=TEST_TEMPLATE_ROOTS),
+    eng = engine_of(
+        compile_parts(_build(member), stage or _STAGE, template_roots=TEST_TEMPLATE_ROOTS),
         mode=MODE_EXPECTED, initial_energy_ratio=0.0, initial_sp=3)
     eng.setup()
     return eng
@@ -307,7 +306,7 @@ class TestScopedCrit:
 
 
 # ---------------------------------------------------------------------------
-# ⑤ 收编 e2e：116 幽锁深牢的系囚 4pc（按目标 DoT 数无视防御，6%/个上限 3）
+# ⑤ 已入库件 e2e：116 幽锁深牢的系囚 4pc（按目标 DoT 数无视防御，6%/个上限 3）
 # ---------------------------------------------------------------------------
 class TestRelic116Collected:
     def test_4pc_def_pen_scales_with_dots(self):
@@ -378,7 +377,7 @@ class TestRelic116Collected:
 
 
 # ---------------------------------------------------------------------------
-# ⑥ 收编 e2e：117 死水深潜的先驱 2pc（对负面目标增伤 12%）+ 4pc 暴伤半
+# ⑥ 已入库件 e2e：117 死水深潜的先驱 2pc（对负面目标增伤 12%）+ 4pc 暴伤半
 # ---------------------------------------------------------------------------
 class TestRelic117Collected:
     def test_2pc_dmg_vs_debuffed(self):
@@ -441,7 +440,7 @@ class TestRelic117Collected:
 
 
 # ---------------------------------------------------------------------------
-# ⑦ 收编 e2e：21001 晚安与睡颜（按目标负面数增伤，#1/个上限 3——含持续伤害）
+# ⑦ 已入库件 e2e：21001 晚安与睡颜（按目标负面数增伤，#1/个上限 3——含持续伤害）
 # ---------------------------------------------------------------------------
 class TestLC21001Collected:
     def test_dmg_scales_with_debuffs_s1(self):
@@ -510,7 +509,7 @@ class TestLC21001Collected:
 
 
 # ---------------------------------------------------------------------------
-# ⑧ 收编 e2e：23007 雨一直下暴击半（对 ≥3 负面目标暴击率 +#5）
+# ⑧ 已入库件 e2e：23007 雨一直下暴击半（对 ≥3 负面目标暴击率 +#5）
 # ---------------------------------------------------------------------------
 class TestLC23007Collected:
     def test_crit_rate_vs_3_debuffs_s1(self):
@@ -543,7 +542,7 @@ class TestLC23007Collected:
 
 
 # ---------------------------------------------------------------------------
-# ⑨ 收编 e2e：23020 纯粹思维的洗礼 #2/#3（按敌方负面数加暴伤，#2/个上限 #3=3）
+# ⑨ 已入库件 e2e：23020 纯粹思维的洗礼 #2/#3（按敌方负面数加暴伤，#2/个上限 #3=3）
 # ---------------------------------------------------------------------------
 class TestLC23020Collected:
     def test_crit_dmg_scales_with_debuffs_s1(self):

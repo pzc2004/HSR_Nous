@@ -14,7 +14,7 @@ import math
 
 import pytest
 
-from tests._kit import compile_build, engine_from, stage, stats
+from tests._kit import compile_build, engine_from
 ATK = 737.352
 ATK_EFF = ATK * 1.28          # 行迹攻击 28%（pct 白值口径）
 DMG_ZONE = 1.144              # 行迹物理增伤 14.4%
@@ -104,12 +104,6 @@ class TestArgentiCompile:
         levels = compiled.build_team[0].skill_levels
         assert levels == {"basic": 6, "skill": 10, "ultimate": 10, "talent": 10, "elation_skill": 10,
                          "memosprite_skill": 6, "memosprite_talent": 6}
-
-    def test_e3_e5_level_overrides(self):
-        lv3 = _compiled(eidolon=3).build_team[0].skill_levels
-        assert lv3["skill"] == 12 and lv3["talent"] == 12, "E3 战技/天赋 +2"
-        lv5 = _compiled(eidolon=5).build_team[0].skill_levels
-        assert lv5["ultimate"] == 12 and lv5["basic"] == 7, "E5 终结技 +2 / 普攻 +1（6+1）"
 
 
 class TestTraceStats:

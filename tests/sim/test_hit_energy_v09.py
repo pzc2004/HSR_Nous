@@ -12,12 +12,12 @@ import math
 
 import pytest
 
-from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.policy_api import ScriptedPolicy
 from hsr_nous.sim_schema.action import Action
 from hsr_nous.sim_schema.actor import Actor, StatBlock
 from hsr_nous.sim_schema.encounter import Encounter, TerminationConfig
+from tests._builders import engine_of_parts
 
 
 def _ally(aid="h", taunt=100.0, err=1.0, atk=0.0):
@@ -46,9 +46,9 @@ def _enemy_atk(grant, instances=1, tt="single"):
 def _engine(allies, enemy_act, av=250.0):
     enc = Encounter(encounter_id="t", name="t", actors=list(allies) + [_enemy()],
                     termination=TerminationConfig(mode="fixed_av", max_action_value=av))
-    eng = CombatEngine(enc, actions_by_actor={"e": [enemy_act]},
-                       policy=ScriptedPolicy(rotation=["basic"]), mode=MODE_EXPECTED,
-                       initial_sp=10, initial_energy_ratio=0.0)
+    eng = engine_of_parts(enc, actions_by_actor={"e": [enemy_act]},
+                          policy=ScriptedPolicy(rotation=["basic"]), mode=MODE_EXPECTED,
+                          initial_sp=10, initial_energy_ratio=0.0)
     eng.setup()
     return eng
 
@@ -106,9 +106,9 @@ class TestHitEnergy:
                                                    hp=1e9, atk=100000, spd=50,
                                                    max_toughness=9999, weakness=["fire"]))],
                         termination=TerminationConfig(mode="fixed_av", max_action_value=250))
-        eng = CombatEngine(enc, actions_by_actor={"e": [_enemy_atk(10)]},
-                           policy=ScriptedPolicy(rotation=["basic"]), mode=MODE_EXPECTED,
-                           initial_sp=10, initial_energy_ratio=0.0)
+        eng = engine_of_parts(enc, actions_by_actor={"e": [_enemy_atk(10)]},
+                              policy=ScriptedPolicy(rotation=["basic"]), mode=MODE_EXPECTED,
+                              initial_sp=10, initial_energy_ratio=0.0)
         eng.setup()
         eng._execute_action(eng.state.actors["e"], _enemy_atk(10))
         st = eng.state.actors["h"]

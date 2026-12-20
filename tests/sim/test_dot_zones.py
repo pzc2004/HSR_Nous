@@ -21,6 +21,7 @@ from hsr_nous.sim.state import ActorState, Modifier
 from hsr_nous.sim_schema.action import Action
 from hsr_nous.sim_schema.actor import Actor, StatBlock
 from hsr_nous.sim_schema.encounter import Encounter, TerminationConfig
+from tests._builders import compile_parts, engine_of, engine_of_parts
 
 
 def _src_st(atk: float = 2000.0, **stats) -> ActorState:
@@ -195,8 +196,8 @@ def _engine() -> CombatEngine:
                                   weakness=["fire", "physical"]))
     enc = Encounter(encounter_id="t", name="t", actors=[hero, dummy],
                     termination=TerminationConfig(mode="fixed_av", max_action_value=300))
-    eng = CombatEngine(enc, actions_by_actor={}, policy=ScriptedPolicy(),
-                       mode=MODE_EXPECTED, initial_sp=10, initial_energy_ratio=0.0)
+    eng = engine_of_parts(enc, actions_by_actor={}, policy=ScriptedPolicy(),
+                          mode=MODE_EXPECTED, initial_sp=10, initial_energy_ratio=0.0)
     eng.setup()
     return eng
 
@@ -333,7 +334,7 @@ class TestBleedChain:
                                       weakness=["physical"]))
         enc = Encounter(encounter_id="t", name="t", actors=[hero, dummy],
                         termination=TerminationConfig(mode="fixed_av", max_action_value=300))
-        eng = CombatEngine(enc, actions_by_actor={
+        eng = engine_of_parts(enc, actions_by_actor={
             "hero": [Action(action_id="b", name="普攻", action_type="basic",
                             target_type="single", damage_type="physical",
                             scaling=[{"atk": 1.0}], toughness_dmg=100)]},
@@ -421,7 +422,6 @@ def _expr_dot_mod(pipe: SettlementPipeline, src: ActorState, holder: ActorState,
 
 def _compile_dot_expr(expr_src: str):
     """inline 模板（action apply_modifiers 通道）编译 dot_ratio 表达式——分类/闭合闸全走."""
-    from hsr_nous.sim.compile import compile_encounter
     build = {"build": {"team": [
         {"character_template": "inline", "actor_id": "hero", "name": "测试员", "level": 80,
          "base_stats": {"hp": 5000, "atk": 2000, "spd": 200, "max_energy": 100, "crit_rate": 0.0},
@@ -434,7 +434,7 @@ def _compile_dot_expr(expr_src: str):
         {"actor_id": "e1", "name": "假人", "level": 80, "hp": 1e9, "spd": 100,
          "max_toughness": 9999, "weakness": ["fire"]}],
         "termination": {"mode": "fixed_av", "max_action_value": 300}}}
-    return compile_encounter(build, stage)
+    return compile_parts(build, stage)
 
 
 class TestDotRatioTickExpr:
@@ -546,8 +546,8 @@ class TestDotRatioTickExpr:
         """合法跳伤时求值表达式在 action apply_modifiers 通道编译通过（无需烘焙）——
         经 mark 行动施加（all_enemies）→ 引擎 A 类结算跳伤（min 帽形）."""
         compiled = _compile_dot_expr("min(0.2 * $self.max_hp, 0.25 * $snapshot.atk)")
-        eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED,
-                                         initial_energy_ratio=0.0, initial_sp=5)
+        eng = engine_of(compiled, mode=MODE_EXPECTED,
+                        initial_energy_ratio=0.0, initial_sp=5)
         eng.setup()
         hero_st = eng.state.actors["hero"]
         e1 = eng.state.actors["e1"]

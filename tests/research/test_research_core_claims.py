@@ -2,8 +2,6 @@ from __future__ import annotations
 
 from dataclasses import asdict, replace
 
-import pytest
-
 import hsr_nous.research.core.claims as claims_module
 from hsr_nous.research.core.artifacts import (
     ArtifactStore,

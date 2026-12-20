@@ -9,10 +9,10 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter, desugar, list_sugars
+from hsr_nous.sim.compile import desugar, list_sugars
 from hsr_nous.sim.compile.sugar import SugarError
-from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
+from tests._builders import compile_parts, engine_of
 
 HERO_YAML = {
     "build": {
@@ -58,8 +58,8 @@ STAGE_YAML = {
 class TestCompileEndToEnd:
     def test_template_to_battle_hand_calc(self):
         """模板→编译→执行：134 速两动 × 2025 = 4050（与手写对象路径全等）."""
-        compiled = compile_encounter(HERO_YAML, STAGE_YAML)
-        engine = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED, initial_energy_ratio=0.0)
+        compiled = compile_parts(HERO_YAML, STAGE_YAML)
+        engine = engine_of(compiled, mode=MODE_EXPECTED, initial_energy_ratio=0.0)
         state = engine.run()
         hits = [l for l in state.log if "黄泉" in l and "伤害" in l]
         assert len(hits) == 2, f"134 速 150AV 应两动：{hits}"
@@ -67,7 +67,7 @@ class TestCompileEndToEnd:
 
     def test_compiled_is_frozen(self):
         """编译产物不可变（纯净不变量前提）."""
-        compiled = compile_encounter(HERO_YAML, STAGE_YAML)
+        compiled = compile_parts(HERO_YAML, STAGE_YAML)
         with pytest.raises(Exception):
             compiled.stage.enemies = ()  # type: ignore
 
@@ -76,13 +76,13 @@ class TestCompileEndToEnd:
         第一台 tick 耗尽初始件后，第二台开局 duration 仍为原值."""
         from dataclasses import replace
         from hsr_nous.sim.state import Modifier
-        compiled = compile_encounter(HERO_YAML, STAGE_YAML)
+        compiled = compile_parts(HERO_YAML, STAGE_YAML)
         # 顶层容器只读——"改"编译产物 = replace 产新实例（冻结产物标准手法，
         # __post_init__ 重新包装顶层容器）
         compiled = replace(compiled, modifiers_by_actor={"hero": [Modifier(
             modifier_id="INIT_BUF", name="初始增益", modifier_type="buff",
             duration=2, dispellable=False)]})
-        eng1 = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED, initial_energy_ratio=0.0)
+        eng1 = engine_of(compiled, mode=MODE_EXPECTED, initial_energy_ratio=0.0)
         eng1.setup()
         st1 = eng1.state.actors["hero"]
         assert st1.modifiers["INIT_BUF"] is not compiled.modifiers_by_actor["hero"][0], \
@@ -90,7 +90,7 @@ class TestCompileEndToEnd:
         eng1._tick_modifiers(st1)  # 2→1
         eng1._tick_modifiers(st1)  # 1→0 到期移除
         assert "INIT_BUF" not in st1.modifiers, "第一台已 tick 耗尽初始件"
-        eng2 = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED, initial_energy_ratio=0.0)
+        eng2 = engine_of(compiled, mode=MODE_EXPECTED, initial_energy_ratio=0.0)
         eng2.setup()
         st2 = eng2.state.actors["hero"]
         assert st2.modifiers["INIT_BUF"].duration == 2, \
@@ -101,12 +101,12 @@ class TestCompileEndToEnd:
         致两容器与 compiled 资产共享，一局叠层/动态值流入另一局同 compiled 引擎。"""
         from dataclasses import replace
         from hsr_nous.sim.state import Modifier
-        compiled = compile_encounter(HERO_YAML, STAGE_YAML)
+        compiled = compile_parts(HERO_YAML, STAGE_YAML)
         compiled = replace(compiled, modifiers_by_actor={"hero": [Modifier(
             modifier_id="INIT_BUF", name="初始增益", modifier_type="buff",
             duration=99, dispellable=False, stack_mode="multiple")]})
         asset = compiled.modifiers_by_actor["hero"][0]
-        eng1 = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED, initial_energy_ratio=0.0)
+        eng1 = engine_of(compiled, mode=MODE_EXPECTED, initial_energy_ratio=0.0)
         eng1.setup()
         m1 = eng1.state.actors["hero"].modifiers["INIT_BUF"]
         assert m1.instances is not asset.instances, "instances 容器须逐引擎拷贝"
@@ -114,7 +114,7 @@ class TestCompileEndToEnd:
         m1.instances.append(Modifier(modifier_id="EXTRA", name="x", modifier_type="buff"))
         m1.dynamic_values["k"] = 1.0
         assert not asset.instances and not asset.dynamic_values, "编译资产不得被就地改"
-        eng2 = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED, initial_energy_ratio=0.0)
+        eng2 = engine_of(compiled, mode=MODE_EXPECTED, initial_energy_ratio=0.0)
         eng2.setup()
         m2 = eng2.state.actors["hero"].modifiers["INIT_BUF"]
         assert not m2.instances and not m2.dynamic_values, "第二局不带第一局 phantom 叠层/动态值"
@@ -156,8 +156,8 @@ class TestCompiledPolicyRuntime:
             }
         }
         stage = {"stage": {"stage_id": "s", "enemies": [{"actor_id": "e", "hp": 1e9, "spd": 100, "weakness": ["fire"]}]}}
-        compiled = compile_encounter(build, stage)
-        engine = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED, initial_energy_ratio=1.0)
+        compiled = compile_parts(build, stage)
+        engine = engine_of(compiled, mode=MODE_EXPECTED, initial_energy_ratio=1.0)
         state = engine.run()
         assert any("u" in l.split("使用")[1].split("造成")[0] for l in state.log if "使用" in l), f"满能应开大：{state.log[:5]}"
 
@@ -200,8 +200,8 @@ class TestRelicComputation:
         }
         stage = {"stage": {"stage_id": "s", "enemies": [
             {"actor_id": "e", "hp": 1e9, "spd": 100, "weakness": ["physical"]}]}}
-        eng = CombatEngine.from_compiled(compile_encounter(build, stage),
-                                         mode=MODE_EXPECTED, initial_energy_ratio=0.0)
+        eng = engine_of(compile_parts(build, stage),
+                        mode=MODE_EXPECTED, initial_energy_ratio=0.0)
         eng.setup()
         eff = eng.pipeline.effective_stats(eng.state.actors["u"])
         assert math.isclose(eff["hp"], 1705.6, rel_tol=1e-6)

@@ -24,8 +24,8 @@ HP_EFF = HP * 1.18            # 行迹生命 18%
 Z = 0.5 * 0.9 * (1 + 0.05 * 0.5)   # 防御区 × 未击破 × 期望暴击区（抗性区 1.0）
 
 
-def _build(*, eidolon: int = 0, pre_battle: bool = False):
-    member = {"character_template": "8001", "level": 80}
+def _build(cid: str, *, eidolon: int = 0, pre_battle: bool = False):
+    member = {"character_template": cid, "level": 80}
     if eidolon:
         member["eidolon"] = eidolon
     build = {"build": {"team": [member,
@@ -38,15 +38,15 @@ def _build(*, eidolon: int = 0, pre_battle: bool = False):
             {"condition": "true", "action": "skill", "priority": 50},
             {"condition": "true", "action": "basic", "priority": 0}]}}}
     if pre_battle:
-        build["build"]["pre_battle"] = [{"actor_id": "8001", "technique": "800107"}]
+        build["build"]["pre_battle"] = [{"actor_id": cid, "technique": f"{cid}07"}]
     return build
 
 
 _STAGE = stage(dummy(1, weakness=["physical"], name="假人"), dummy(2, weakness=["physical"], name="假人二"))
 
 
-def _compiled(*, eidolon: int = 0, pre_battle: bool = False):
-    return compile_build(_build(eidolon=eidolon, pre_battle=pre_battle), _STAGE)
+def _compiled(cid: str = "8001", *, eidolon: int = 0, pre_battle: bool = False):
+    return compile_build(_build(cid, eidolon=eidolon, pre_battle=pre_battle), _STAGE)
 
 
 @pytest.fixture(scope="module")
@@ -60,23 +60,24 @@ def _make(compiled, *, initial_sp: int = 3):
     return eng
 
 
-def _tb(eng):
-    return eng.state.actors["8001"]
+def _tb(eng, cid: str = "8001"):
+    return eng.state.actors[cid]
 
 
 
-def _ult(eng, aid="800108", *, target=None):
-    st = _tb(eng)
+def _ult(eng, aid: str | None = None, *, cid: str = "8001", target=None):
+    aid = aid or f"{cid}08"
+    st = _tb(eng, cid)
     st.current_energy = 120.0
-    ult = next(a for a in eng.actions_by_actor["8001"] if a.action_id == aid)
+    ult = next(a for a in eng.actions_by_actor[cid] if a.action_id == aid)
     if target is not None:
         eng.decision.select_target = lambda actor_state, action_type, candidates, engine: (
             target if target in candidates else (candidates[0] if candidates else None))
     assert eng._fire_ultimate(st, ult) is True
 
 
-def _emit_break(eng, target="e1"):
-    eng.bus.emit("on_break", {"source": "8001", "target": target,
+def _emit_break(eng, target: str = "e1", cid: str = "8001"):
+    eng.bus.emit("on_break", {"source": cid, "target": target,
                               "element": "physical", "bar_index": 0}, eng.state)
 
 
@@ -162,33 +163,36 @@ class TestTalent:
 
 
 class TestUltimate:
-    def test_single_mode_full_account(self, compiled):
-        """800108 单体模式：4.5×ATK×Z（lv10）；能量 120 全扣 + 5 回 = 5；削韧 30."""
-        eng = _make(compiled)
+    @pytest.mark.parametrize("cid", ["8001", "8002"])
+    def test_single_mode_full_account(self, cid):
+        """{cid}08 单体模式：4.5×ATK×Z（lv10）；能量 120 全扣 + 5 回 = 5；削韧 30."""
+        eng = _make(_compiled(cid))
         e1 = eng.state.actors["e1"]
         hp1 = e1.current_hp
-        _ult(eng, "800108")
+        _ult(eng, f"{cid}08", cid=cid)
         assert math.isclose(hp1 - e1.current_hp, 4.5 * ATK_EFF * Z, rel_tol=1e-9), (
             "lv10=4.5（15 档表 index 9——末行 5.25 是 lv15）")
-        assert math.isclose(_tb(eng).current_energy, 5.0), "120 全扣 + energy_gain 5"
+        assert math.isclose(_tb(eng, cid).current_energy, 5.0), "120 全扣 + energy_gain 5"
         assert e1.toughness == 70, "100-30"
 
-    def test_blast_mode_full_account(self, compiled):
-        """800109 扩散模式：主 2.7 / 邻 1.62 ×ATK×Z（lv10）；能量 5；削韧 主20邻20."""
-        eng = _make(compiled)
+    @pytest.mark.parametrize("cid", ["8001", "8002"])
+    def test_blast_mode_full_account(self, cid):
+        """{cid}09 扩散模式：主 2.7 / 邻 1.62 ×ATK×Z（lv10）；能量 5；削韧 主20邻20."""
+        eng = _make(_compiled(cid))
         e1, e2 = eng.state.actors["e1"], eng.state.actors["e2"]
         hp1, hp2 = e1.current_hp, e2.current_hp
-        _ult(eng, "800109")
+        _ult(eng, f"{cid}09", cid=cid)
         assert math.isclose(hp1 - e1.current_hp, 2.7 * ATK_EFF * Z, rel_tol=1e-9), "主 2.7"
         assert math.isclose(hp2 - e2.current_hp, 1.62 * ATK_EFF * Z, rel_tol=1e-9), "邻 1.62"
-        assert math.isclose(_tb(eng).current_energy, 5.0)
+        assert math.isclose(_tb(eng, cid).current_energy, 5.0)
         assert e1.toughness == 80 and e2.toughness == 80, "主邻各 100-20"
 
-    def test_auto_ult_deterministic_default(self, compiled):
-        """自动路径确定性缺省 = 声明序首件 800108 单体模式（同 instance_variants
+    @pytest.mark.parametrize("cid", ["8001", "8002"])
+    def test_auto_ult_deterministic_default(self, cid):
+        """自动路径确定性缺省 = 声明序首件 {cid}08 单体模式（同 instance_variants
         恒取变体 0 口径；模式选择策略待实测）."""
-        eng = _make(compiled)
-        assert eng._ult_action_of(_tb(eng)).action_id == "800108"
+        eng = _make(_compiled(cid))
+        assert eng._ult_action_of(_tb(eng, cid)).action_id == f"{cid}08"
 
 
 class TestEidolons:
@@ -207,14 +211,15 @@ class TestEidolons:
         cast(eng, "8001", "800101", target=e2)   # 普攻击杀非终结技域 → 不回
         assert math.isclose(st.current_energy, 15.0 + 20.0), "E1 域外只 +20 行动回能"
 
-    def test_e1_once_per_attack(self):
+    @pytest.mark.parametrize("cid", ["8001", "8002"])
+    def test_e1_once_per_attack(self, cid):
         """E1 once-per-attack：扩散一大双杀只回 1 次（闩语义反转：首杀触发置 1、
         二杀被闩）——能量 5+10=15，非 25."""
-        eng = _make(_compiled(eidolon=1))
-        st = _tb(eng)
+        eng = _make(_compiled(cid, eidolon=1))
+        st = _tb(eng, cid)
         e1, e2 = eng.state.actors["e1"], eng.state.actors["e2"]
         e1.current_hp, e2.current_hp = 1.0, 1.0
-        _ult(eng, "800109")   # 主 e1 邻 e2 同攻击双杀
+        _ult(eng, f"{cid}09", cid=cid)   # 主 e1 邻 e2 同攻击双杀
         assert not e1.alive and not e2.alive
         assert math.isclose(st.current_energy, 15.0), "同一次攻击只触发 1 次"
 
@@ -275,22 +280,23 @@ class TestEidolons:
 
 
 class TestTechnique:
-    def test_pre_battle_heal(self):
+    @pytest.mark.parametrize("cid", ["8001", "8002"])
+    def test_pre_battle_heal(self, cid):
         """秘技不灭三振：进战全体各回自身 Max HP 15%（$target 逐目标）。
         开局满血口径（B-TR① 引擎补口——hp% 初始件角色旧布场残血病已修，起手
         current_hp=有效上限 1419.59664）→ 开拓者拟回 212.939496=0.15×1419.59664
         全转 excess（实回 0）；辅手满血拟回全转 excess=450——两目标 excess 不同
         基数即证非施放者比例."""
-        c = _compiled(pre_battle=True)
+        c = _compiled(cid, pre_battle=True)
         eng = engine_from(c, initial_sp=3)
         events = []
         eng.bus.subscribe("on_hp_increase",
                           lambda et, payload, state: events.append(payload))
         eng.setup()
         got = {e["target"]: e for e in events}
-        assert math.isclose(got["8001"]["amount"], 0.0), "满血实回 0（开局满血口径）"
-        assert math.isclose(got["8001"]["excess"], 0.15 * HP_EFF, rel_tol=1e-9), (
+        assert math.isclose(got[cid]["amount"], 0.0), "满血实回 0（开局满血口径）"
+        assert math.isclose(got[cid]["excess"], 0.15 * HP_EFF, rel_tol=1e-9), (
             "拟回 0.15×自身有效上限（含行迹 hp_pct 0.18）全转 excess")
-        assert math.isclose(_tb(eng).current_hp, HP_EFF, rel_tol=1e-9)
+        assert math.isclose(_tb(eng, cid).current_hp, HP_EFF, rel_tol=1e-9)
         assert math.isclose(got["ally"]["amount"], 0.0)
         assert math.isclose(got["ally"]["excess"], 0.15 * 3000.0, rel_tol=1e-9)

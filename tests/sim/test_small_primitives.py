@@ -11,13 +11,13 @@ import math
 import pytest
 
 from hsr_nous.sim.compile.build_compiler import BuildCompiler
-from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.policy_api import ScriptedPolicy
 from hsr_nous.sim.state import Modifier
 from hsr_nous.sim_schema.action import Action
 from hsr_nous.sim_schema.actor import Actor, StatBlock
 from hsr_nous.sim_schema.encounter import Encounter, TerminationConfig
+from tests._builders import compile_parts, engine_of_parts
 
 
 def _engine(enemy_weakness=("physical",)):
@@ -29,9 +29,9 @@ def _engine(enemy_weakness=("physical",)):
                                   weakness=list(enemy_weakness)))
     enc = Encounter(encounter_id="t", name="t", actors=[hero, dummy],
                     termination=TerminationConfig(mode="fixed_av", max_action_value=70))
-    eng = CombatEngine(enc, actions_by_actor={}, policy=ScriptedPolicy(),
-                       mode=MODE_EXPECTED, seed=None, initial_sp=10,
-                       initial_energy_ratio=0.0)
+    eng = engine_of_parts(enc, actions_by_actor={}, policy=ScriptedPolicy(),
+                          mode=MODE_EXPECTED, seed=None, initial_sp=10,
+                          initial_energy_ratio=0.0)
     eng.setup()
     return eng
 
@@ -56,7 +56,7 @@ class TestTriggerDot:
 
 
 class TestTriggerDotSelective:
-    """trigger_dot 选择性（2026-09-23 收编；2026-10-12 element→dot_element 改名对齐
+    """trigger_dot 选择性（2026-09-23 引入；2026-10-12 element→dot_element 改名对齐
     modifier 字段 + ratio 引爆比例槽首实例卢卡）：scope=modifier_id / dot_element / "self"
     过滤只引爆指定件；缺省全结=旧行为不变（与自然跳伤同单漏斗、不耗 duration）."""
 
@@ -343,10 +343,10 @@ class TestContinueOnWipe:
         action = Action(action_id="s", name="三连", action_type="skill", target_type="single",
                         damage_type="fire", scaling=[{"atk": 0.5}], toughness_dmg=10,
                         instances=3)
-        eng = CombatEngine(enc, actions_by_actor={"hero": [action]},
-                           policy=ScriptedPolicy(rotation=["skill"]), mode=MODE_EXPECTED,
-                           seed=None, initial_sp=10, initial_energy_ratio=0.0,
-                           wave_enemies={1: [d2]})
+        eng = engine_of_parts(enc, actions_by_actor={"hero": [action]},
+                              policy=ScriptedPolicy(rotation=["skill"]), mode=MODE_EXPECTED,
+                              seed=None, initial_sp=10, initial_energy_ratio=0.0,
+                              wave_enemies={1: [d2]})
         eng.setup()
         hits = []
         eng.bus.subscribe("after_being_hit", lambda et, p, ctx: hits.append(p))
@@ -420,9 +420,9 @@ class TestToughnessBars:
                                      crit_rate=0.0, crit_dmg=0.5))
         enc = Encounter(encounter_id="t", name="t", actors=[hero, self._boss()],
                         termination=TerminationConfig(mode="fixed_av", max_action_value=70))
-        eng = CombatEngine(enc, actions_by_actor={}, policy=ScriptedPolicy(),
-                           mode=MODE_EXPECTED, seed=None, initial_sp=10,
-                           initial_energy_ratio=0.0)
+        eng = engine_of_parts(enc, actions_by_actor={}, policy=ScriptedPolicy(),
+                              mode=MODE_EXPECTED, seed=None, initial_sp=10,
+                              initial_energy_ratio=0.0)
         eng.setup()
         return eng
 
@@ -581,9 +581,9 @@ def _engine_faction():
     ]
     enc = Encounter(encounter_id="t", name="t", actors=heroes,
                     termination=TerminationConfig(mode="fixed_av", max_action_value=70))
-    eng = CombatEngine(enc, actions_by_actor={}, policy=ScriptedPolicy(),
-                       mode=MODE_EXPECTED, seed=None, initial_sp=10,
-                       initial_energy_ratio=0.0)
+    eng = engine_of_parts(enc, actions_by_actor={}, policy=ScriptedPolicy(),
+                          mode=MODE_EXPECTED, seed=None, initial_sp=10,
+                          initial_energy_ratio=0.0)
     eng.setup()
     return eng
 
@@ -623,7 +623,6 @@ class TestFactionChannel:
 
     def test_groups_compile_gate_and_member_override(self):
         """groups 形状闸（非字符串列表编译期炸）+ member 级声明进 Actor（模板可被 member 覆盖）."""
-        from hsr_nous.sim.compile import compile_encounter
         stage = {"stage": {"stage_id": "s", "enemies": [
             {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 50,
              "max_toughness": 9999, "weakness": ["physical"]}],
@@ -640,8 +639,8 @@ class TestFactionChannel:
                     {"condition": "true", "action": "basic", "priority": 0}]}}}
 
         with pytest.raises(ValueError, match="groups 须为字符串列表"):
-            compile_encounter(_build("chrysos_heir"), stage)
-        compiled = compile_encounter(_build(["faction:chrysos_heir"]), stage)
+            compile_parts(_build("chrysos_heir"), stage)
+        compiled = compile_parts(_build(["faction:chrysos_heir"]), stage)
         actor = next(a for a in compiled.to_encounter().actors if a.actor_id == "h")
         assert actor.groups == ["faction:chrysos_heir"], "member 级 groups 声明落到 Actor"
 
@@ -661,9 +660,9 @@ class TestDynamicElement:
                                       weakness=["physical"]))
         enc = Encounter(encounter_id="t", name="t", actors=[hero, ally, dummy],
                         termination=TerminationConfig(mode="fixed_av", max_action_value=70))
-        eng = CombatEngine(enc, actions_by_actor={}, policy=ScriptedPolicy(),
-                           mode=MODE_EXPECTED, seed=None, initial_sp=10,
-                           initial_energy_ratio=0.0)
+        eng = engine_of_parts(enc, actions_by_actor={}, policy=ScriptedPolicy(),
+                              mode=MODE_EXPECTED, seed=None, initial_sp=10,
+                              initial_energy_ratio=0.0)
         eng.setup()
         return eng
 
@@ -729,7 +728,6 @@ class TestDynamicElement:
 
     def test_element_member_gate(self):
         """element 顶层键：词表闸（错拼编译期炸）+ 落到 Actor."""
-        from hsr_nous.sim.compile import compile_encounter
         stage = {"stage": {"stage_id": "s", "enemies": [
             {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 50,
              "max_toughness": 9999, "weakness": ["physical"]}],
@@ -746,8 +744,8 @@ class TestDynamicElement:
                     {"condition": "true", "action": "basic", "priority": 0}]}}}
 
         with pytest.raises(ValueError, match="element 非法值"):
-            compile_encounter(_build("quanttum"), stage)
-        compiled = compile_encounter(_build("Fire"), stage)
+            compile_parts(_build("quanttum"), stage)
+        compiled = compile_parts(_build("Fire"), stage)
         actor = next(a for a in compiled.to_encounter().actors if a.actor_id == "h")
         assert actor.element == "fire", "element 落 Actor（大小写归一小写）"
 

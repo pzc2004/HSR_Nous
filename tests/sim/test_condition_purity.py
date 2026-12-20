@@ -8,15 +8,14 @@ from __future__ import annotations
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
 from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_ROLL
-from tests.sim.test_compile_gates import _build, _stage
+from tests._builders import compile_parts, engine_of
+from tests._min_parts import min_build, min_stage
 
 
 def _roll_engine() -> CombatEngine:
-    eng = CombatEngine.from_compiled(
-        compile_encounter(_build(), _stage()), mode=MODE_ROLL, seed=1)
+    eng = engine_of(compile_parts(min_build(), min_stage()), mode=MODE_ROLL, seed=1)
     eng.setup()
     return eng
 
@@ -63,12 +62,11 @@ def test_condition_count_selected_does_not_advance_rng(pool, where):
 
 def _multi_engine() -> CombatEngine:
     """两敌一友——concat/take/random 计数分歧需要多于一个候选。"""
-    stage = _stage(enemies=[
+    stage = min_stage(enemies=[
         {"actor_id": "e1", "name": "假人甲", "hp": 1e6, "spd": 100, "max_toughness": 30},
         {"actor_id": "e2", "name": "假人乙", "hp": 1e6, "spd": 90, "max_toughness": 30},
     ])
-    eng = CombatEngine.from_compiled(
-        compile_encounter(_build(), stage), mode=MODE_ROLL, seed=1)
+    eng = engine_of(compile_parts(min_build(), stage), mode=MODE_ROLL, seed=1)
     eng.setup()
     return eng
 

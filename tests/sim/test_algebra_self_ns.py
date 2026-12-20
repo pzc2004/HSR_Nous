@@ -7,9 +7,8 @@ from __future__ import annotations
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
+from tests._builders import compile_parts, engine_of
 
 _A = """\
 actor_id: "900501"
@@ -162,9 +161,9 @@ class TestAlgebraSelfNs:
         """where 三式全生效：$it.atk > $self.atk（比我攻高=队友）/
         $it.actor_id == $self.actor_id（正是我=持有者）/
         $it.actor_id == $event.actor（行动者=持有者）。"""
-        c = compile_encounter(_build("900501", "900502"), _STAGE, template_roots=roots)
-        eng = CombatEngine.from_compiled(c, mode=MODE_EXPECTED,
-                                         initial_energy_ratio=0.0, initial_sp=3)
+        c = compile_parts(_build("900501", "900502"), _STAGE, template_roots=roots)
+        eng = engine_of(c, mode=MODE_EXPECTED,
+                        initial_energy_ratio=0.0, initial_sp=3)
         eng.setup()
         _cast_basic(eng)
         st_a, st_b = eng.state.actors["900501"], eng.state.actors["900502"]
@@ -179,8 +178,8 @@ class TestAlgebraSelfNs:
 class TestCompileGates:
     def test_bad_self_field_loud(self, roots):
         with pytest.raises(ValueError, match="atkk"):
-            compile_encounter(_build("900503"), _STAGE, template_roots=roots)
+            compile_parts(_build("900503"), _STAGE, template_roots=roots)
 
     def test_bad_event_field_loud(self, roots):
         with pytest.raises(ValueError, match="crit"):
-            compile_encounter(_build("900504"), _STAGE, template_roots=roots)
+            compile_parts(_build("900504"), _STAGE, template_roots=roots)

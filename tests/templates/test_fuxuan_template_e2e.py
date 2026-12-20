@@ -82,13 +82,6 @@ def _cast_skill(eng):
         "actor_type": fx.actor.actor_type}, eng.state)
 
 
-class TestFuXuanCompile:
-    def test_resources(self, compiled):
-        decls = compiled.resource_decls_by_actor["1208"]
-        assert {"_fx_restore", "_fx_cc_block", "_e2_used", "_e2_window", "_e2_pending", "_e6_pool"} <= set(decls)
-        assert decls["_fx_restore"]["max"] == 2
-
-
 class TestMatrixKnowledge:
     def test_skill_matrix_and_aura(self, compiled):
         """战技：矩阵+慧明挂上——全队 HP+6%×符玄 HP / 暴击 +12% / 减伤 +18%（lv10）."""

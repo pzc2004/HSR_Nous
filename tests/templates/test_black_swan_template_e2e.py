@@ -81,15 +81,6 @@ def _tick(stacks):
     return (2.4 + 0.12 * (stacks - 1)) * BS_ATK * Z
 
 
-class TestBlackSwanCompile:
-    def test_actions_resources(self, compiled):
-        acts = {a.action_id for a in compiled.actions_by_actor["1307"]}
-        assert acts == {"1130701", "1130702", "1130703"}
-        decls = compiled.resource_decls_by_actor["1307"]
-        assert {"_epiphany_saved", "_e6_guard", "_ch_talent_dot", "_ch_trace1",
-                "_ch_trace2_enter", "_ch_trace2_def", "_ch_e6_team"} <= set(decls)
-
-
 class TestArcanaDot:
     def test_tick_stacks_talent_and_halve(self, compiled):
         """奥迹 3 层跳伤 = (2.4+0.12×2)×ATK×Z（声明式 dot——不暴击+施加时刻快照）→

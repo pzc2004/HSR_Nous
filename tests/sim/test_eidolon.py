@@ -3,11 +3,8 @@ from __future__ import annotations
 
 import math
 
-import pytest
-
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
+from tests._builders import compile_parts, engine_of
 from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
 
@@ -25,8 +22,8 @@ def _stage():
 
 
 def _run(eidolon: int, seed: float = 9.0):
-    eng = CombatEngine.from_compiled(
-        compile_encounter(_build(eidolon), _stage(), template_roots=TEST_TEMPLATE_ROOTS),
+    eng = engine_of(
+        compile_parts(_build(eidolon), _stage(), template_roots=TEST_TEMPLATE_ROOTS),
         mode=MODE_EXPECTED, initial_energy_ratio=0.0)
     eng.setup()
     eng.state.actors["1408"].resources["fire_seed"] += seed  # 开局 hook 3 + 预置 = 12（E6 另有 +6）
@@ -40,8 +37,8 @@ class TestEidolon:
         st = state.actors["1408"]
         assert math.isclose(eng.state.actors["1408"].resources.get("fire_seed", 0.0) + 12 - 12, st.resources["fire_seed"])
         # 开局即检（setup 后未跑）：E0 应为 3
-        eng2 = CombatEngine.from_compiled(
-            compile_encounter(_build(0), _stage(), template_roots=TEST_TEMPLATE_ROOTS),
+        eng2 = engine_of(
+            compile_parts(_build(0), _stage(), template_roots=TEST_TEMPLATE_ROOTS),
             mode=MODE_EXPECTED, initial_energy_ratio=0.0)
         eng2.setup()
         assert math.isclose(eng2.state.actors["1408"].resources["fire_seed"], 3.0)
@@ -50,8 +47,8 @@ class TestEidolon:
         """E2（E1+E2 激活）：物穿限定卡厄斯兰那形态——变身前 res_pen 0 / 变身后 0.2
         （旧 stat_effects 平铺变身前泄漏，2026-09-17 挪常驻 modifier+enable_if 形态门控）；
         倒计时速度继承 60%→66%."""
-        eng = CombatEngine.from_compiled(
-            compile_encounter(_build(2), _stage(), template_roots=TEST_TEMPLATE_ROOTS),
+        eng = engine_of(
+            compile_parts(_build(2), _stage(), template_roots=TEST_TEMPLATE_ROOTS),
             mode=MODE_EXPECTED,
             initial_energy_ratio=0.0)
         eng.setup()
@@ -71,8 +68,8 @@ class TestEidolon:
 
     def test_e3_skill_level_overrides(self):
         """E3：ultimate +2（cap 15）、basic +1（cap 10）."""
-        eng = CombatEngine.from_compiled(
-            compile_encounter(_build(3), _stage(), template_roots=TEST_TEMPLATE_ROOTS),
+        eng = engine_of(
+            compile_parts(_build(3), _stage(), template_roots=TEST_TEMPLATE_ROOTS),
             mode=MODE_EXPECTED,
             initial_energy_ratio=0.0)
         eng.setup()
@@ -82,8 +79,8 @@ class TestEidolon:
 
     def test_e6_battle_start_seed_bonus(self):
         """E6：开局额外获得 6 火种（与 1408101 的 3 叠加 = 9）."""
-        eng = CombatEngine.from_compiled(
-            compile_encounter(_build(6), _stage(), template_roots=TEST_TEMPLATE_ROOTS),
+        eng = engine_of(
+            compile_parts(_build(6), _stage(), template_roots=TEST_TEMPLATE_ROOTS),
             mode=MODE_EXPECTED,
             initial_energy_ratio=0.0)
         eng.setup()

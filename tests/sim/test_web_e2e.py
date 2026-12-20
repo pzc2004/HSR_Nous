@@ -61,7 +61,7 @@ def _step_thread() -> tuple:
     def go() -> None:
         try:
             box["r"] = _api("/api/step", {})
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             box["err"] = repr(e)
 
     t = threading.Thread(target=go, daemon=True)
@@ -173,7 +173,7 @@ def browser_page():
             _PAGE = browser.new_page()
             yield _PAGE
             browser.close()
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         pytest.skip(f"Chromium 不可用（E2E 冒烟跳过）：{e}")
 
 
@@ -202,10 +202,10 @@ def server(browser_page):
             import os, signal
             os.killpg(proc.pid, signal.SIGTERM)
             proc.wait(timeout=15)
-        except Exception:  # noqa: BLE001
+        except Exception:
             try:
                 proc.kill()
-            except Exception:  # noqa: BLE001
+            except Exception:
                 pass
 
 

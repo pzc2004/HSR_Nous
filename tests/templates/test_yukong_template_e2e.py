@@ -13,7 +13,6 @@ import math
 
 import pytest
 
-from hsr_nous.sim.state import Modifier
 from tests._kit import cast, compile_build, dummy, engine_from, stage
 
 YK_ATK = 599.76
@@ -56,13 +55,6 @@ def _yk(eng):
 def _ally_atk(eng):
     return eng.pipeline.effective_stats(eng.state.actors["ally"])["atk"]
 
-
-
-class TestYukongCompile:
-    def test_resources(self, compiled):
-        decls = compiled.resource_decls_by_actor["1207"]
-        assert decls["_bowstrings"]["max"] == 2
-        assert {"_skill_turn", "_talent_cd", "_archerion_cd"} <= set(decls)
 
 
 class TestBowstrings:

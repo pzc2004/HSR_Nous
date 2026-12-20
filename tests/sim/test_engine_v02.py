@@ -5,12 +5,12 @@ import math
 
 import pytest
 
-from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED, MODE_ROLL
 from hsr_nous.sim.policy_api import ScriptedPolicy
 from hsr_nous.sim_schema.action import Action
 from hsr_nous.sim_schema.actor import Actor, StatBlock
 from hsr_nous.sim_schema.encounter import Encounter, TerminationConfig
+from tests._builders import engine_of_parts
 
 
 def _hero(spd=200, atk=2000, be=1.0, element="fire"):
@@ -34,10 +34,10 @@ def _action(aid="a1", atype="basic", element="fire", scaling=1.0, tough=30, cost
 def _engine(hero, enemies, actions, waves=None, mode=MODE_EXPECTED, seed=None, av=1000, sp=10):
     enc = Encounter(encounter_id="t", name="t", actors=[hero] + enemies,
                     termination=TerminationConfig(mode="fixed_av", max_action_value=av))
-    return CombatEngine(enc, actions_by_actor=actions,
-                        policy=ScriptedPolicy(rotation=["basic", "basic", "basic"]),
-                        mode=mode, seed=seed, initial_sp=sp, initial_energy_ratio=0.0,
-                        wave_enemies=waves)
+    return engine_of_parts(enc, actions_by_actor=actions,
+                           policy=ScriptedPolicy(rotation=["basic", "basic", "basic"]),
+                           mode=mode, seed=seed, initial_sp=sp, initial_energy_ratio=0.0,
+                           wave_enemies=waves)
 
 
 # ---------------------------------------------------------------------------
@@ -117,9 +117,9 @@ class TestEnemyAction:
         enemy = _enemy(spd=50)
         enc = Encounter(encounter_id="t", name="t", actors=[hero, hero2, enemy],
                         termination=TerminationConfig(mode="fixed_av", max_action_value=300))
-        eng = CombatEngine(enc, actions_by_actor={"e1": [enemy_act]},
-                           policy=ScriptedPolicy(rotation=["basic"]), mode=MODE_EXPECTED,
-                           initial_sp=10, initial_energy_ratio=0.0)
+        eng = engine_of_parts(enc, actions_by_actor={"e1": [enemy_act]},
+                              policy=ScriptedPolicy(rotation=["basic"]), mode=MODE_EXPECTED,
+                              initial_sp=10, initial_energy_ratio=0.0)
         state = eng.run()
         assert state.actors["hero2"].current_hp < 8000, "最高嘲讽者应被打"
         assert state.actors["hero"].current_hp == 5000, "低嘲讽者不应被打"
@@ -132,9 +132,9 @@ class TestEnemyAction:
         enemy = _enemy(spd=50)
         enc = Encounter(encounter_id="t", name="t", actors=[hero, enemy],
                         termination=TerminationConfig(mode="fixed_av", max_action_value=300))
-        eng = CombatEngine(enc, actions_by_actor={"e1": [enemy_act]},
-                           policy=ScriptedPolicy(rotation=["basic"]), mode=MODE_EXPECTED,
-                           initial_sp=10, initial_energy_ratio=0.0)
+        eng = engine_of_parts(enc, actions_by_actor={"e1": [enemy_act]},
+                              policy=ScriptedPolicy(rotation=["basic"]), mode=MODE_EXPECTED,
+                              initial_sp=10, initial_energy_ratio=0.0)
         state = eng.run()
         assert not state.actors["hero"].alive
 

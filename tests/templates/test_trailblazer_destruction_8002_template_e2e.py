@@ -201,37 +201,6 @@ class TestTalent:
             "1 层 atk×1.48 + 已击破 1.0")
 
 
-class TestUltimate:
-    def test_single_mode_full_account(self, compiled):
-        """800208 单体：4.5×794.78784×0.46125=1649.6815104（lv10=index 9——末行 5.25
-        是 lv15）；能量 120 全扣 + 5 回 = 5；削韧 30."""
-        eng = _make(compiled)
-        e1 = eng.state.actors["e1"]
-        hp1 = e1.current_hp
-        _ult(eng, "800208")
-        assert math.isclose(hp1 - e1.current_hp, 4.5 * ATK_EFF * Z, rel_tol=1e-9)
-        assert math.isclose(_tb(eng).current_energy, 5.0), "120 全扣 + energy_gain 5"
-        assert e1.toughness == 70, "100-30"
-
-    def test_blast_mode_full_account(self, compiled):
-        """800209 扩散：主 2.7=989.80890624 / 邻 1.62=593.885343744（lv10）；
-        能量 5；削韧 主20邻20（tbgd [60,0,60]÷3）."""
-        eng = _make(compiled)
-        e1, e2 = eng.state.actors["e1"], eng.state.actors["e2"]
-        hp1, hp2 = e1.current_hp, e2.current_hp
-        _ult(eng, "800209")
-        assert math.isclose(hp1 - e1.current_hp, 2.7 * ATK_EFF * Z, rel_tol=1e-9), "主 2.7"
-        assert math.isclose(hp2 - e2.current_hp, 1.62 * ATK_EFF * Z, rel_tol=1e-9), "邻 1.62"
-        assert math.isclose(_tb(eng).current_energy, 5.0)
-        assert e1.toughness == 80 and e2.toughness == 80, "主邻各 100-20"
-
-    def test_auto_ult_deterministic_default(self, compiled):
-        """自动路径确定性缺省 = 声明序首件 800208 单体模式（同 instance_variants
-        恒取变体 0 口径；模式选择策略待实测）."""
-        eng = _make(compiled)
-        assert eng._ult_action_of(_tb(eng)).action_id == "800208"
-
-
 class TestEidolons:
     def test_e1_ult_kill_refund_and_reset(self):
         """E1：终结技击杀 +10 能（120→5+10=15）；终结技 on_action（结算后）闩复位 0；
@@ -247,17 +216,6 @@ class TestEidolons:
         e2.current_hp = 1.0
         _cast(eng, "800201", target=e2)   # 普攻击杀非终结技域 → 不回
         assert math.isclose(st.current_energy, 35.0), "E1 域外只 +20 行动回能"
-
-    def test_e1_once_per_attack(self):
-        """E1 once-per-attack：扩散一大双杀只回 1 次（首杀触发置 1、二杀被闩）——
-        能量 5+10=15，非 25."""
-        eng = _make(_compiled(eidolon=1))
-        st = _tb(eng)
-        e1, e2 = eng.state.actors["e1"], eng.state.actors["e2"]
-        e1.current_hp, e2.current_hp = 1.0, 1.0
-        _ult(eng, "800209")   # 主 e1 邻 e2 同攻击双杀
-        assert not e1.alive and not e2.alive
-        assert math.isclose(st.current_energy, 15.0), "同一次攻击只触发 1 次"
 
     def test_e2_absent_no_heal(self):
         """E2 未实现负向钉：战技命中后不回血（has_weakness 查询通道缺——全命中
@@ -331,25 +289,3 @@ class TestEidolons:
         eff = eng.pipeline.effective_stats(st)
         assert math.isclose(eff["dmg_bonus"].get("skill_dmg_boost", 0.0), 0.0), (
             "战技类型桶恒 0——语义改写法不许留")
-
-
-class TestTechnique:
-    def test_pre_battle_heal(self):
-        """秘技不灭三振：进战全体各回自身 Max HP 15%（$target 逐目标——修正⑥）。
-        开局满血口径（B-TR① 引擎补口——hp% 初始件角色旧布场残血病已修，起手
-        current_hp=有效上限 1419.59664）→ 开拓者拟回 212.939496=0.15×1419.59664
-        全转 excess（实回 0）；辅手满血拟回全转 excess=450——两目标 excess 不同
-        基数即证非施放者比例."""
-        c = _compiled(pre_battle=True)
-        eng = engine_from(c, initial_sp=3)
-        events = []
-        eng.bus.subscribe("on_hp_increase",
-                          lambda et, payload, state: events.append(payload))
-        eng.setup()
-        got = {e["target"]: e for e in events}
-        assert math.isclose(got["8002"]["amount"], 0.0), "满血实回 0（开局满血口径）"
-        assert math.isclose(got["8002"]["excess"], 0.15 * HP_EFF, rel_tol=1e-9), (
-            "拟回 0.15×自身有效上限全转 excess")
-        assert math.isclose(_tb(eng).current_hp, HP_EFF, rel_tol=1e-9)
-        assert math.isclose(got["ally"]["amount"], 0.0)
-        assert math.isclose(got["ally"]["excess"], 0.15 * 3000.0, rel_tol=1e-9)

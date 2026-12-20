@@ -9,11 +9,10 @@ from __future__ import annotations
 
 import math
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.structured_log import StructuredLogger
 
+from tests._builders import compile_parts, engine_of
 from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
 _BUILD = {"build": {"team": [{
@@ -42,8 +41,8 @@ _STAGE = {"stage": {"stage_id": "trio", "enemies": [
 
 
 def _run(seed=None):
-    eng = CombatEngine.from_compiled(
-        compile_encounter(_BUILD, _STAGE, template_roots=TEST_TEMPLATE_ROOTS),
+    eng = engine_of(
+        compile_parts(_BUILD, _STAGE, template_roots=TEST_TEMPLATE_ROOTS),
         mode=MODE_EXPECTED, seed=seed)
     logger = StructuredLogger(eng)
     eng.setup()

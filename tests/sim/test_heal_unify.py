@@ -7,12 +7,12 @@ from __future__ import annotations
 
 import math
 
-from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED, SettlementPipeline
 from hsr_nous.sim.policy_api import ScriptedPolicy
 from hsr_nous.sim.state import ActorState, Modifier
 from hsr_nous.sim_schema.actor import Actor, StatBlock
 from hsr_nous.sim_schema.encounter import Encounter, TerminationConfig
+from tests._builders import engine_of_parts
 
 
 def _mod(mid: str, **stats: float) -> Modifier:
@@ -76,7 +76,7 @@ class TestHealUnify:
         assert math.isclose(tgt.current_hp, 3000.0, rel_tol=1e-9)
 
     def test_engine_heal_self_routes_pipeline(self):
-        """engine heal_self 收编走管线：吃施放者 heal_bonus（收编前不吃）."""
+        """engine heal_self 统一走管线：吃施放者 heal_bonus（统一前不吃）."""
         ally = Actor(actor_id="h", name="医师", level=80,
                      stats=StatBlock(hp=4000, atk=1000, def_=1000, spd=100, max_energy=100,
                                      heal_bonus=0.20))
@@ -84,8 +84,8 @@ class TestHealUnify:
                       stats=StatBlock(hp=1e9, spd=50, max_toughness=120.0))
         enc = Encounter(encounter_id="t", name="t", actors=[ally, enemy],
                         termination=TerminationConfig(mode="fixed_av", max_action_value=250))
-        eng = CombatEngine(enc, policy=ScriptedPolicy(rotation=["basic"]), mode=MODE_EXPECTED,
-                           initial_sp=10, initial_energy_ratio=0.0)
+        eng = engine_of_parts(enc, policy=ScriptedPolicy(rotation=["basic"]), mode=MODE_EXPECTED,
+                              initial_sp=10, initial_energy_ratio=0.0)
         eng.setup()
         st = eng.state.actors["h"]
         st.current_hp = 1000.0

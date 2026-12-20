@@ -6,9 +6,7 @@ from __future__ import annotations
 
 import json
 from argparse import Namespace
-from typing import Dict, List
-
-import pytest
+from typing import List
 
 from hsr_nous.pipeline import cli
 

@@ -8,7 +8,7 @@
 - `on_skill_point_change` 载荷下发 `turn`（回合序号=state.turn_count+1）与
   `consumer`（耗点行动者 actor_id；增益/非行动路径恒 ""）——模板条件可读。
 
-收编件的行为钉归各族 e2e（test_lc_knight/abundance/erudition/elation_e2e、
+行为钉归各族 e2e（test_lc_knight/abundance/erudition/elation_e2e、
 test_relic_cavern_121_131_e2e）。
 """
 from __future__ import annotations
@@ -16,9 +16,8 @@ from __future__ import annotations
 import pytest
 import yaml
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
+from tests._builders import compile_parts, engine_of
 
 _MEMBER = {
     "actor_id": "w", "name": "装备员", "inline": True, "path": "preservation",
@@ -54,7 +53,7 @@ def _compile_with_lc(tmp_path, tpl, *, relic_tpl=None):
     build = {"build": {"team": [member],
                        "policy": {"name": "p", "action_rules": [
                            {"condition": "true", "action": "basic", "priority": 0}]}}}
-    return compile_encounter(build, _STAGE, template_roots=[str(tmp_path)])
+    return compile_parts(build, _STAGE, template_roots=[str(tmp_path)])
 
 
 def _compile_with_relic(tmp_path, tpl, *, pieces=4):
@@ -63,7 +62,7 @@ def _compile_with_relic(tmp_path, tpl, *, pieces=4):
     build = {"build": {"team": [member],
                        "policy": {"name": "p", "action_rules": [
                            {"condition": "true", "action": "basic", "priority": 0}]}}}
-    return compile_encounter(build, _STAGE, template_roots=[str(tmp_path)])
+    return compile_parts(build, _STAGE, template_roots=[str(tmp_path)])
 
 
 # ---------------------------------------------------------------------------
@@ -82,8 +81,8 @@ class TestEquipmentCustomResources:
                                     "resource_id": "lc_t930_pool", "amount": 1}]}]})
         decls = compiled.resource_decls_by_actor["w"]
         assert decls["lc_t930_pool"]["max"] == 5 and decls["lc_t930_pool"]["current"] == 2.0
-        eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED,
-                                         initial_energy_ratio=0.0, initial_sp=3)
+        eng = engine_of(compiled, mode=MODE_EXPECTED,
+                        initial_energy_ratio=0.0, initial_sp=3)
         eng.setup()
         st = eng.state.actors["w"]
         assert st.resources["lc_t930_pool"] == 3.0, "初始 2 + 进战钩 +1（运行期统一入口）"
@@ -149,8 +148,8 @@ class TestEquipmentTriggerLimit:
     def test_lc_hook_trigger_limit_runtime(self, tmp_path):
         """运行期限次：每回合 1 次，回合开始重置."""
         compiled = _compile_with_lc(tmp_path, {**_LC_BASE, "hooks": [self._HOOK]})
-        eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED,
-                                         initial_energy_ratio=0.0, initial_sp=3)
+        eng = engine_of(compiled, mode=MODE_EXPECTED,
+                        initial_energy_ratio=0.0, initial_sp=3)
         eng.setup()
         sp0 = eng.state.skill_points
         payload = {"amount": 100.0, "absorbed": 0.0, "damage_type": "fire",
@@ -184,8 +183,8 @@ class TestSkillPointChangePayload:
         build = {"build": {"team": [_MEMBER],
                            "policy": {"name": "p", "action_rules": [
                                {"condition": "true", "action": "basic", "priority": 0}]}}}
-        eng = CombatEngine.from_compiled(
-            compile_encounter(build, _STAGE, template_roots=[]),
+        eng = engine_of(
+            compile_parts(build, _STAGE, template_roots=[]),
             mode=MODE_EXPECTED, initial_energy_ratio=0.0, initial_sp=3)
         eng.setup()
         return eng

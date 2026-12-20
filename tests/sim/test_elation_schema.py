@@ -8,9 +8,8 @@ from __future__ import annotations
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
+from tests._builders import compile_parts, engine_of
 
 _PANEL = """\
 actor_id: "900201"
@@ -82,14 +81,14 @@ def _make(roots, *, hooks_extra: str = ""):
         import pathlib
         tpl_path = pathlib.Path(d) / "characters" / "900201_欢愉面板.yaml"
         tpl_path.write_text(_PANEL + hooks_extra, encoding="utf-8")
-    c = compile_encounter({"build": {"team": [
+    c = compile_parts({"build": {"team": [
         {"character_template": "900201", "level": 80},
         {"character_template": "900202", "level": 80}],
         "policy": {"name": "p", "action_rules": [
             {"condition": "true", "action": "basic", "priority": 0}]}}},
         _STAGE, template_roots=roots)
-    eng = CombatEngine.from_compiled(c, mode=MODE_EXPECTED,
-                                     initial_energy_ratio=0.0, initial_sp=3)
+    eng = engine_of(c, mode=MODE_EXPECTED,
+                    initial_energy_ratio=0.0, initial_sp=3)
     eng.setup()
     return eng
 

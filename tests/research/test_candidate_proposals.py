@@ -14,7 +14,6 @@ from hsr_nous.research.permissions import open_research_gateway
 from hsr_nous.research.protocol import CandidateGenerator, ProtocolValidationError
 from hsr_nous.research.workbench.web import create_app
 from hsr_nous.research.schema import (
-    CandidateEdit,
     CandidateProposal,
     CandidateRule,
     CandidateSpace,
@@ -29,7 +28,7 @@ from tests._research_builders import (
     make_contract,
     make_patch,
 )
-from tests.research.test_research_mcp import _payload, _server_parameters
+from tests._research_mcp import payload, server_parameters
 
 
 def test_candidate_space_round_trip_and_recursive_freezing():
@@ -195,12 +194,12 @@ def test_mcp_candidate_proposals_execute_and_reject_invalid_input(tmp_path):
     expected = CandidateGenerator.build_candidate_set(space, proposals)
 
     async def scenario():
-        async with stdio_client(_server_parameters(tmp_path)) as (read, write):
+        async with stdio_client(server_parameters(tmp_path)) as (read, write):
             async with ClientSession(read, write) as session:
                 await session.initialize()
                 tools = {tool.name for tool in (await session.list_tools()).tools}
                 assert "submit_candidate_proposals" in tools
-                submitted = _payload(await session.call_tool(
+                submitted = payload(await session.call_tool(
                     "submit_candidate_proposals",
                     {
                         "candidate_space_json": canonical_json(space),
@@ -216,7 +215,7 @@ def test_mcp_candidate_proposals_execute_and_reject_invalid_input(tmp_path):
                 ]["variant"]["patches"][0]["value"]
                 assert value == 600.0 and type(value) is float
 
-                invalid = _payload(await session.call_tool(
+                invalid = payload(await session.call_tool(
                     "submit_candidate_proposals",
                     {
                         "candidate_space_json": canonical_json(space),
@@ -228,7 +227,7 @@ def test_mcp_candidate_proposals_execute_and_reject_invalid_input(tmp_path):
                 assert invalid["status"] == "rejected"
                 assert invalid["error"]["code"] == "invalid_submission"
 
-                malformed = _payload(await session.call_tool(
+                malformed = payload(await session.call_tool(
                     "submit_candidate_proposals",
                     {
                         "candidate_space_json": canonical_json(space),

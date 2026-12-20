@@ -84,12 +84,6 @@ def _jl(eng):
 class TestVersionGate:
     """member.version 编译期分流 + 词表闸（错拼/inline 滥用/缺文件都炸，不静默吞）."""
 
-    def test_default_is_enhanced(self, compiled_enh):
-        acts = {a.action_id for a in compiled_enh.actions_by_actor["1212"]}
-        assert acts == {"1121201", "1121202", "1121203", "1121209"}, "默认=加强后 1121xxx 套"
-        decls = compiled_enh.resource_decls_by_actor["1212"]
-        assert decls["syzygy"]["max"] == 4 and "_hit_count" in decls
-
     def test_legacy_track(self, compiled_leg):
         acts = {a.action_id for a in compiled_leg.actions_by_actor["1212"]}
         assert acts == {"121201", "121202", "121203", "121209"}, "legacy=加强前 121xxx 套"

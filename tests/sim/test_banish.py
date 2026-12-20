@@ -5,13 +5,13 @@
 """
 from __future__ import annotations
 
-from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.policy_api import ULT_AFTER_ACTION, ScriptedPolicy
 from hsr_nous.sim.state import StateConfig
 from hsr_nous.sim_schema.action import Action
 from hsr_nous.sim_schema.actor import Actor, StatBlock
 from hsr_nous.sim_schema.encounter import Encounter, TerminationConfig
+from tests._builders import engine_of_parts
 from tests._scheduler_debug import preview
 
 
@@ -40,7 +40,7 @@ def _engine(av=260.0):
     actors = [_actor("1408", "白厄", 150), _actor("ally", "队友A", 120), _dummy()]
     enc = Encounter(encounter_id="t", name="t", actors=actors,
                     termination=TerminationConfig(mode="fixed_av", max_action_value=av))
-    eng = CombatEngine(enc, actions_by_actor={
+    eng = engine_of_parts(enc, actions_by_actor={
         "1408": [_basic(), k_ult, k_basic], "ally": [_basic()]},
         policy=ScriptedPolicy(rotation=["basic"]), mode=MODE_EXPECTED,
         initial_sp=10, initial_energy_ratio=0.0)

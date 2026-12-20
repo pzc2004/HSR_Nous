@@ -15,45 +15,17 @@ from __future__ import annotations
 import pytest
 
 from hsr_nous.sim.bus import DEFAULT_CONTRACT, EventBus
-from hsr_nous.sim.compile import compile_encounter
 from hsr_nous.sim.compile.build_compiler import BuildCompiler
 from hsr_nous.sim.compile.stage_compiler import StageCompiler
-from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
+from tests._builders import compile_parts, engine_of
+from tests._min_parts import min_build, min_stage
 from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
 
-def _build(**over):
-    """最小合法 build；over 深替换一层."""
-    build = {
-        "team": [{
-            "inline": True, "actor_id": "hero", "name": "测试员", "level": 80,
-            "base_stats": {"atk": 1000, "spd": 100, "hp": 3000, "max_energy": 100},
-            "actions": [{
-                "action_id": "b", "name": "普攻", "action_type": "basic",
-                "target_type": "single", "damage_type": "fire",
-                "scaling": [{"atk": 1.0}], "toughness_dmg": 10,
-            }],
-        }],
-        "policy": {"name": "p", "action_rules": [{"condition": "true", "action": "basic", "priority": 0}]},
-    }
-    build.update(over)
-    return {"build": build}
-
-
-def _stage(**over):
-    stage = {
-        "stage_id": "s",
-        "enemies": [{"actor_id": "e1", "name": "假人", "hp": 1e6, "spd": 100, "max_toughness": 30}],
-        "termination": {"mode": "fixed_av", "max_action_value": 150},
-    }
-    stage.update(over)
-    return {"stage": stage}
-
-
 def _engine():
-    eng = CombatEngine.from_compiled(
-        compile_encounter(_build(), _stage()), mode=MODE_EXPECTED, initial_energy_ratio=0.0)
+    eng = engine_of(
+        compile_parts(min_build(), min_stage()), mode=MODE_EXPECTED, initial_energy_ratio=0.0)
     eng.setup()
     return eng
 
@@ -63,20 +35,6 @@ def _engine():
 # ---------------------------------------------------------------------------
 
 class TestEffectTypeWhitelist:
-    def test_compiler_rejects_unknown_effect_type(self):
-        with pytest.raises(ValueError, match="未知 effect_type 'gain_resourcce'"):
-            BuildCompiler()._validate_effects(
-                [{"effect_type": "gain_resourcce", "amount": 1}], "模板 X")
-
-    def test_compiler_error_lists_legal_set(self):
-        with pytest.raises(ValueError, match="gain_resource"):
-            BuildCompiler()._validate_effects([{"effect_type": "not_a_real_effect"}], "模板 X")
-
-    def test_compiler_rejects_effect_param_typo(self):
-        with pytest.raises(ValueError, match="未知键 'scaling_atkk'"):
-            BuildCompiler()._validate_effects(
-                [{"effect_type": "deal_damage", "scaling_atkk": 1.0}], "模板 X")
-
     def test_set_dynamic_value_required_fields(self):
         compiler = BuildCompiler()
         compiler._validate_effects([{
@@ -181,29 +139,29 @@ class TestEffectTypeWhitelist:
 
 class TestUnknownKeyRejection:
     def test_member_typo(self):
-        bad = _build()
+        bad = min_build()
         bad["build"]["team"][0]["levell"] = 80
         with pytest.raises(ValueError, match="未知键 'levell'"):
-            compile_encounter(bad, _stage())
+            compile_parts(bad, min_stage())
 
     def test_base_stats_typo(self):
-        bad = _build()
+        bad = min_build()
         bad["build"]["team"][0]["base_stats"]["atkk"] = 1000
         with pytest.raises(ValueError, match="未知键 'atkk'"):
-            compile_encounter(bad, _stage())
+            compile_parts(bad, min_stage())
 
     def test_action_typo(self):
-        bad = _build()
+        bad = min_build()
         bad["build"]["team"][0]["actions"][0]["toughness_dmgg"] = 10
         with pytest.raises(ValueError, match="未知键 'toughness_dmgg'"):
-            compile_encounter(bad, _stage())
+            compile_parts(bad, min_stage())
 
     def test_apply_modifiers_typo(self):
-        bad = _build()
+        bad = min_build()
         bad["build"]["team"][0]["actions"][0]["apply_modifiers"] = [
             {"modifier_id": "M", "durationd": 2}]
         with pytest.raises(ValueError, match="未知键 'durationd'"):
-            compile_encounter(bad, _stage())
+            compile_parts(bad, min_stage())
 
     def test_hook_dict_typo(self):
         with pytest.raises(ValueError, match="未知键 'condtion'"):
@@ -215,32 +173,32 @@ class TestUnknownKeyRejection:
                 [{"event": "after_actoin"}], "模板 X", "hero", [])
 
     def test_policy_typo(self):
-        bad = _build()
+        bad = min_build()
         bad["build"]["policy"]["ult_timingg"] = "never"
         with pytest.raises(ValueError, match="未知键 'ult_timingg'"):
-            compile_encounter(bad, _stage())
+            compile_parts(bad, min_stage())
 
     def test_termination_typo(self):
         with pytest.raises(ValueError, match="未知键 'max_action_valuee'"):
-            StageCompiler().compile(_stage()["stage"] | {"termination": {"mode": "fixed_av", "max_action_valuee": 1}})
+            StageCompiler().compile(min_stage()["stage"] | {"termination": {"mode": "fixed_av", "max_action_valuee": 1}})
 
     def test_stage_top_typo(self):
         with pytest.raises(ValueError, match="未知键 'enemiess'"):
-            StageCompiler().compile(_stage()["stage"] | {"enemiess": []})
+            StageCompiler().compile(min_stage()["stage"] | {"enemiess": []})
 
     def test_enemy_typo(self):
         with pytest.raises(ValueError, match="未知键 'hpp'"):
             StageCompiler().compile(
-                _stage()["stage"] | {"enemies": [{"actor_id": "e", "hpp": 1}]})
+                min_stage()["stage"] | {"enemies": [{"actor_id": "e", "hpp": 1}]})
 
     def test_enemy_template_ref_actor_override(self):
         """enemy_template 引用侧 actor_id/name 覆盖（同模板多放的去重槽）：
         三份引用 → 三个不同 id 的敌人各自带行动表（不覆盖则编译期重复炸，见下一钉）。"""
-        st = _stage()
+        st = min_stage()
         st["stage"]["enemies"] = [
             {"enemy_template": "sandbag", "actor_id": f"enemy{i}", "name": f"假人·{i}"}
             for i in (1, 2, 3)]
-        c = compile_encounter(_build(), st, template_roots=TEST_TEMPLATE_ROOTS)
+        c = compile_parts(min_build(), st, template_roots=TEST_TEMPLATE_ROOTS)
         ids = [e.actor_id for e in c.stage.enemies]
         assert ids == ["enemy1", "enemy2", "enemy3"], ids
         assert [e.name for e in c.stage.enemies] == ["假人·1", "假人·2", "假人·3"]
@@ -253,28 +211,28 @@ class TestUnknownKeyRejection:
         曾钉为预期产出 ["sandbag","sandbag"]，但引擎 state.actors[id]/scheduler 按 id
         键控互相覆盖只剩一只=静默吞，违"静默吞必须编译期炸"纪律；
         合法多放路径 = 引用侧 actor_id 覆盖去重，见上一钉）。"""
-        st = _stage()
+        st = min_stage()
         st["stage"]["enemies"] = [{"enemy_template": "sandbag"}, {"enemy_template": "sandbag"}]
         with pytest.raises(ValueError, match="actor_id 'sandbag' 重复"):
-            compile_encounter(_build(), st, template_roots=TEST_TEMPLATE_ROOTS)
+            compile_parts(min_build(), st, template_roots=TEST_TEMPLATE_ROOTS)
 
     def test_enemy_duplicate_actor_id_rejected_in_waves(self):
         """重复 actor_id 全查：waves 内部与 enemies↔waves 跨界同判（终值口径——
         inline actor_id 与模板 enemy_id 回退、引用侧覆盖后同一闸）。"""
         # waves 内部同 id（模板 enemy_id 回退终值）
-        st = _stage()
+        st = min_stage()
         st["stage"]["waves"] = [{"wave_index": 1, "enemies": [
             {"enemy_template": "sandbag"}, {"enemy_template": "sandbag"}]}]
         with pytest.raises(ValueError, match="actor_id 'sandbag' 重复"):
-            compile_encounter(_build(), st, template_roots=TEST_TEMPLATE_ROOTS)
+            compile_parts(min_build(), st, template_roots=TEST_TEMPLATE_ROOTS)
         # enemies ↔ waves 跨界同 id
-        st = _stage()
+        st = min_stage()
         st["stage"]["enemies"] = [{"enemy_template": "sandbag"}]
         st["stage"]["waves"] = [{"wave_index": 1, "enemies": [{"enemy_template": "sandbag"}]}]
         with pytest.raises(ValueError, match="actor_id 'sandbag' 重复"):
-            compile_encounter(_build(), st, template_roots=TEST_TEMPLATE_ROOTS)
+            compile_parts(min_build(), st, template_roots=TEST_TEMPLATE_ROOTS)
         # inline 敌人同 id（无模板路径同闸）
-        st = _stage()
+        st = min_stage()
         st["stage"]["enemies"] = [{"actor_id": "e1", "hp": 1, "spd": 1},
                                   {"actor_id": "e1", "hp": 1, "spd": 1}]
         with pytest.raises(ValueError, match="actor_id 'e1' 重复"):
@@ -282,13 +240,13 @@ class TestUnknownKeyRejection:
 
     def test_enemy_without_actions_stays_dummy(self):
         """inline 缺省=行动占位木桩（不攻击）——后向兼容：老配置不带 enemy_template 不炸。"""
-        st = StageCompiler().compile(_stage()["stage"])
+        st = StageCompiler().compile(min_stage()["stage"])
         assert "e1" not in st.enemy_actions
 
     def test_wave_typo(self):
         with pytest.raises(ValueError, match="未知键 'wave_indexx'"):
             StageCompiler().compile(
-                _stage()["stage"] | {"waves": [{"wave_indexx": 2, "enemies": []}]})
+                min_stage()["stage"] | {"waves": [{"wave_indexx": 2, "enemies": []}]})
 
 
 # ---------------------------------------------------------------------------
@@ -298,84 +256,84 @@ class TestUnknownKeyRejection:
 class TestEnumGates:
     def test_ult_timing_typo(self):
         """历史案例：after_actoin 曾致终结技永远不开零提示."""
-        bad = _build()
+        bad = min_build()
         bad["build"]["policy"]["ult_timing"] = "after_actoin"
         with pytest.raises(ValueError, match="ult_timing.*after_actoin"):
-            compile_encounter(bad, _stage())
+            compile_parts(bad, min_stage())
 
     def test_stage_mode_typo(self):
         """历史案例：mode 拼错曾静默关闭轮次系统."""
         with pytest.raises(ValueError, match="mode 非法值 'forgotten_halll'"):
-            StageCompiler().compile(_stage()["stage"] | {"mode": "forgotten_halll"})
+            StageCompiler().compile(min_stage()["stage"] | {"mode": "forgotten_halll"})
 
     def test_stage_mode_legal(self):
-        st = StageCompiler().compile(_stage()["stage"] | {"mode": "forgotten_hall"})
+        st = StageCompiler().compile(min_stage()["stage"] | {"mode": "forgotten_hall"})
         assert st.cycle is not None
 
     def test_termination_mode_typo(self):
         with pytest.raises(ValueError, match="mode 非法值 'fixed_avv'"):
             StageCompiler().compile(
-                _stage()["stage"] | {"termination": {"mode": "fixed_avv"}})
+                min_stage()["stage"] | {"termination": {"mode": "fixed_avv"}})
 
     def test_termination_mode_survival_wipe_compile(self):
         """survival/wipe 已实装（2026-10-12：通则双分支 + AV 预算外框，见 10_termination.md
         对账表与引擎 _AV_BUDGET_MODES）——编译通过且 mode 透传."""
         for mode in ("survival", "wipe"):
             st = StageCompiler().compile(
-                _stage()["stage"] | {"termination": {"mode": mode, "max_action_value": 150}})
+                min_stage()["stage"] | {"termination": {"mode": mode, "max_action_value": 150}})
             assert st.termination_mode == mode
             assert st.max_action_value == 150
 
     def test_termination_mode_fixed_av_still_compiles(self):
         st = StageCompiler().compile(
-            _stage()["stage"] | {"termination": {"mode": "fixed_av", "max_action_value": 150}})
+            min_stage()["stage"] | {"termination": {"mode": "fixed_av", "max_action_value": 150}})
         assert st.termination_mode == "fixed_av"
 
     def test_termination_mode_kill_target_compiles(self):
         """kill_target 已实装（对面全灭判停，无 AV 预算）——编译通过且不带 max_action_value。"""
         st = StageCompiler().compile(
-            _stage()["stage"] | {"termination": {"mode": "kill_target"}})
+            min_stage()["stage"] | {"termination": {"mode": "kill_target"}})
         assert st.termination_mode == "kill_target"
 
     def test_action_type_typo(self):
-        bad = _build()
+        bad = min_build()
         bad["build"]["team"][0]["actions"][0]["action_type"] = "baisc"
         with pytest.raises(ValueError, match="action_type 非法值 'baisc'"):
-            compile_encounter(bad, _stage())
+            compile_parts(bad, min_stage())
 
     def test_target_type_typo(self):
-        bad = _build()
+        bad = min_build()
         bad["build"]["team"][0]["actions"][0]["target_type"] = "singel"
         with pytest.raises(ValueError, match="target_type 非法值 'singel'"):
-            compile_encounter(bad, _stage())
+            compile_parts(bad, min_stage())
 
     def test_target_type_unimplemented_alias_rejected(self):
         """enemy_aoe 引擎未实现（落入默认单体=静默错）——按词表冻结拒绝."""
-        bad = _build()
+        bad = min_build()
         bad["build"]["team"][0]["actions"][0]["target_type"] = "enemy_aoe"
         with pytest.raises(ValueError, match="target_type 非法值 'enemy_aoe'"):
-            compile_encounter(bad, _stage())
+            compile_parts(bad, min_stage())
 
     def test_stack_mode_typo(self):
-        bad = _build()
+        bad = min_build()
         bad["build"]["team"][0]["actions"][0]["apply_modifiers"] = [
             {"modifier_id": "M", "stack_mode": "refres"}]
         with pytest.raises(ValueError, match="stack_mode 非法值 'refres'"):
-            compile_encounter(bad, _stage())
+            compile_parts(bad, min_stage())
 
     def test_tick_anchor_typo(self):
-        bad = _build()
+        bad = min_build()
         bad["build"]["team"][0]["actions"][0]["apply_modifiers"] = [
             {"modifier_id": "M", "tick_anchor": "owner_turn_ennd"}]
         with pytest.raises(ValueError, match="tick_anchor 非法值 'owner_turn_ennd'"):
-            compile_encounter(bad, _stage())
+            compile_parts(bad, min_stage())
 
     def test_effect_scope_typo(self):
-        bad = _build()
+        bad = min_build()
         bad["build"]["team"][0]["actions"][0]["apply_modifiers"] = [
             {"modifier_id": "M", "effect_scope": "tem"}]
         with pytest.raises(ValueError, match="effect_scope 非法值 'tem'"):
-            compile_encounter(bad, _stage())
+            compile_parts(bad, min_stage())
 
 
 # ---------------------------------------------------------------------------
@@ -383,17 +341,6 @@ class TestEnumGates:
 # ---------------------------------------------------------------------------
 
 class TestEffectExprPrecompile:
-    def test_syntax_error_rejected(self):
-        with pytest.raises(ValueError, match="amount 表达式非法"):
-            BuildCompiler()._validate_effects(
-                [{"effect_type": "gain_resource", "resource_id": "x", "amount": "1 +"}],
-                "模板 X")
-
-    def test_non_whitelist_function_rejected(self):
-        with pytest.raises(ValueError, match="scaling_atk 表达式非法"):
-            BuildCompiler()._validate_effects(
-                [{"effect_type": "deal_damage", "scaling_atk": "eval(1)"}], "模板 X")
-
     def test_all_expr_slots_checked(self):
         for slot, eff in (
             ("ratio", {"effect_type": "heal_self", "ratio": "?"}),
@@ -415,12 +362,6 @@ class TestEffectExprPrecompile:
 # ---------------------------------------------------------------------------
 
 class TestTargetSelector:
-    def test_compiler_rejects_unknown_selector(self):
-        with pytest.raises(ValueError, match="未知 target 选择器 'enemy_firsst'"):
-            BuildCompiler()._validate_effects(
-                [{"effect_type": "deal_damage", "target": "enemy_firsst", "scaling_atk": 1.0}],
-                "模板 X")
-
     def test_engine_no_silent_fallback(self):
         """引擎侧同口径炸（曾静默退化 enemy_first）."""
         eng = _engine()
@@ -438,12 +379,6 @@ class TestTargetSelector:
 class TestGainEnergyTargetVocab:
     """gain_energy target 收窄为二值（05_effects §回复能量；编译闸与运行时同词表）——
     全词表放行曾让 highest_hp 等静默落入"全体充能"else 分支."""
-
-    def test_compiler_rejects_out_of_vocab_selector(self):
-        with pytest.raises(ValueError, match=r"gain_energy 的 target 非法值 'lowest_hp_ally'"):
-            BuildCompiler()._validate_effects(
-                [{"effect_type": "gain_energy", "target": "lowest_hp_ally", "amount": 10}],
-                "模板 X")
 
     def test_compiler_rejects_full_vocab_selector(self):
         """highest_hp 在 hook 全词表内，但对 gain_energy 非法（收窄闸先于通用闸）."""
@@ -477,17 +412,17 @@ class TestUnwiredSugarAndInlineHooks:
                 [{"event": "on_turn_start", "every_n": {"n": 1}}], "模板 X", "h", [])
 
     def test_sugar_key_in_modifier_spec_rejected(self):
-        bad = _build()
+        bad = min_build()
         bad["build"]["team"][0]["actions"][0]["apply_modifiers"] = [
             {"modifier_id": "M", "every_n": {"n": 1}}]
         with pytest.raises(ValueError, match="糖键 'every_n'"):
-            compile_encounter(bad, _stage())
+            compile_parts(bad, min_stage())
 
     def test_inline_hooks_rejected(self):
-        bad = _build()
+        bad = min_build()
         bad["build"]["team"][0]["hooks"] = [{"event": "on_battle_start"}]
         with pytest.raises(ValueError, match="inline 角色不支持 hooks"):
-            compile_encounter(bad, _stage())
+            compile_parts(bad, min_stage())
 
 
 # ---------------------------------------------------------------------------
@@ -496,13 +431,13 @@ class TestUnwiredSugarAndInlineHooks:
 
 class TestLevelKeyPassthrough:
     def test_level_key_compiled(self):
-        bad = _build()
+        bad = min_build()
         bad["build"]["team"][0]["actions"].append({
             "action_id": "fu", "name": "追加", "action_type": "follow_up",
             "target_type": "single", "damage_type": "fire",
             "scaling": [{"atk": 1.0}], "level_key": "talent",
         })
-        compiled = compile_encounter(bad, _stage())
+        compiled = compile_parts(bad, min_stage())
         fu = next(a for a in compiled.actions_by_actor["hero"] if a.action_id == "fu")
         assert fu.level_key == "talent"
 
@@ -525,8 +460,8 @@ class TestCycleContract:
 
     def test_engine_emits_cycle_events(self):
         """发射已接线：轮次预算跨过边界时 on_cycle_end/on_cycle_start 可被 hook 收到."""
-        eng = CombatEngine.from_compiled(
-            compile_encounter(_build(), _stage(mode="forgotten_hall")),
+        eng = engine_of(
+            compile_parts(min_build(), min_stage(mode="forgotten_hall")),
             mode=MODE_EXPECTED, initial_energy_ratio=0.0)
         eng.setup()
         seen = []
@@ -567,17 +502,17 @@ def _compile_with_tpl(monkeypatch, tpl_over):
     }
     monkeypatch.setattr(BuildCompiler, "_load_template",
                         staticmethod(lambda kind, ref, *, roots, legacy=False: tpl))
-    build = _build()
+    build = min_build()
     build["build"]["team"] = [{"character_template": "9999", "level": 80}]
-    return compile_encounter(build, _stage())
+    return compile_parts(build, min_stage())
 
 
 class TestKeyGateCoverage:
     def test_build_top_typo(self):
-        bad = _build()
+        bad = min_build()
         bad["build"]["teamm"] = []
         with pytest.raises(ValueError, match="build 含未知键 'teamm'"):
-            compile_encounter(bad, _stage())
+            compile_parts(bad, min_stage())
 
     def test_template_top_typo(self, monkeypatch):
         """teamm（team_modifiers 错拼）在模板顶层曾静默吞整块——顶层键闸补上."""
@@ -624,11 +559,11 @@ class TestKeyGateCoverage:
         }
         monkeypatch.setattr(BuildCompiler, "_load_template",
                             staticmethod(lambda kind, ref, *, roots, legacy=False: tpl))
-        bad = _build()
+        bad = min_build()
         bad["build"]["team"] = [{"character_template": "9999", "level": 80}]
         bad["build"]["pre_battle"] = [{"actor_id": "9999", "techniquee": "t1"}]
         with pytest.raises(ValueError, match="pre_battle 含未知键 'techniquee'"):
-            compile_encounter(bad, _stage())
+            compile_parts(bad, min_stage())
 
 
 # ---------------------------------------------------------------------------
@@ -638,18 +573,18 @@ class TestKeyGateCoverage:
 class TestApplyModifiersTargetVocab:
     def test_all_allies_rejected_at_compile_time(self):
         """all_allies 族引擎未支持——编译期炸，不许静默落入 else 当 all_enemies."""
-        bad = _build()
+        bad = min_build()
         bad["build"]["team"][0]["actions"][0]["apply_modifiers"] = [
             {"modifier_id": "M", "target": "all_allies"}]
         with pytest.raises(ValueError, match="target 非法值 'all_allies'"):
-            compile_encounter(bad, _stage())
+            compile_parts(bad, min_stage())
 
     def test_legal_targets_pass(self):
         for tgt in ("self", "all_enemies"):
-            bad = _build()
+            bad = min_build()
             bad["build"]["team"][0]["actions"][0]["apply_modifiers"] = [
                 {"modifier_id": "M", "target": tgt}]
-            compile_encounter(bad, _stage())
+            compile_parts(bad, min_stage())
 
 
 # ---------------------------------------------------------------------------
@@ -726,54 +661,54 @@ class TestYamlDuplicateKeyGate:
 
 class TestModifierContainerTypes:
     def test_grants_immune_bool_rejected(self):
-        bad = _build()
+        bad = min_build()
         bad["build"]["team"][0]["actions"][0]["apply_modifiers"] = [
             {"modifier_id": "M", "grants_immune": True}]
         with pytest.raises(ValueError, match="grants_immune 须为 list，实得 bool"):
-            compile_encounter(bad, _stage())
+            compile_parts(bad, min_stage())
 
     def test_weakness_add_str_rejected(self):
-        bad = _build()
+        bad = min_build()
         bad["build"]["team"][0]["actions"][0]["apply_modifiers"] = [
             {"modifier_id": "M", "weakness_add": "fire"}]
         with pytest.raises(ValueError, match="weakness_add 须为 list，实得 str"):
-            compile_encounter(bad, _stage())
+            compile_parts(bad, min_stage())
 
     def test_stat_effects_list_rejected(self):
-        bad = _build()
+        bad = min_build()
         bad["build"]["team"][0]["actions"][0]["apply_modifiers"] = [
             {"modifier_id": "M", "stat_effects": [{"atk_pct": 0.2}]}]
         with pytest.raises(ValueError, match="stat_effects 须为 mapping，实得 list"):
-            compile_encounter(bad, _stage())
+            compile_parts(bad, min_stage())
 
     def test_behavior_flags_str_rejected(self):
         # F08：字符串会被逐字符拆（Stealth→S,t,e…）静默失效，须编译期炸
-        bad = _build()
+        bad = min_build()
         bad["build"]["team"][0]["actions"][0]["apply_modifiers"] = [
             {"modifier_id": "M", "behavior_flags": "Stealth"}]
         with pytest.raises(ValueError, match="behavior_flags 须为 list，实得 str"):
-            compile_encounter(bad, _stage())
+            compile_parts(bad, min_stage())
 
     def test_locked_action_types_str_rejected(self):
-        bad = _build()
+        bad = min_build()
         bad["build"]["team"][0]["actions"][0]["apply_modifiers"] = [
             {"modifier_id": "M", "locked_action_types": "ultimate"}]
         with pytest.raises(ValueError, match="locked_action_types 须为 list，实得 str"):
-            compile_encounter(bad, _stage())
+            compile_parts(bad, min_stage())
 
     def test_custom_unselectable_value_str_rejected(self):
-        bad = _build()
+        bad = min_build()
         bad["build"]["team"][0]["actions"][0]["apply_modifiers"] = [
             {"modifier_id": "M", "custom_unselectable": {"OPPOSITE": "light"}}]
         with pytest.raises(ValueError, match=r"custom_unselectable.*须为 list"):
-            compile_encounter(bad, _stage())
+            compile_parts(bad, min_stage())
 
     def test_legal_shapes_pass(self):
-        ok = _build()
+        ok = min_build()
         ok["build"]["team"][0]["actions"][0]["apply_modifiers"] = [
             {"modifier_id": "M", "grants_immune": ["control"], "weakness_add": ["fire"],
              "stat_effects": {"atk_pct": 0.2}}]
-        compile_encounter(ok, _stage())  # 不炸即过
+        compile_parts(ok, min_stage())  # 不炸即过
 
 
 def _cr_template_root(cr_json: str) -> str:
@@ -793,43 +728,43 @@ def _cr_template_root(cr_json: str) -> str:
 
 
 def _build_with_tpl():
-    b = _build()
+    b = min_build()
     b["build"]["team"] = [{"character_template": "9996", "level": 80}]
     return b
 
 
 class TestActionAndResourceContainerTypes:
     def test_resource_gain_list_rejected(self):
-        bad = _build()
+        bad = min_build()
         bad["build"]["team"][0]["actions"][0]["resource_gain"] = ["pyre", 1]
         with pytest.raises(ValueError, match="resource_gain 须为 mapping，实得 list"):
-            compile_encounter(bad, _stage())
+            compile_parts(bad, min_stage())
 
     def test_scaling_element_str_rejected(self):
-        bad = _build()
+        bad = min_build()
         bad["build"]["team"][0]["actions"][0]["scaling"] = ["atk", 1.0]
         with pytest.raises(ValueError, match="scaling 须为 mapping 列表"):
-            compile_encounter(bad, _stage())
+            compile_parts(bad, min_stage())
 
     def test_custom_resources_list_rejected(self):
         root = _cr_template_root('["pyre"]')
         with pytest.raises(ValueError, match="custom_resources 须为 mapping，实得 list"):
-            compile_encounter(_build_with_tpl(), _stage(), template_roots=[root])
+            compile_parts(_build_with_tpl(), min_stage(), template_roots=[root])
 
     def test_custom_resources_max_str_rejected(self):
         root = _cr_template_root('{"pyre": {"max": "memoria"}}')
         with pytest.raises(ValueError, match="max 须为数值或 'inf'"):
-            compile_encounter(_build_with_tpl(), _stage(), template_roots=[root])
+            compile_parts(_build_with_tpl(), min_stage(), template_roots=[root])
 
     def test_legal_resource_shapes_pass(self):
-        ok = _build()
+        ok = min_build()
         # 资源声明+引用配套（2026-09-07 起资源须声明（13_validator §13.3 资源 ID 闸）；
         # inline member 与模板 custom_resources 同一声明通道）
         ok["build"]["team"][0]["custom_resources"] = {"pyre": {"max": 12}}
         ok["build"]["team"][0]["actions"][0]["resource_gain"] = {"pyre": 1}
-        compile_encounter(ok, _stage())  # 不炸即过
+        compile_parts(ok, min_stage())  # 不炸即过
         root = _cr_template_root('{"pyre": {"max": 12}}')
-        compile_encounter(_build_with_tpl(), _stage(), template_roots=[root])
+        compile_parts(_build_with_tpl(), min_stage(), template_roots=[root])
 
 
 # ---------------------------------------------------------------------------
@@ -863,57 +798,57 @@ class TestShieldBlockGates:
 
     @staticmethod
     def _with_shield(shield):
-        bad = _build()
+        bad = min_build()
         bad["build"]["team"][0]["actions"][0]["apply_modifiers"] = [
             {"modifier_id": "M", "duration": 2, "shield": shield}]
         return bad
 
     def test_unknown_shield_key(self):
         with pytest.raises(ValueError, match="未知键 'caps'"):
-            compile_encounter(self._with_shield(
-                {"scaling": {"atk": 0.2}, "flat": 400, "accumulate": "P", "caps": {}}), _stage())
+            compile_parts(self._with_shield(
+                {"scaling": {"atk": 0.2}, "flat": 400, "accumulate": "P", "caps": {}}), min_stage())
 
     def test_cap_without_accumulate_rejected(self):
         with pytest.raises(ValueError, match="cap 须配 accumulate"):
-            compile_encounter(self._with_shield(
+            compile_parts(self._with_shield(
                 {"scaling": {"atk": 0.2}, "flat": 400,
-                 "cap": {"multiplier": 3, "scaling": {"atk": 0.2}, "flat": 400}}), _stage())
+                 "cap": {"multiplier": 3, "scaling": {"atk": 0.2}, "flat": 400}}), min_stage())
 
     def test_cap_shape_and_multiplier(self):
         with pytest.raises(ValueError, match="未知键 'mult'"):
-            compile_encounter(self._with_shield(
-                {"flat": 1, "accumulate": "P", "cap": {"mult": 3}}), _stage())
+            compile_parts(self._with_shield(
+                {"flat": 1, "accumulate": "P", "cap": {"mult": 3}}), min_stage())
         with pytest.raises(ValueError, match="multiplier 须为正数"):
-            compile_encounter(self._with_shield(
-                {"flat": 1, "accumulate": "P", "cap": {"multiplier": 0}}), _stage())
+            compile_parts(self._with_shield(
+                {"flat": 1, "accumulate": "P", "cap": {"multiplier": 0}}), min_stage())
         with pytest.raises(ValueError, match="accumulate 须为非空字符串池名"):
-            compile_encounter(self._with_shield(
-                {"flat": 1, "accumulate": "  "}), _stage())
+            compile_parts(self._with_shield(
+                {"flat": 1, "accumulate": "  "}), min_stage())
 
     def test_accumulate_pool_compiles(self):
-        c = compile_encounter(self._with_shield(
+        c = compile_parts(self._with_shield(
             {"scaling": {"atk": 0.2}, "flat": 400, "accumulate": "P",
-             "cap": {"multiplier": 3, "scaling": {"atk": 0.2}, "flat": 400}}), _stage())
+             "cap": {"multiplier": 3, "scaling": {"atk": 0.2}, "flat": 400}}), min_stage())
         assert c is not None
 
 
     def test_flat_dynamic_expr_compiles(self):
         """flat 动态值表达式槽接线（敌人 InitShield 读运行时动态值）：编译放行、保留表达式."""
-        c = compile_encounter(self._with_shield(
-            {"flat": "1.5 * dynamic_of($self.actor_id, 'CasterBaseAttack')"}), _stage())
+        c = compile_parts(self._with_shield(
+            {"flat": "1.5 * dynamic_of($self.actor_id, 'CasterBaseAttack')"}), min_stage())
         assert c is not None
 
     def test_flat_invalid_expr_rejected(self):
         """flat 表达式仍过白名单闸：非法函数编译期炸（不静默放运行期）."""
         with pytest.raises(ValueError):
-            compile_encounter(self._with_shield(
-                {"flat": "1.5 * nope_func($self.actor_id)"}), _stage())
+            compile_parts(self._with_shield(
+                {"flat": "1.5 * nope_func($self.actor_id)"}), min_stage())
 
     def test_scaling_expr_still_literal_only(self):
         """scaling 仍只收数值/param 字面量（动态值走 flat 表达式槽，不开 scaling）."""
         with pytest.raises(ValueError, match="字面量槽"):
-            compile_encounter(self._with_shield(
-                {"scaling": {"atk": "dynamic_of($self.actor_id, 'X')"}}), _stage())
+            compile_parts(self._with_shield(
+                {"scaling": {"atk": "dynamic_of($self.actor_id, 'X')"}}), min_stage())
 
 
 class TestResRefGate:
@@ -1070,7 +1005,7 @@ class TestMisplacedModifierKeyHint:
 
 
 # ---------------------------------------------------------------------------
-# 病族闸（2026-09-14 病族灭源批——验收型批 40 只勘正聚类的编译期固化）
+# 病族闸（2026-09-14 病族灭源批——验收型批 40 只修正聚类的编译期固化）
 # ---------------------------------------------------------------------------
 class TestDiseaseGates:
     """每条闸对应一族打标幻视实证（报错文本带实证指路）."""
@@ -1222,12 +1157,12 @@ class TestDiseaseGates:
 
     def test_ally_single_warn(self):
         """ally_single warn 闸：single 无伤害段 → warn（不炸——debuff 植入技合法）."""
-        b = _build()
+        b = min_build()
         b["build"]["team"][0]["actions"] = [{
             "action_id": "s", "name": "强化", "action_type": "skill",
             "target_type": "single", "skill_point_cost": 1, "energy_gain": 30}]
         with pytest.warns(UserWarning, match="ally_single"):
-            compile_encounter(b, _stage())
+            compile_parts(b, min_stage())
 
     def test_stack_mode_bake_warn(self):
         """stack_mode warn 闸：表达式烘焙件缺 stack_mode（1207 驭空族）→ warn 不炸."""
@@ -1256,36 +1191,36 @@ class TestDiseaseGates:
 
 class TestElementVocabGate:
     def test_inline_enemy_bad_weakness_rejected(self):
-        st = _stage()
+        st = min_stage()
         st["stage"]["enemies"] = [
             {"actor_id": "e1", "name": "假人", "hp": 1e6, "spd": 100,
              "max_toughness": 30, "weakness": ["lightning", "ice"]}]
         with pytest.raises(ValueError, match="weakness 非法值 'lightning'"):
-            compile_encounter(_build(), st, template_roots=TEST_TEMPLATE_ROOTS)
+            compile_parts(min_build(), st, template_roots=TEST_TEMPLATE_ROOTS)
 
     def test_action_bad_damage_type_rejected(self):
-        b = _build()
+        b = min_build()
         b["build"]["team"][0]["actions"][0]["damage_type"] = "lightning"
         with pytest.raises(ValueError, match="damage_type 非法值 'lightning'"):
-            compile_encounter(b, _stage(), template_roots=TEST_TEMPLATE_ROOTS)
+            compile_parts(b, min_stage(), template_roots=TEST_TEMPLATE_ROOTS)
 
     def test_thunder_weakness_passes(self):
         """canonical 键正控——闸不误伤合法配置。"""
-        st = _stage()
+        st = min_stage()
         st["stage"]["enemies"] = [
             {"actor_id": "e1", "name": "假人", "hp": 1e6, "spd": 100,
              "max_toughness": 30, "weakness": ["thunder", "ice"]}]
-        c = compile_encounter(_build(), st, template_roots=TEST_TEMPLATE_ROOTS)
+        c = compile_parts(min_build(), st, template_roots=TEST_TEMPLATE_ROOTS)
         assert list(c.stage.enemies[0].stats.weakness) == ["thunder", "ice"]
 
     def test_inline_enemy_bad_resistance_key_rejected(self):
         """resistance 键与 weakness 同词表对称面（_base_res 精确查键，错键静默落默认抗）。"""
-        st = _stage()
+        st = min_stage()
         st["stage"]["enemies"] = [
             {"actor_id": "e1", "name": "假人", "hp": 1e6, "spd": 100,
              "max_toughness": 30, "resistance": {"Ice": 0.4}}]
         with pytest.raises(ValueError, match="resistance 非法值 'Ice'"):
-            compile_encounter(_build(), st, template_roots=TEST_TEMPLATE_ROOTS)
+            compile_parts(min_build(), st, template_roots=TEST_TEMPLATE_ROOTS)
 
 
 class TestScalingExpressionF09:
@@ -1330,9 +1265,9 @@ class TestMaxActionValueDefaultF26:
 
     def test_stage_omitting_av_uses_schema_default(self):
         from hsr_nous.sim_schema.encounter import TerminationConfig
-        st = _stage()
+        st = min_stage()
         st["stage"]["termination"] = {"mode": "fixed_av"}  # 省略 max_action_value
-        c = compile_encounter(_build(), st, template_roots=TEST_TEMPLATE_ROOTS)
+        c = compile_parts(min_build(), st, template_roots=TEST_TEMPLATE_ROOTS)
         assert c.stage.max_action_value == float(TerminationConfig.max_action_value)
 
 
@@ -1346,13 +1281,6 @@ class TestOncePerBattlePlacement:
     def test_top_level_accepted(self):
         BuildCompiler()._validate_effects(
             [{"effect_type": "once_per_battle", "latch_id": "x"}], "t")
-
-    def test_nested_in_loop_effects_rejected(self):
-        with pytest.raises(ValueError, match="once_per_battle 须置于"):
-            BuildCompiler()._validate_effects([{
-                "effect_type": "loop_effects", "count": 2,
-                "effects": [{"effect_type": "once_per_battle", "latch_id": "x"}],
-            }], "t")
 
 
 class TestStageScalingExpressionValidation:
@@ -1417,24 +1345,49 @@ class TestDurationMaxStackLiteralSlot:
              "duration": "2", "max_stack": "3"}, "t")
 
 
-class TestSelectorSlotGateCompleteness:
-    """B#51：选择器闸须覆盖全部 _hook_target_states 消费槽——旧只验 target/amount_target/
-    owner，caster/heal_target/near_target/param_entity/reference 漏验，非法选择器编译过战中炸。"""
+# ---------------------------------------------------------------------------
+# 非法 effect 字典统一表（BuildCompiler._validate_effects 报 ValueError）
+# ---------------------------------------------------------------------------
 
-    def test_near_target_unknown_selector_rejected(self):
-        with pytest.raises(ValueError, match="near_target 选择器"):
-            BuildCompiler()._validate_effects([{
-                "effect_type": "set_action_delay", "amount": 0,
-                "near_target": "bogus_selector"}], "t")
+# 收的用例：单条 `with pytest.raises(ValueError, match=...)` 调
+# `BuildCompiler()._validate_effects([effect], context)`，字典与 match 串逐字照搬。
+_INVALID_EFFECT_CASES = [
+    ({"effect_type": "gain_resourcce", "amount": 1},
+     "未知 effect_type 'gain_resourcce'", "模板 X"),
+    ({"effect_type": "not_a_real_effect"},
+     "gain_resource", "模板 X"),
+    ({"effect_type": "deal_damage", "scaling_atkk": 1.0},
+     "未知键 'scaling_atkk'", "模板 X"),
+    ({"effect_type": "gain_resource", "resource_id": "x", "amount": "1 +"},
+     "amount 表达式非法", "模板 X"),
+    ({"effect_type": "deal_damage", "scaling_atk": "eval(1)"},
+     "scaling_atk 表达式非法", "模板 X"),
+    ({"effect_type": "deal_damage", "target": "enemy_firsst", "scaling_atk": 1.0},
+     "未知 target 选择器 'enemy_firsst'", "模板 X"),
+    ({"effect_type": "gain_energy", "target": "lowest_hp_ally", "amount": 10},
+     r"gain_energy 的 target 非法值 'lowest_hp_ally'", "模板 X"),
+    ({"effect_type": "loop_effects", "count": 2,
+      "effects": [{"effect_type": "once_per_battle", "latch_id": "x"}]},
+     "once_per_battle 须置于", "t"),
+    ({"effect_type": "set_action_delay", "amount": 0,
+      "near_target": "bogus_selector"},
+     "near_target 选择器", "t"),
+    ({"effect_type": "trigger_action", "action_id": "x",
+      "caster": "bogus_selector"},
+     "caster 选择器", "t"),
+    ({"effect_type": "set_team_location", "position": "after",
+      "reference": "bogus_selector"},
+     "reference 选择器", "t"),
+    ({"effect_type": "grant_extra_turn", "queue_mode": "bogus"},
+     "queue_mode 非法", "模板 X hook(on_skill)"),
+    ({"effect_type": "grant_extra_turn", "queue_mod": "insert"},
+     "未知键", "模板 X hook(on_skill)"),
+    ({"effect_type": "summon", "summon_idd": "s1"},
+     "未知键 'summon_idd'", "模板 X"),
+]
 
-    def test_caster_unknown_selector_rejected(self):
-        with pytest.raises(ValueError, match="caster 选择器"):
-            BuildCompiler()._validate_effects([{
-                "effect_type": "trigger_action", "action_id": "x",
-                "caster": "bogus_selector"}], "t")
 
-    def test_reference_unknown_selector_rejected(self):
-        with pytest.raises(ValueError, match="reference 选择器"):
-            BuildCompiler()._validate_effects([{
-                "effect_type": "set_team_location", "position": "after",
-                "reference": "bogus_selector"}], "t")
+@pytest.mark.parametrize(("effect", "match", "context"), _INVALID_EFFECT_CASES)
+def test_invalid_effect_rejected(effect, match, context):
+    with pytest.raises(ValueError, match=match):
+        BuildCompiler()._validate_effects([effect], context)

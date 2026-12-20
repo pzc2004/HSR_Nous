@@ -8,8 +8,8 @@ from hsr_nous.agents import cli
 from hsr_nous.agents.dsh import DshResult
 from hsr_nous.research.permissions import open_research_gateway
 from hsr_nous.research.schema import canonical_json
+from tests._dsh_live import _MessagesHandler
 from tests._research_builders import make_candidate_proposals, make_candidate_space
-from tests.agents.test_agents_dsh_live import _MessagesHandler
 
 
 def test_cli_background_proposals_return_task_without_waiting(tmp_path, monkeypatch, capsys):

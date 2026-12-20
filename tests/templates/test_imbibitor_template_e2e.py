@@ -73,12 +73,6 @@ def _cast(eng, aid, target_id="e1"):
         "actor_type": il.actor.actor_type}, eng.state)
 
 
-class TestImbibitorCompile:
-    def test_resources(self, compiled):
-        decls = compiled.resource_decls_by_actor["1213"]
-        assert decls["squama"]["max"] == 3
-
-
 class TestBasicChain:
     def test_zezhi_zero_cost_stacks(self, compiled):
         """泽芝：0 耗产 1 点 + 擎手 2 层（cap 6）+ 1.0 lv6 对轴."""

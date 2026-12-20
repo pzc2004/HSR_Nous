@@ -1,20 +1,18 @@
 """弑魂之炽（140809）端到端：挂状态→敌方全体立即行动→逐怪叠层→行动完毕插入反击→解除.
 
-机制逻辑（hook）以代码注册——代表"模板机制的语义"，DSL 化留给机制收编阶段。
+机制逻辑（hook）以代码注册——代表"模板机制的语义"，DSL 化留给机制重构阶段。
 数值口径：atk=2000 crit(0.5,1.0) 期望模式 def×res=0.5 未击破 ×0.9 → 倍率 1.0 = 1350。
 """
 from __future__ import annotations
 
 import math
 
-from dataclasses import replace
-
-from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.policy_api import ScriptedPolicy
 from hsr_nous.sim_schema.action import Action
 from hsr_nous.sim_schema.actor import Actor, StatBlock
 from hsr_nous.sim_schema.encounter import Encounter, TerminationConfig
+from tests._builders import engine_of_parts
 
 PYRE = "SOUL_PYRE"
 
@@ -64,9 +62,9 @@ def _engine():
     enc = Encounter(encounter_id="t", name="t",
                     actors=[_phainon(), _monster("e1"), _monster("e2")],
                     termination=TerminationConfig(mode="fixed_av", max_action_value=100.0))
-    eng = CombatEngine(enc, actions_by_actor=actions,
-                       policy=ScriptedPolicy(rotation=["skill"]), mode=MODE_EXPECTED,
-                       initial_sp=10, initial_energy_ratio=0.0)
+    eng = engine_of_parts(enc, actions_by_actor=actions,
+                          policy=ScriptedPolicy(rotation=["skill"]), mode=MODE_EXPECTED,
+                          initial_sp=10, initial_energy_ratio=0.0)
     eng.setup()
 
     # 弑魂之炽机制 hook（代表模板机制语义）：敌方行动叠层，全体行动完毕 → 反击+解除

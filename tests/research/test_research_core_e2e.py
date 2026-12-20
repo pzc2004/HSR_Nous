@@ -3,8 +3,6 @@ from __future__ import annotations
 from dataclasses import replace
 from pathlib import Path
 
-import pytest
-
 import hsr_nous.research.core.claims as claims_module
 import hsr_nous.research.core.runner as runner_module
 from hsr_nous.research.core.artifacts import ArtifactStore

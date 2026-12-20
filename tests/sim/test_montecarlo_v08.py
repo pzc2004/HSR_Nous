@@ -14,6 +14,7 @@ from hsr_nous.sim.policy_api import ScriptedPolicy
 from hsr_nous.sim_schema.action import Action
 from hsr_nous.sim_schema.actor import Actor, StatBlock
 from hsr_nous.sim_schema.encounter import Encounter, TerminationConfig
+from tests._builders import engine_of_parts
 
 
 def _factory(mode: str):
@@ -27,9 +28,9 @@ def _factory(mode: str):
                        damage_type="fire", scaling=[{"atk": 1.0}], toughness_dmg=10)
         enc = Encounter(encounter_id="t", name="t", actors=[attacker, dummy],
                         termination=TerminationConfig(mode="fixed_av", max_action_value=70.0))
-        eng = CombatEngine(enc, actions_by_actor={"atk": [basic]},
-                           policy=ScriptedPolicy(rotation=["basic"]), mode=mode, seed=seed,
-                           initial_sp=10, initial_energy_ratio=0.0)
+        eng = engine_of_parts(enc, actions_by_actor={"atk": [basic]},
+                              policy=ScriptedPolicy(rotation=["basic"]), mode=mode, seed=seed,
+                              initial_sp=10, initial_energy_ratio=0.0)
         eng.setup()
         return eng
     return make
@@ -89,9 +90,10 @@ class TestTruncatedFiltering:
                        damage_type="fire", scaling=[{"atk": 1.0}], toughness_dmg=10)
         enc = Encounter(encounter_id="t", name="t", actors=[hero, dummy],
                         termination=TerminationConfig(mode="fixed_av", max_action_value=1e15))
-        eng = CombatEngine(enc, actions_by_actor={"atk": [basic]},
-                           policy=ScriptedPolicy(rotation=["basic"]),
-                           mode=MODE_EXPECTED, seed=seed, initial_sp=3, initial_energy_ratio=0.0)
+        eng = engine_of_parts(enc, actions_by_actor={"atk": [basic]},
+                              policy=ScriptedPolicy(rotation=["basic"]),
+                              mode=MODE_EXPECTED, seed=seed, initial_sp=3,
+                              initial_energy_ratio=0.0)
         eng.setup()
         return eng
 

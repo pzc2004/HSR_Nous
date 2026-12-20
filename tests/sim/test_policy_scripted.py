@@ -8,10 +8,9 @@ from __future__ import annotations
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
 from hsr_nous.sim.compile.build_compiler import BuildCompiler
-from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
+from tests._builders import compile_parts, engine_of
 
 
 def _build(policy, av=400.0, enemy_spd=130.0):
@@ -32,9 +31,9 @@ def _build(policy, av=400.0, enemy_spd=130.0):
 
 def _run(policy, av=400.0, enemy_spd=130.0):
     build, stage = _build(policy, av, enemy_spd)
-    eng = CombatEngine.from_compiled(compile_encounter(build, stage),
-                                     mode=MODE_EXPECTED, initial_sp=5,
-                                     initial_energy_ratio=0.0)
+    eng = engine_of(compile_parts(build, stage),
+                    mode=MODE_EXPECTED, initial_sp=5,
+                    initial_energy_ratio=0.0)
     return eng.run()
 
 

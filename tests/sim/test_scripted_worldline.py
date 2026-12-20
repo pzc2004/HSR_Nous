@@ -7,7 +7,6 @@ from dataclasses import replace
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
 from hsr_nous.sim.compile.build_compiler import BuildCompiler
 from hsr_nous.sim.compile.expr_compiler import ExprCompiler
 from hsr_nous.sim.engine import CombatEngine
@@ -15,6 +14,7 @@ from hsr_nous.sim.montecarlo import RunRecorder
 from hsr_nous.sim.pipeline import MODE_ROLL, SettlementPipeline
 from hsr_nous.sim.scripted import ScriptedRandom, run_scripted
 from hsr_nous.sim_schema.action import Action
+from tests._builders import compile_parts, engine_of
 from tests._worldline_builders import make_acheron_worldline_parts
 
 
@@ -43,7 +43,7 @@ def _build(policy, *, enemy_hp=1e9, second_enemy_hp=None, enemy_spd=130.0,
 
 def _compiled(policy, **kwargs):
     build, stage = _build(policy, **kwargs)
-    return compile_encounter(build, stage)
+    return compile_parts(build, stage)
 
 
 def _policy(action="basic", target=None):
@@ -67,7 +67,7 @@ def _ultimate_compiled(ultimate_script, *, script=None, **kwargs):
         "target_type": "single", "damage_type": "physical",
         "scaling": [{"atk": 2.0}], "energy_cost": 0, "energy_gain": 0,
     })
-    return compile_encounter(build, stage)
+    return compile_parts(build, stage)
 
 
 class TestScriptedRandom:
@@ -265,7 +265,7 @@ class TestUltimateScript:
             {"turn": 1, "actor": "hero", "action": "basic"},
             {"turn": 3, "actor": "hero", "action": "basic"},
         ], hero_spd=150, enemy_spd=100, av=150)
-        engine = CombatEngine.from_compiled(compiled, mode=MODE_ROLL, initial_sp=5)
+        engine = engine_of(compiled, mode=MODE_ROLL, initial_sp=5)
         engine.pipeline.rng = ScriptedRandom([0.99, 0.99, 0.99])
         engine.setup()
         engine.step()
@@ -290,7 +290,7 @@ class TestRealTeamWorldline:
             recorder = RunRecorder(engine)
 
         result = run_scripted(
-            compile_encounter(build, stage), values,
+            compile_parts(build, stage), values,
             initial_sp=5, initial_energy_ratio=1.0, prepare_engine=prepare,
         )
         assert result.outcome == "timeout" and result.state.turn_count == 16

@@ -10,6 +10,7 @@ from hsr_nous.research.core.artifacts import ArtifactIntegrityError, ArtifactSto
 from hsr_nous.research.core.runner import TrialRunner
 from hsr_nous.research.protocol import PAIRED_V1
 from hsr_nous.research.schema import canonical_bytes, content_hash
+from tests._builders import engine_of
 from tests._research_builders import make_demo_contract
 
 
@@ -83,7 +84,6 @@ def test_demo_tingyun_formal_64_runs_and_idempotent_replay(tmp_path, monkeypatch
         else:
             assert record.parent_run_id is None
 
-    from hsr_nous.sim.engine import CombatEngine
     from hsr_nous.sim.montecarlo import RunRecorder, _RunRecorder, classify_outcome
 
     assert _RunRecorder is RunRecorder
@@ -92,7 +92,7 @@ def test_demo_tingyun_formal_64_runs_and_idempotent_replay(tmp_path, monkeypatch
         contract.experiment.stage,
         template_roots=runner.materializer.template_roots,
     )
-    reference_engine = CombatEngine.from_compiled(reference_compiled, mode="roll", seed=0)
+    reference_engine = engine_of(reference_compiled, mode="roll", seed=0)
     reference_engine.setup()
     reference_recorder = RunRecorder(reference_engine)
     reference_engine.run()

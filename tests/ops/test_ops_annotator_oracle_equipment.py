@@ -13,7 +13,7 @@ notes 附录 + runs 目录落报告全文）。
   后出，末位覆盖会拿 2.5× 强化普攻打对方常态 1.0×）；
 - 毁灭=白厄 1408（23044 defaults 双开 → 1.6 结构差钉 S4；钉 dmgBuff:false 归零）；
 - 存护=砂金 1304（23023 defaults 双开 → S2×S3 复合钉；钉双 false 归零——杠杆
-  round/floor 分档差在案，金样 def 2303.67 档 7 对齐）；
+  round/floor 分档差已记录，金样 def 2303.67 档 7 对齐）；
 - 丰饶=罗刹 1203（23032 defaults 忘忧开 → 1.10 窗口钉 S15；钉 false 归零）；
 - 记忆=遐蝶 1407（23042 defaults 易伤开 → 1.18；钉 false 归零）；
 - 欢愉=火花 1501（24006 defaults elationBuff 空开=false → 直接 0 异常——ATK+20%
@@ -75,7 +75,7 @@ _LC23007_NEUTRAL = {"enemy3DebuffsCrBoost": False, "targetCodeDebuff": False}
 @_need_data
 def test_lc_scenarios_match_hand_built():
     """LC 23007（虚无→黄泉载体）：场景与先例 _acheron_opt 逐键对账——
-    两处有意差注释在案：① base.hp/def=角色+光锥白值（driver 头注「base=白值
+    两处有意差已注明：① base.hp/def=角色+光锥白值（driver 头注「base=白值
     （角色+光锥）」口径；先例 char-only 对 atk 系载体惰性）；② attacker 多
     effect_hit 0.24 钉（官方 properties 属性段——对方控制器不承载钉面板，
     先例未钉因无伤害消费；面板 parity 口径）。"""
@@ -157,7 +157,7 @@ def test_golden_lc_zero_anomalies(optimizer_driver, tmp_path):
         assert r["status"] == "ok", f"{r['action_id']} {r.get('note')}"
         assert r["ratio"] == pytest.approx(1.0, abs=1e-3)
     report = json.loads((tmp_path / "oracle_report.json").read_text(encoding="utf-8"))
-    assert report["carrier"]["cid"] == "1305", "载体回显落报告（过堂判读口径）"
+    assert report["carrier"]["cid"] == "1305", "载体回显落报告（人工判读口径）"
     assert report["conditionals_effective"]["light_cone"] == {"critBuff": True}, (
         "LC 生效开关回显落报告")
 
@@ -179,7 +179,7 @@ def test_golden_relic_zero_anomalies(optimizer_driver, tmp_path):
 def test_lc_nonneutral_defaults_flagged(optimizer_driver, tmp_path):
     """defaults 非中性检出：23007 双开关默认 true（对方 +12% 暴击 +12% 承伤），
     我方净板无负面/挂码在后 → 各行 anomaly ≈×1.1856；lc_conditionals 钉中性后归零
-    （报告型闸语义：defaults 与场景态差如实标红，过堂裁量）。"""
+    （报告型闸语义：defaults 与场景态差如实标红，由人工裁量）。"""
     official = data_pull_lc_node("23007").fn({})
     s = generate_equipment_report("light_cone", "23007", LC23007_TPL, official,
                                   tmp_path / "a")
@@ -229,7 +229,7 @@ def test_env_no_node_passthrough(tmp_path, monkeypatch):
 # ---------------------------------------------------------------------------
 
 def test_b1_id_mapping_unit():
-    """映射表纯函数：加强版 8 件全映射（1004/1005/1006/1205/1212/1217/1306/1310），
+    """id 映射纯函数：加强版 8 件全映射（1004/1005/1006/1205/1212/1217/1306/1310），
     场景 character_id 经映射；无映射 id（1102 希儿 stub 族）原样透传。"""
     assert OPT_B1_IDS == {"1004": "1004b1", "1005": "1005b1", "1006": "1006b1",
                           "1205": "1205b1", "1212": "1212b1", "1217": "1217b1",
@@ -399,9 +399,9 @@ def test_golden_lc_23044_destruction(optimizer_driver, tmp_path):
 
 def test_golden_lc_23023_preservation(optimizer_driver, tmp_path):
     """23023 命运从未公平 S1×砂金：defaults 双开（shieldCdBuff 我方「提供护盾无
-    发射点」待收 + targetVulnerability 我方 FUA 触发链未拍）→ S2×S3 复合
+    发射点」待实现 + targetVulnerability 我方 FUA 触发链未拍）→ S2×S3 复合
     (1+0.19×0.9)×1.10/1.095；钉双 false 后归零（DEF+40% 属性段+杠杆档 7 双方同值
-    ——普攻全 DEF 倍率同构，过堂勘正⑪/batch5 基线先例）。"""
+    ——普攻全 DEF 倍率同构，已按既有基线先例校正）。"""
     official = data_pull_lc_node("23023").fn({})
     tpl = _lc_tpl("23023_命运从未公平.yaml")
     s = generate_equipment_report("light_cone", "23023", tpl, official, tmp_path / "a")

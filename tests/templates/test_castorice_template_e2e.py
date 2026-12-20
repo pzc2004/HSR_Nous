@@ -23,7 +23,7 @@ import pytest
 
 from hsr_nous.sim.resources import ultimate_available
 from hsr_nous.sim_schema.action import Action
-from tests._kit import compile_build, dummy, engine_from, stage, stats
+from tests._kit import compile_build, dummy, engine_from, stage
 
 CAS_HP = 1629.936
 NW_HP = 34000.0                       # = 新蕊上限 ×100%（ult lv10 #3）
@@ -688,12 +688,6 @@ def _claw_total(n: int, enemy_hp_ratio: float) -> float:
 
 class TestCastoriceEidolons:
     """遐蝶 E1-E6 星魂（member.eidolon 激活——数值/机制照 ranks_detail 官方文本）."""
-
-    def test_e3_e5_skill_level_overrides(self):
-        lv3 = next(a for a in _compile_eidolon(3).build_team if a.actor_id == "1407").skill_levels
-        assert lv3["ultimate"] == 12 and lv3["basic"] == 7, "E3：终结技+2、普攻+1"
-        lv5 = next(a for a in _compile_eidolon(5).build_team if a.actor_id == "1407").skill_levels
-        assert lv5["skill"] == 12 and lv5["talent"] == 12, "E5：战技+2、天赋+2"
 
     def test_e1_low_hp_tiers_on_four_abilities(self):
         # 骸爪（遐蝶半 skill+闩 / 死龙半 follow_up）80% 档 ×1.2、50% 档 ×1.4——

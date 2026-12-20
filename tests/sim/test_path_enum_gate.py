@@ -11,8 +11,8 @@ from __future__ import annotations
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
 from hsr_nous.sim_schema.actor import PATH_ALIASES, PATHS
+from tests._builders import compile_parts
 from tests._data_env import data_skip_reason, starrailres_available
 
 
@@ -44,28 +44,28 @@ class TestPathEnumGate:
     @pytest.mark.parametrize("path", sorted(PATHS))
     def test_canonical_paths_compile(self, path: str):
         """闭合词表全枚举合法过编译，Actor.path 原样落地."""
-        compiled = compile_encounter(_build(path), _stage())
+        compiled = compile_parts(_build(path), _stage())
         assert compiled.build_team[0].path == path
 
     def test_empty_path_default_ok(self):
         """缺省 ''（未声明）合法——闸只锁词表外值."""
-        compiled = compile_encounter(_build(""), _stage())
+        compiled = compile_parts(_build(""), _stage())
         assert compiled.build_team[0].path == ""
 
     def test_illegal_path_rejected(self):
         """词表外值编译期炸，报错带闭合词表."""
         with pytest.raises(ValueError, match="path 非法值 'hunter'"):
-            compile_encounter(_build("hunter"), _stage())
+            compile_parts(_build("hunter"), _stage())
 
     def test_the_hunt_rejected_with_hint(self):
         """'the_hunt'（历史三分裂主病）炸，且报错信息指向正解 'hunt'."""
         with pytest.raises(ValueError, match=r"path 非法值 'the_hunt'，正解 'hunt'"):
-            compile_encounter(_build("the_hunt"), _stage())
+            compile_parts(_build("the_hunt"), _stage())
 
     def test_official_raw_name_rejected_with_hint(self):
         """官方内部类目原值（'Rogue'——绕过生成器的手写漂移）炸，正解 'hunt'（大小写不敏感指路）."""
         with pytest.raises(ValueError, match=r"path 非法值 'rogue'，正解 'hunt'"):
-            compile_encounter(_build("Rogue"), _stage())
+            compile_parts(_build("Rogue"), _stage())
 
 
 class TestPathEnumDerivation:

@@ -12,10 +12,9 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.state import Modifier
+from tests._builders import compile_parts, engine_of
 
 LV_COEF = 7535.107
 DEF_ZONE = 0.5
@@ -203,13 +202,13 @@ def roots(tmp_path):
 
 
 def _make(roots, team=("900401", "900402")):
-    c = compile_encounter({"build": {"team": [
+    c = compile_parts({"build": {"team": [
         {"character_template": t, "level": 80} for t in team],
         "policy": {"name": "p", "action_rules": [
             {"condition": "true", "action": "basic", "priority": 0}]}}},
         _STAGE, template_roots=roots)
-    eng = CombatEngine.from_compiled(c, mode=MODE_EXPECTED,
-                                     initial_energy_ratio=0.0, initial_sp=3)
+    eng = engine_of(c, mode=MODE_EXPECTED,
+                    initial_energy_ratio=0.0, initial_sp=3)
     eng.setup()
     return eng
 
@@ -327,7 +326,7 @@ class TestExtraAha:
     def test_amount_required_compile_gate(self, roots):
         """缺 amount 编译期炸（防死件闸——引擎零游戏数值铁律，数值归模板 YAML）."""
         with pytest.raises(ValueError, match="aha_instant 缺 amount"):
-            compile_encounter({"build": {"team": [
+            compile_parts({"build": {"team": [
                 {"character_template": "900407", "level": 80}],
                 "policy": {"name": "p", "action_rules": [
                     {"condition": "true", "action": "basic", "priority": 0}]}}},
@@ -364,14 +363,14 @@ class TestWaveExempt:
                 {"actor_id": "e2", "name": "假人二", "hp": 1e9, "spd": 100, "atk": 1000,
                  "def": 1000, "max_toughness": 100, "weakness": ["thunder"]}]}],
             "termination": {"mode": "fixed_av", "max_action_value": 1500}}}
-        c = compile_encounter({"build": {"team": [
+        c = compile_parts({"build": {"team": [
             {"character_template": "900401", "level": 80},
             {"character_template": "900402", "level": 80}],
             "policy": {"name": "p", "action_rules": [
                 {"condition": "true", "action": "basic", "priority": 0}]}}},
             stage2, template_roots=roots)
-        eng = CombatEngine.from_compiled(c, mode=MODE_EXPECTED,
-                                         initial_energy_ratio=0.0, initial_sp=3)
+        eng = engine_of(c, mode=MODE_EXPECTED,
+                        initial_energy_ratio=0.0, initial_sp=3)
         eng.setup()
         handle = eng.scheduler.handle_of("aha_instant")
         eng.scheduler._remaining[handle] = 4321.0       # 跑了一半的阿哈

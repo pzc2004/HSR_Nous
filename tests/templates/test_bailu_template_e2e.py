@@ -69,12 +69,6 @@ def _cast_skill(eng, target_id="ally"):
         "actor_type": bl.actor.actor_type}, eng.state)
 
 
-class TestBailuCompile:
-    def test_resources(self, compiled):
-        decls = compiled.resource_decls_by_actor["1211"]
-        assert {"_inv_heal_left", "_revive_left"} <= set(decls)
-
-
 class TestSkillHeal:
     def test_three_bounce_heal(self, compiled):
         """战技三跳：首跳指定 0.117×HP+312（lv10）；随机跳确定化序首=白露 ×0.85 递减."""

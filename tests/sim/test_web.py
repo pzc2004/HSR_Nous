@@ -547,7 +547,7 @@ def test_manual_ultimate_window_chain():
 
     hero_b 终结技 energy_cost=10（初始 10 即就绪）；hero_a 普攻后满能 → after 窗口
     ready=[hero_a, hero_b]（编队序）。先跨单位放 hero_b → 再弹窗 ready=[hero_a] →
-    放掉 → 窗口关闭；两发日志在案、回合只走 1 动。ready 行带 target_type（确认态范围标签）。
+    放掉 → 窗口关闭；两发日志齐全、回合只走 1 动。ready 行带 target_type（确认态范围标签）。
     """
     build = yaml.safe_load(yaml.safe_dump(HERO_ULT_YAML))   # yaml 往返深拷贝
     build["build"]["team"][0]["actor_id"] = "hero_a"
@@ -591,7 +591,7 @@ def test_manual_ultimate_window_chain():
 
 def test_ult_now_during_action_pending():
     """ult_now 决策点插队终结技（游戏同款随时可大）：行动 pending 中随时可开——
-    引擎在决策点内施放（耗能量、日志在案）并重返同一行动决策点（pending 不断）。"""
+    引擎在决策点内施放（耗能量、日志记录）并重返同一行动决策点（pending 不断）。"""
     client = TestClient(create_app())
     t, _box = _drive_to_ult_window(client)   # 普攻后能量满 → 终结技窗口
     _wait_pending(client, "ultimate")
@@ -612,7 +612,7 @@ def test_ult_now_during_action_pending():
     # 就绪终结技常态下发（ult_now 按钮取数）
     s = client.get("/api/state").json()
     assert [(u["actor_id"], u["key_hint"]) for u in s["ults"]] == [("hero", "1")]
-    # 行动中开大：能量扣掉、日志在案、决策点重返（同 phase 同 actor）
+    # 行动中开大：能量扣掉、日志记录、决策点重返（同 phase 同 actor）
     assert client.post("/api/choose", json={"ult_now": "hero"}).status_code == 200
     fired = False
     for _ in range(200):   # 等引擎线程在决策点内放完（能耗尽=已施放）
@@ -814,12 +814,10 @@ def test_break_turn_and_continue():
 # v3 启动界面：配置库 API（大厅）
 # ---------------------------------------------------------------------------
 
-import pytest  # noqa: E402
+from hsr_nous.sim import battles as _battles
+from tests._data_env import data_skip_reason as _data_skip_reason, starrailres_available as _starrailres_available
 
-from hsr_nous.sim import battles as _battles  # noqa: E402
-from tests._data_env import data_skip_reason as _data_skip_reason, starrailres_available as _starrailres_available  # noqa: E402
-
-_need_data = pytest.mark.skipif(not _starrailres_available(), reason=_data_skip_reason())  # noqa: E402
+_need_data = pytest.mark.skipif(not _starrailres_available(), reason=_data_skip_reason())
 
 _SAVE_BODY = {
     "name": "网页测试局",
@@ -1058,7 +1056,7 @@ def test_unit_sheet_real_character_form(fake_template_root):
 # v3 增量：表单编辑器（catalog 四清单 + form 组装）
 # ---------------------------------------------------------------------------
 
-import json  # noqa: E402
+import json
 
 _FORM_BASE = {
     "team": [{"character": "8888", "level": 80, "eidolon": 2,
@@ -1242,7 +1240,7 @@ def test_sidecar_missing_and_corrupt_degrades(fake_template_root):
 # 附加模板根（create_app extra_template_roots ← CLI web --templates）
 # ---------------------------------------------------------------------------
 
-from pathlib import Path  # noqa: E402
+from pathlib import Path
 from hsr_nous.common.paths import repo_root
 
 _FIXTURES_TEMPLATES = str(repo_root() / "data" / "library")
@@ -1410,7 +1408,9 @@ def test_eidolons_official_desc_and_note(monkeypatch):
     reason="本地无 data/sim_templates 角色模板（gitignored），骨架对照跳过")
 def test_eidolons_from_sidecar_without_template_section(monkeypatch):
     """骨架对照：生成根模板无 eidolons 段 → 旁车 ranks 独立产出 E1-E6（官方 desc 补空白）。
-    2026-10-12 默认链纳入正典根后原"无附加根=骨架"前提失效，改显式指定单根保对照。"""
+
+    默认链纳入正典根后原「无附加根=骨架」前提失效，改显式指定单根保对照。
+    """
     monkeypatch.setattr(_battles, "EXTRA_TEMPLATE_ROOTS", [])
     monkeypatch.setattr(_battles, "DEFAULT_TEMPLATE_ROOTS", ("data/sim_templates",))
     client = TestClient(create_app())

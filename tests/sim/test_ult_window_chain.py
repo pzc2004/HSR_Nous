@@ -7,12 +7,12 @@ C. 全 skip 口径不回破——决策不放时窗口正常关闭、回合照�
 """
 from __future__ import annotations
 
-from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.policy_api import ULT_AFTER_ACTION
 from hsr_nous.sim_schema.action import Action
 from hsr_nous.sim_schema.actor import Actor, StatBlock
 from hsr_nous.sim_schema.encounter import Encounter, TerminationConfig
+from tests._builders import engine_of_parts
 
 
 def _actor(aid, name, spd):
@@ -59,7 +59,7 @@ def _engine(policy):
     actors = [_actor("a", "甲", 130), _actor("b", "乙", 120), _dummy()]
     enc = Encounter(encounter_id="t", name="t", actors=actors,
                     termination=TerminationConfig(mode="fixed_av", max_action_value=300))
-    eng = CombatEngine(enc, actions_by_actor={
+    eng = engine_of_parts(enc, actions_by_actor={
         "a": [_basic(), _ult("ult_a", "甲大")],
         "b": [_basic(), _ult("ult_b", "乙大")],
         "e1": [_basic()]},

@@ -15,12 +15,12 @@ import math
 
 import pytest
 
-from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED, MODE_ROLL
 from hsr_nous.sim.policy_api import ScriptedPolicy
 from hsr_nous.sim_schema.action import Action
 from hsr_nous.sim_schema.actor import Actor, StatBlock
 from hsr_nous.sim_schema.encounter import Encounter, TerminationConfig
+from tests._builders import engine_of_parts
 
 
 def _ally(aid="h", err=1.0, spd=100.0):
@@ -58,9 +58,9 @@ def _engine(allies, actions_by_actor=None, enemies=None, mode=MODE_EXPECTED, see
     enc = Encounter(encounter_id="t", name="t",
                     actors=list(allies) + list(enemies if enemies is not None else [_enemy()]),
                     termination=TerminationConfig(mode="fixed_av", max_action_value=av))
-    eng = CombatEngine(enc, actions_by_actor=actions_by_actor or {},
-                       policy=ScriptedPolicy(rotation=rotation or ["basic"]), mode=mode, seed=seed,
-                       initial_sp=10, initial_energy_ratio=0.0)
+    eng = engine_of_parts(enc, actions_by_actor=actions_by_actor or {},
+                          policy=ScriptedPolicy(rotation=rotation or ["basic"]), mode=mode, seed=seed,
+                          initial_sp=10, initial_energy_ratio=0.0)
     eng.setup()
     return eng
 
@@ -176,9 +176,9 @@ class TestGainEnergyDeterminism:
                                scaling=[{"atk": 1.0}], toughness_dmg=0, energy_grant=10)
             enc = Encounter(encounter_id="t", name="t", actors=[_ally(err=1.2), _enemy()],
                             termination=TerminationConfig(mode="fixed_av", max_action_value=450.0))
-            eng = CombatEngine(enc, actions_by_actor={"h": ally_acts, "e": [enemy_act]},
-                               policy=ScriptedPolicy(rotation=["skill", "basic"]),
-                               mode=MODE_ROLL, seed=11, initial_sp=10, initial_energy_ratio=0.0)
+            eng = engine_of_parts(enc, actions_by_actor={"h": ally_acts, "e": [enemy_act]},
+                                  policy=ScriptedPolicy(rotation=["skill", "basic"]),
+                                  mode=MODE_ROLL, seed=11, initial_sp=10, initial_energy_ratio=0.0)
             # hook 原语路径也在局内发一次（装填预置式；on_battle_start 在 setup 内发射，先订阅）
             eng.bus.subscribe("on_battle_start", lambda et, p, ctx: eng._run_hook_effect(
                 eng.state.actors["h"],

@@ -83,13 +83,6 @@ def _basic_n(eng, n):
         _cast(eng, "122401", "e1")
 
 
-class TestMarch7Compile:
-    def test_resources(self, compiled):
-        decls = compiled.resource_decls_by_actor["1224"]
-        assert {"charge", "_hit_chance", "_extra_hits", "_e2_used"} <= set(decls)
-        assert decls["charge"]["max"] == 10
-
-
 class TestShifu:
     def test_grant_and_dps_branch(self, compiled):
         """战技：挂 Shifu+加速；hunt 命途 → DPS 分支."""

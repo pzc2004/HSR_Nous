@@ -10,14 +10,14 @@ import math
 import pytest
 
 from hsr_nous.sim.bus import EventBus
-from hsr_nous.sim.engine import MAX_TURNS_SAFETY, CombatEngine
+from hsr_nous.sim.engine import MAX_TURNS_SAFETY
 from hsr_nous.sim.pipeline import MODE_EXPECTED, MODE_ROLL, SettlementPipeline
 from hsr_nous.sim.policy_api import ScriptedPolicy
 from hsr_nous.sim.scheduler import Scheduler
-from hsr_nous.sim.state import ActorState
 from hsr_nous.sim_schema.action import Action
 from hsr_nous.sim_schema.actor import Actor, StatBlock
 from hsr_nous.sim_schema.encounter import Encounter, TerminationConfig
+from tests._builders import engine_of_parts
 from tests._scheduler_debug import preview
 
 
@@ -191,9 +191,9 @@ def _setup(mode=MODE_EXPECTED, seed=None):
                    target_type="single", damage_type="thunder", scaling=[{"atk": 1.0}])
     enc = Encounter(encounter_id="test", name="单体假人", actors=[hero, enemy],
                     termination=TerminationConfig(mode="fixed_av", max_action_value=150))
-    engine = CombatEngine(enc, actions_by_actor={"hero": [basic]},
-                          policy=ScriptedPolicy(rotation=["basic"]),
-                          mode=mode, seed=seed, initial_energy_ratio=0.0)
+    engine = engine_of_parts(enc, actions_by_actor={"hero": [basic]},
+                             policy=ScriptedPolicy(rotation=["basic"]),
+                             mode=mode, seed=seed, initial_energy_ratio=0.0)
     return engine
 
 
@@ -244,9 +244,9 @@ def _sp_setup(seed=None):
                    damage_type="fire", scaling=[{"atk": 1.5}], skill_point_cost=1)
     enc = Encounter(encounter_id="t", name="t", actors=[hero, enemy],
                     termination=TerminationConfig(mode="fixed_av", max_action_value=300))
-    return CombatEngine(enc, actions_by_actor={"hero": [basic, skill]},
-                        policy=ScriptedPolicy(rotation=["skill", "skill", "basic"]),
-                        mode=MODE_ROLL, seed=seed, initial_sp=3, initial_energy_ratio=0.0)
+    return engine_of_parts(enc, actions_by_actor={"hero": [basic, skill]},
+                           policy=ScriptedPolicy(rotation=["skill", "skill", "basic"]),
+                           mode=MODE_ROLL, seed=seed, initial_sp=3, initial_energy_ratio=0.0)
 
 
 class TestSkillPointsSnapshot:
@@ -326,9 +326,9 @@ class TestMaxTurnsTruncation:
         # max_action_value 天文数字 → fixed_av 永不触发；双方互打不死 → 只能撞兜底上限
         enc = Encounter(encounter_id="t", name="t", actors=[hero, enemy],
                         termination=TerminationConfig(mode="fixed_av", max_action_value=1e15))
-        eng = CombatEngine(enc, actions_by_actor={"hero": [basic]},
-                           policy=ScriptedPolicy(rotation=["basic"]),
-                           mode=MODE_EXPECTED, initial_sp=3, initial_energy_ratio=0.0)
+        eng = engine_of_parts(enc, actions_by_actor={"hero": [basic]},
+                              policy=ScriptedPolicy(rotation=["basic"]),
+                              mode=MODE_EXPECTED, initial_sp=3, initial_energy_ratio=0.0)
         with pytest.warns(RuntimeWarning, match="截断"):
             state = eng.run()
         assert state.truncated is True

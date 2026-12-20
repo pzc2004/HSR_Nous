@@ -1,7 +1,9 @@
 """hsr-sim CLI 冒烟测试：run 出报 / debug REPL 命令调度."""
 
+import pytest
 import yaml
 
+from hsr_nous.sim import battles as _battles
 from hsr_nous.sim.cli import main
 
 HERO_YAML = {
@@ -106,10 +108,6 @@ def test_repl_unknown_command_and_eof(tmp_path, capsys, monkeypatch):
 # ---------------------------------------------------------------------------
 # v3 启动界面：--config 与裸命令配置选择器
 # ---------------------------------------------------------------------------
-
-import pytest  # noqa: E402
-
-from hsr_nous.sim import battles as _battles  # noqa: E402
 
 
 @pytest.fixture

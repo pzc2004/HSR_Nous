@@ -1,19 +1,24 @@
 """测试共享构造件（tests/_builders.py）——引擎/战斗环境唯一事实源.
 
-背景：65+ 测试文件各自手写 `_engine/_build/_make` 构造器（测试屎山起点——Encounter
-构造签名一改全库一起炸）。本件收敛三个最常用形态；迁移纪律：一次换一批（≤6 文件），
+背景：测试文件各自手写 `_engine/_build/_make` 构造器（测试屎山起点——Encounter
+构造签名一改全库一起炸）。本件收敛常用形态；迁移纪律：一次换一批（≤6 文件），
 换完跑回归再下一批，绝不一口气全换。
 
-三个件：
+单位与行动：
 - `make_actor` / `make_dummy`：单位小工厂（StatBlock 关键字透传）
-- `engine_vs_dummy`：单英雄（+可选队友）对 N 假人——hook DSL/NS/资源/生存测试的主力形态
 - `basic_action`：单发普攻工厂（scaling/toughness 可调）
+
+对局构造（测试文件只调这几件，不直接调 `CombatEngine` / `compile_encounter`）：
+- `engine_vs_dummy`：单英雄（+可选队友）对 N 假人，setup 完成态——hook DSL/NS/资源/生存测试的主力形态
+- `engine_of_parts`：手搭 Encounter + 行动表 → 引擎（不调 setup）
+- `compile_parts` / `engine_of`：编译 build + stage / 由编译产物起引擎（不调 setup）
 """
 
 from __future__ import annotations
 
 from typing import Any, Dict, List, Optional, Sequence
 
+from hsr_nous.sim.compile import compile_encounter
 from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.policy_api import ScriptedPolicy
@@ -76,7 +81,31 @@ def engine_vs_dummy(*, hero: Optional[Actor] = None,
         kwargs["initial_sp"] = initial_sp
     if seed is not None:
         kwargs["seed"] = seed
-    eng = CombatEngine(enc, actions_by_actor=acts, policy=policy or ScriptedPolicy(),
-                       mode=mode, initial_energy_ratio=initial_energy_ratio, **kwargs)
+    eng = engine_of_parts(enc, acts, policy=policy or ScriptedPolicy(), mode=mode,
+                          initial_energy_ratio=initial_energy_ratio, **kwargs)
     eng.setup()
     return eng
+
+
+def engine_of_parts(enc: Encounter, actions_by_actor: Optional[Dict[str, List[Action]]] = None,
+                    *, policy: Optional[ScriptedPolicy] = None, **kw: Any) -> CombatEngine:
+    """手搭 Encounter + 行动表 → 引擎（不调 `setup()`——测试常要在开战前订阅总线）。
+
+    `actions_by_actor` / `policy` 省略即走引擎缺省；其余关键字透传（mode / seed /
+    initial_sp / initial_energy_ratio / wave_enemies / resource_decls / …）。
+    """
+    if actions_by_actor is not None:
+        kw["actions_by_actor"] = actions_by_actor
+    if policy is not None:
+        kw["policy"] = policy
+    return CombatEngine(enc, **kw)
+
+
+def compile_parts(build: dict, st: dict, **kw: Any):
+    """编译 build + stage → CompiledEncounter（`template_roots` 等关键字透传）。"""
+    return compile_encounter(build, st, **kw)
+
+
+def engine_of(compiled, **kw: Any) -> CombatEngine:
+    """编译产物 → 引擎（不调 `setup()`）。"""
+    return CombatEngine.from_compiled(compiled, **kw)

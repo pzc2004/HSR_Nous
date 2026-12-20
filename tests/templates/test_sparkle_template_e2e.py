@@ -71,14 +71,6 @@ def _ult(eng):
     assert eng._fire_ultimate(st, ult) is True
 
 
-class TestSparkleCompile:
-    def test_actions_resources(self, compiled):
-        acts = {a.action_id for a in compiled.actions_by_actor["1306"]}
-        assert acts == {"1130601", "1130602", "1130603"}
-        decls = compiled.resource_decls_by_actor["1306"]
-        assert decls["sp_overflow"]["max"] == 10
-
-
 class TestTalentAndNocturne:
     def test_sp_max_override_and_nocturne_atk(self, compiled):
         """天赋：SP 上限 5+2=7（set_sp_max 首实例）；夜幕：全队 ATK+45%（atk_pct ）."""

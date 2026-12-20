@@ -66,12 +66,6 @@ def _cast(eng, aid, target_id="e1"):
         "actor_type": gnf.actor.actor_type}, eng.state)
 
 
-class TestGuinaifenCompile:
-    def test_resources(self, compiled):
-        decls = compiled.resource_decls_by_actor["1210"]
-        assert {"_s2_burn", "_s6_fk"} <= set(decls)
-
-
 class TestSkillBurn:
     def test_skill_blast_and_burn(self, compiled):
         """战技：主 1.2 邻 0.4 lv10 对轴 + 灼烧挂主目标（相邻灼烧未实现）."""

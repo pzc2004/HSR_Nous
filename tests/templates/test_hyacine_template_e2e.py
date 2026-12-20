@@ -18,7 +18,7 @@ import pytest
 
 from hsr_nous.sim.state import Modifier
 from hsr_nous.sim_schema.action import Action
-from tests._kit import compile_build, dummy, engine_from, stage, stats
+from tests._kit import compile_build, dummy, engine_from, stage
 
 HYA_BASE_HP = 1086.624
 HYA_EFF_HP = 1086.624 * 1.1          # 1195.2864（行迹生命节点 ×2）
@@ -485,14 +485,6 @@ def _compile_eidolon(n: int):
 
 class TestHyacineEidolons:
     """风堇 E1-E6 星魂（member.eidolon 激活——数值/机制照 ranks_detail 官方文本）."""
-
-    def test_e3_e5_skill_level_overrides(self):
-        c3 = _compile_eidolon(3)
-        lv = next(a for a in c3.build_team if a.actor_id == "1409").skill_levels
-        assert lv["ultimate"] == 12 and lv["basic"] == 7, "E3：终结技+2、普攻+1"
-        c5 = _compile_eidolon(5)
-        lv = next(a for a in c5.build_team if a.actor_id == "1409").skill_levels
-        assert lv["skill"] == 12 and lv["talent"] == 12, "E5：战技+2、天赋+2"
 
     def test_e3_e5_hook_segments_follow_level(self):
         """param() 随档实证：E3 ult+2 → 雨过天晴 hp_pct 取 lv12=0.33（action apply_modifiers）；

@@ -11,9 +11,8 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
+from tests._builders import compile_parts, engine_of
 
 ATK = 1000.0
 DEF_ZONE = 0.5
@@ -185,8 +184,8 @@ class TestCrossActorTrigger:
     def test_trigger_by_type_executes_and_inserts(self, roots):
         """跨 actor 按类索引代放：A 终结技指 B → B 的欢愉技插入执行（代放者=B、
         insert 事件、伤害落账、默认档 10 实取 lv10=1.0 行）。"""
-        eng = CombatEngine.from_compiled(
-            compile_encounter(_build("900102"), _STAGE, template_roots=roots),
+        eng = engine_of(
+            compile_parts(_build("900102"), _STAGE, template_roots=roots),
             mode=MODE_EXPECTED, initial_energy_ratio=0.0, initial_sp=3)
         eng.setup()
         events = []
@@ -206,8 +205,8 @@ class TestCrossActorTrigger:
 
     def test_zero_match_loud(self, roots):
         """目标无欢愉技 → 恰取 1 件失败（0 件）大声炸，不许静默吞。"""
-        eng = CombatEngine.from_compiled(
-            compile_encounter(_build("900104"), _STAGE, template_roots=roots),
+        eng = engine_of(
+            compile_parts(_build("900104"), _STAGE, template_roots=roots),
             mode=MODE_EXPECTED, initial_energy_ratio=0.0, initial_sp=3)
         eng.setup()
         with pytest.raises(ValueError, match="恰取 1 件失败"):
@@ -215,8 +214,8 @@ class TestCrossActorTrigger:
 
     def test_multi_match_loud(self, roots):
         """目标有两件欢愉技 → 选择子歧义（>1 件）大声炸。"""
-        eng = CombatEngine.from_compiled(
-            compile_encounter(_build("900103"), _STAGE, template_roots=roots),
+        eng = engine_of(
+            compile_parts(_build("900103"), _STAGE, template_roots=roots),
             mode=MODE_EXPECTED, initial_energy_ratio=0.0, initial_sp=3)
         eng.setup()
         with pytest.raises(ValueError, match="恰取 1 件失败"):
@@ -226,7 +225,7 @@ class TestCrossActorTrigger:
 class TestCompileGates:
     def test_mutex_action_id_and_type(self, roots):
         with pytest.raises(ValueError, match="互斥"):
-            compile_encounter({"build": {"team": [
+            compile_parts({"build": {"team": [
                 {"character_template": "900105", "level": 80},
                 {"character_template": "900102", "level": 80}],
                 "policy": {"name": "p", "action_rules": [
@@ -235,7 +234,7 @@ class TestCompileGates:
 
     def test_caster_type_gate(self, roots):
         with pytest.raises(ValueError, match="caster 须为选择器字符串"):
-            compile_encounter({"build": {"team": [
+            compile_parts({"build": {"team": [
                 {"character_template": "900106", "level": 80},
                 {"character_template": "900102", "level": 80}],
                 "policy": {"name": "p", "action_rules": [
@@ -244,11 +243,11 @@ class TestCompileGates:
 
     def test_elation_skill_enum_and_default_level(self, roots):
         """action_type elation_skill 入 ACTION_TYPES 闸（不炸）+ 编译期默认档 10 入表。"""
-        c = compile_encounter(_build("900102"), _STAGE, template_roots=roots)
+        c = compile_parts(_build("900102"), _STAGE, template_roots=roots)
         acts = {a.action_id: a for a in c.actions_by_actor["900102"]}
         assert acts["t_elation"].action_type == "elation_skill"
-        eng = CombatEngine.from_compiled(c, mode=MODE_EXPECTED,
-                                         initial_energy_ratio=0.0, initial_sp=3)
+        eng = engine_of(c, mode=MODE_EXPECTED,
+                        initial_energy_ratio=0.0, initial_sp=3)
         eng.setup()
         lv = eng._skill_level_of(eng.state.actors["900102"].actor, acts["t_elation"])
         assert lv == 10, "elation_skill 默认档 10（E0；非 ultimate 回落语义但同值自洽）"

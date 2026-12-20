@@ -6,7 +6,7 @@
 3. **触发器闸**：trigger / hook 事件名必须命中 §4.8 + §23.4 清单
 4. **公式闸**：01_formula 顶层 formula 表达式的标识符必须有 parameters 定义
 5. **命名残留闸**：已退役标识符必须 0 命中（清单配置在下方 RESIDUE，
-   豁免"修改记录/废弃/迁移"等历史语境行）
+   豁免"修订记录/废弃/迁移"等历史语境行）
 6. **镜像闸**：登记的同名公式跨文件必须逐字相等（归一化后，清单在 MIRRORS）
 7. **公式↔表格闸**：伤害类型的公式乘区 = 02 生效表行 = §1.9 矩阵列（归一化集合）
 8. **引用闸**：文档间 §X.Y 引用必须解析到真实章节（否定语境"非 §…"豁免）
@@ -603,7 +603,7 @@ def test_rulebook_mirrors_01_formula():
         dot_ratio = entry.get("dot_ratio")
         if dot_ratio and el != "quantum":  # 真 DoT（fire/thunder/wind）：倍率 ↔ effect_multiplier；持续 ↔ duration
             # quantum 豁免：rulebook dot 字段供引擎"纠缠近似为 2 回合 DoT"消费，
-            # spec 侧模型是 §1.4 damage 表达式（控制类，duration 1）——两模型差异在案，不在本闸镜像范围
+            # spec 侧模型是 §1.4 damage 表达式（控制类，duration 1）——两模型差异已记录，不在本闸镜像范围
             if d.get("effect_multiplier") != dot_ratio:
                 bad.append(f"break_effects {el!r} dot_ratio {dot_ratio} ≠ "
                            f"01_formula effect_multiplier {d.get('effect_multiplier')}")

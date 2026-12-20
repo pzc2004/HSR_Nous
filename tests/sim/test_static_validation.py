@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
 from hsr_nous.sim.compile.build_compiler import BuildCompiler
 from hsr_nous.sim.compile.stage_compiler import StageCompiler
 
+from tests._builders import compile_parts
 from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
 
@@ -33,7 +33,7 @@ _STAGE = {"stage": {"stage_id": "s", "enemies": [
 
 
 def _compile(build, stage=None):
-    return compile_encounter(build, stage or _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_parts(build, stage or _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
 
 
 class TestSelfNsFields:

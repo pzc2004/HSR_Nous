@@ -85,13 +85,13 @@ def test_break_dot_ratios_fandom():
 import math
 from dataclasses import replace as _dc_replace
 
-from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED, SettlementPipeline
 from hsr_nous.sim.policy_api import ScriptedPolicy
 from hsr_nous.sim.state import ActorState, Modifier
 from hsr_nous.sim_schema.action import Action
 from hsr_nous.sim_schema.actor import Actor, StatBlock
 from hsr_nous.sim_schema.encounter import Encounter, TerminationConfig
+from tests._builders import engine_of_parts
 
 
 def _mini_eng():
@@ -102,8 +102,8 @@ def _mini_eng():
                                   weakness=["fire", "ice"]))
     enc = Encounter(encounter_id="t", name="t", actors=[hero, dummy],
                     termination=TerminationConfig(mode="fixed_av", max_action_value=1000))
-    eng = CombatEngine(enc, actions_by_actor={}, policy=ScriptedPolicy(),
-                       mode=MODE_EXPECTED, initial_sp=3, initial_energy_ratio=0.0)
+    eng = engine_of_parts(enc, actions_by_actor={}, policy=ScriptedPolicy(),
+                          mode=MODE_EXPECTED, initial_sp=3, initial_energy_ratio=0.0)
     eng.setup()
     return eng
 
@@ -236,7 +236,7 @@ def _mini_eng_default():
                   stats=StatBlock(hp=1e9, spd=100, max_toughness=120, weakness=["fire"]))
     enc = Encounter(encounter_id="t", name="t", actors=[hero, dummy],
                     termination=TerminationConfig(mode="fixed_av", max_action_value=1000))
-    eng = CombatEngine(enc, actions_by_actor={}, policy=ScriptedPolicy(), mode=MODE_EXPECTED)
+    eng = engine_of_parts(enc, actions_by_actor={}, policy=ScriptedPolicy(), mode=MODE_EXPECTED)
     eng.setup()
     return eng
 
@@ -266,8 +266,8 @@ def test_blast_toughness_ratio_reads_rulebook(monkeypatch):
                    stats=StatBlock(hp=1e9, spd=100, max_toughness=120, weakness=["fire"]))
         enc = Encounter(encounter_id="t", name="t", actors=[hero, e1, e2],
                         termination=TerminationConfig(mode="fixed_av", max_action_value=1000))
-        eng = CombatEngine(enc, actions_by_actor={}, policy=ScriptedPolicy(),
-                           mode=MODE_EXPECTED, initial_sp=3, initial_energy_ratio=0.0)
+        eng = engine_of_parts(enc, actions_by_actor={}, policy=ScriptedPolicy(),
+                              mode=MODE_EXPECTED, initial_sp=3, initial_energy_ratio=0.0)
         eng.setup()
         blast = Action(action_id="a_blast", name="扩散", action_type="basic", target_type="blast",
                        damage_type="fire", scaling=[{"atk": 1.0}], toughness_dmg=5)  # 奇数钉死浮点口径

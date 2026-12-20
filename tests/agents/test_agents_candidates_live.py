@@ -5,8 +5,8 @@ from http.server import ThreadingHTTPServer
 
 from hsr_nous.agents import cli
 from hsr_nous.research.schema import canonical_json
+from tests._dsh_live import _MessagesHandler, _contains_tool_result
 from tests._research_builders import make_candidate_set
-from tests.agents.test_agents_dsh_live import _MessagesHandler, _contains_tool_result
 
 
 def test_real_dsh_candidate_set_execution_and_host_revalidation(tmp_path):

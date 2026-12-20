@@ -12,7 +12,7 @@ from __future__ import annotations
 import pytest
 import yaml
 
-from hsr_nous.sim.compile import compile_encounter
+from tests._builders import compile_parts
 
 #: 15 档表——逐档可辨（lvN 第 1 项 = N，第 2 项 = N×10，第 3 项 = N×100）
 _ROWS15 = [[float(n), float(n * 10), float(n * 100)] for n in range(1, 16)]
@@ -60,7 +60,7 @@ def _compile(tmp_path, tpl, *, eidolon=0, skill_levels=None):
     build = {"build": {"team": [member],
                        "policy": {"name": "p", "action_rules": [
                            {"condition": "true", "action": "basic", "priority": 0}]}}}
-    return compile_encounter(build, _STAGE, template_roots=[str(tmp_path)])
+    return compile_parts(build, _STAGE, template_roots=[str(tmp_path)])
 
 
 def _hook_amounts(compiled, owner="p1"):
@@ -224,7 +224,7 @@ class TestSkillParams:
                            "policy": {"name": "p", "action_rules": [
                                {"condition": "true", "action": "basic", "priority": 0}]}}}
         with pytest.raises(ValueError, match="无表"):
-            compile_encounter(build, _STAGE, template_roots=[str(tmp_path)])
+            compile_parts(build, _STAGE, template_roots=[str(tmp_path)])
 
     def test_skill_params_shape_gates(self, tmp_path):
         """skill_params 形状闸：level_key 缺失 / rows 空 / 行非数值列表均编译期炸."""

@@ -1,4 +1,4 @@
-"""hook 伤害通道削韧收编（2026-09-07）：deal_damage `toughness_dmg` 与 action 层同键同语义.
+"""hook 伤害通道削韧接入（2026-09-07）：deal_damage `toughness_dmg` 与 action 层同键同语义.
 
 语义钉（05_effects §造成伤害 / 03_actor §3.4）：hook 段削韧同走 `_apply_toughness_damage`
 单漏斗——own_element 默认闸（攻击属性 ∈ 目标有效弱点才削）/ 双效率池 / 击破判定 /
@@ -6,7 +6,7 @@
 "削韧值按比例分布在每一段"同构）；`category: "true"` 互斥（真伤无属性不削韧，
 mechanics 02 §2.8）编译期炸。
 实例锚：风堇 1140901 忆灵技 10 / 遐蝶 140709 死龙半 10 + 1140706 每段 5 /
-长夜月 141303·1141307 各 30（米游社在案，三模板已回填）。
+长夜月 141303·1141307 各 30（米游社已收录，三模板已回填）。
 """
 from __future__ import annotations
 
@@ -21,6 +21,7 @@ from hsr_nous.sim.policy_api import ScriptedPolicy
 from hsr_nous.sim.state import Modifier
 from hsr_nous.sim_schema.actor import Actor, StatBlock
 from hsr_nous.sim_schema.encounter import Encounter, TerminationConfig
+from tests._builders import engine_of_parts
 
 
 def _engine(enemy_weakness=("ice",), max_toughness=100.0) -> CombatEngine:
@@ -32,9 +33,9 @@ def _engine(enemy_weakness=("ice",), max_toughness=100.0) -> CombatEngine:
                                   weakness=list(enemy_weakness)))
     enc = Encounter(encounter_id="t", name="t", actors=[hero, dummy],
                     termination=TerminationConfig(mode="fixed_av", max_action_value=70))
-    eng = CombatEngine(enc, actions_by_actor={}, policy=ScriptedPolicy(),
-                       mode=MODE_EXPECTED, seed=None, initial_sp=10,
-                       initial_energy_ratio=0.0)
+    eng = engine_of_parts(enc, actions_by_actor={}, policy=ScriptedPolicy(),
+                          mode=MODE_EXPECTED, seed=None, initial_sp=10,
+                          initial_energy_ratio=0.0)
     eng.setup()
     return eng
 

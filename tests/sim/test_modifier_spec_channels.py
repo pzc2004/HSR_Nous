@@ -10,11 +10,11 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
 from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.state import Modifier, ShieldInstance
 from hsr_nous.sim_schema.expression import PreparedExpression
+from tests._builders import compile_parts, engine_of
 
 
 def _engine(apply_mods, *, enemy_hp=1e9) -> CombatEngine:
@@ -39,8 +39,8 @@ def _engine(apply_mods, *, enemy_hp=1e9) -> CombatEngine:
         {"actor_id": "e1", "name": "假人", "level": 80, "hp": enemy_hp, "spd": 100,
          "max_toughness": 9999, "weakness": ["fire"]}],
         "termination": {"mode": "fixed_av", "max_action_value": 300}}}
-    eng = CombatEngine.from_compiled(compile_encounter(build, stage), mode=MODE_EXPECTED,
-                                     initial_energy_ratio=0.0, initial_sp=5)
+    eng = engine_of(compile_parts(build, stage), mode=MODE_EXPECTED,
+                    initial_energy_ratio=0.0, initial_sp=5)
     eng.setup()
     return eng
 
@@ -443,8 +443,8 @@ class TestSpConsumedPayload:
             {"actor_id": "e1", "name": "假人", "level": 80, "hp": 1e9, "spd": 100,
              "max_toughness": 9999, "weakness": ["fire"]}],
             "termination": {"mode": "fixed_av", "max_action_value": 300}}}
-        eng = CombatEngine.from_compiled(compile_encounter(build, stage), mode=MODE_EXPECTED,
-                                         initial_energy_ratio=0.0, initial_sp=3)
+        eng = engine_of(compile_parts(build, stage), mode=MODE_EXPECTED,
+                        initial_energy_ratio=0.0, initial_sp=3)
         eng.setup()
         eng.bus.subscribe("on_action", lambda et, p, ctx: seen.append(p["sp_consumed"]))
         hero_st = eng.state.actors["hero"]

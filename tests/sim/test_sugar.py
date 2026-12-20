@@ -9,12 +9,11 @@ from __future__ import annotations
 import pytest
 
 from hsr_nous.sim.bus import DEFAULT_CONTRACT
-from hsr_nous.sim.compile import compile_encounter
 from hsr_nous.sim.compile.build_compiler import BuildCompiler
 from hsr_nous.sim.compile.sugar import SugarError, desugar
-from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
 
+from tests._builders import compile_parts, engine_of
 from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
 
@@ -137,8 +136,8 @@ class TestTriggerLimitRuntime:
             {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 50,
              "max_toughness": 9999, "weakness": ["physical"]}],
             "termination": {"mode": "fixed_av", "max_action_value": 70}}}
-        eng = CombatEngine.from_compiled(
-            compile_encounter(build, stage, template_roots=TEST_TEMPLATE_ROOTS),
+        eng = engine_of(
+            compile_parts(build, stage, template_roots=TEST_TEMPLATE_ROOTS),
             mode=MODE_EXPECTED, initial_energy_ratio=0.0)
         eng.setup()
         return eng

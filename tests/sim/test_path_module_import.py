@@ -17,10 +17,9 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.state import Modifier
+from tests._builders import compile_parts, engine_of
 
 #: canonical 命途模块根（`system/paths/elation.yaml` 真身——与 TEST_TEMPLATE_ROOTS 同构，
 #: 人工 tmp 根优先、模块根兜底）
@@ -49,19 +48,19 @@ def _member(aid, *, path=None, spd=200, imports=None, custom_resources=None):
 
 def _make(members, *, roots_extra=()):
     roots = [*(roots_extra), MODULE_ROOT]
-    c = compile_encounter({"build": {"team": members,
+    c = compile_parts({"build": {"team": members,
         "policy": {"name": "p", "action_rules": [
             {"condition": "true", "action": "basic", "priority": 0}]}}},
         _STAGE, template_roots=roots)
-    eng = CombatEngine.from_compiled(c, mode=MODE_EXPECTED,
-                                     initial_energy_ratio=0.0, initial_sp=3)
+    eng = engine_of(c, mode=MODE_EXPECTED,
+                    initial_energy_ratio=0.0, initial_sp=3)
     eng.setup()
     return eng
 
 
 def _compile(members, *, roots_extra=()):
     roots = [*(roots_extra), MODULE_ROOT]
-    return compile_encounter({"build": {"team": members,
+    return compile_parts({"build": {"team": members,
         "policy": {"name": "p", "action_rules": [
             {"condition": "true", "action": "basic", "priority": 0}]}}},
         _STAGE, template_roots=roots)
@@ -94,8 +93,8 @@ class TestAutoImport:
                       _member("h3", path="elation", spd=100)])
         system = [a for a in c.system_actors if a.actor_id == "aha_instant"]
         assert len(system) == 1, "三欢愉角色→单阿哈实例（auto-import 去重）"
-        eng = CombatEngine.from_compiled(c, mode=MODE_EXPECTED,
-                                         initial_energy_ratio=0.0, initial_sp=3)
+        eng = engine_of(c, mode=MODE_EXPECTED,
+                        initial_energy_ratio=0.0, initial_sp=3)
         eng.setup()
         assert sum(1 for aid in eng.state.actors if aid == "aha_instant") == 1
         assert math.isclose(eng.state.punchline, 3.0), "进战 3 欢愉各 +1"

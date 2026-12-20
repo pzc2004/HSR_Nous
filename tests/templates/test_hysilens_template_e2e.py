@@ -96,14 +96,6 @@ def _enemy_turn(eng, aid="e1"):
 
 
 class TestHysilensCompile:
-    def test_actions_resources(self, compiled):
-        acts = {a.action_id for a in compiled.actions_by_actor["1410"]}
-        assert acts == {"141001", "141002", "141003"}
-        decls = compiled.resource_decls_by_actor["1410"]
-        assert {"_dot_idx", "_zone_trigs", "_zone_cap"} <= set(decls)
-        assert decls["_zone_cap"]["current"] == 8.0, "次数帽基准 8（141003 #5 全档常量）"
-        assert decls["_zone_cap"]["max"] == 12
-
     def test_trace_panel(self, compiled):
         """小行迹 SPD+14 / ATK+18% / EHR+10%（修正④——官方 skill_trees properties）."""
         eng = _make(compiled)

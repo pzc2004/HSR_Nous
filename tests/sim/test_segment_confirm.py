@@ -12,14 +12,13 @@ import pytest
 import yaml
 from fastapi.testclient import TestClient
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.policy_api import ScriptedPolicy
 from hsr_nous.sim.web import create_app as _create_app
 from hsr_nous.sim_schema.action import Action
 from hsr_nous.sim_schema.actor import Actor, StatBlock
 from hsr_nous.sim_schema.encounter import Encounter, TerminationConfig
+from tests._builders import compile_parts, engine_of, engine_of_parts
 from tests._web_pending import (release_all_sessions, session_signal,
                                 tracked_app, wait_pending)
 
@@ -59,10 +58,10 @@ def _dummy(eid, hp=1e9):
 def _engine(actions, enemies, policy=None, av=70.0):
     enc = Encounter(encounter_id="t", name="t", actors=[_attacker()] + enemies,
                     termination=TerminationConfig(mode="fixed_av", max_action_value=av))
-    eng = CombatEngine(enc, actions_by_actor={"atk": actions},
-                       policy=policy or ScriptedPolicy(rotation=["skill"]),
-                       mode=MODE_EXPECTED, seed=None,
-                       initial_sp=10, initial_energy_ratio=0.0)
+    eng = engine_of_parts(enc, actions_by_actor={"atk": actions},
+                          policy=policy or ScriptedPolicy(rotation=["skill"]),
+                          mode=MODE_EXPECTED, seed=None,
+                          initial_sp=10, initial_energy_ratio=0.0)
     eng.setup()
     return eng
 
@@ -113,8 +112,8 @@ class TestSegmentConfirmSemantics:
             {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 50,
              "max_toughness": 9999, "weakness": ["physical"]}],
             "termination": {"mode": "fixed_av", "max_action_value": 70}}}
-        eng = CombatEngine.from_compiled(
-            compile_encounter(build, stage, template_roots=TEST_TEMPLATE_ROOTS),
+        eng = engine_of(
+            compile_parts(build, stage, template_roots=TEST_TEMPLATE_ROOTS),
             mode=MODE_EXPECTED, initial_energy_ratio=0.0)
         ult = next(a for a in eng.actions_by_actor["999902"] if a.action_type == "ultimate")
         assert ult.instances == 3 and ult.segment_confirm is True

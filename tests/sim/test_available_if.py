@@ -8,10 +8,9 @@ from __future__ import annotations
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.state import Modifier
+from tests._builders import compile_parts, engine_of, engine_of_parts
 
 
 def _member(actions, resources=None):
@@ -53,9 +52,9 @@ def _make(actions, *, resources=None, policy=None):
                        "policy": policy or {"name": "p", "action_rules": [
                            {"condition": "true", "action": "skill", "priority": 50},
                            {"condition": "true", "action": "basic", "priority": 0}]}}}
-    eng = CombatEngine.from_compiled(compile_encounter(build, _STAGE),
-                                     mode=MODE_EXPECTED, initial_sp=5,
-                                     initial_energy_ratio=0.0)
+    eng = engine_of(compile_parts(build, _STAGE),
+                    mode=MODE_EXPECTED, initial_sp=5,
+                    initial_energy_ratio=0.0)
     eng.setup()
     return eng
 
@@ -186,10 +185,10 @@ class TestSummonTurn:
                                                              max_energy=100),
                                    summoner_id="hero"),
                        inheritance="none")
-        eng = CombatEngine(enc, actions_by_actor=actions,
-                           policy=ScriptedPolicy(rotation=["basic"]),
-                           mode=MODE_EXPECTED, initial_sp=5, initial_energy_ratio=0.0,
-                           summon_defs={"hero_pet": sd})
+        eng = engine_of_parts(enc, actions_by_actor=actions,
+                              policy=ScriptedPolicy(rotation=["basic"]),
+                              mode=MODE_EXPECTED, initial_sp=5, initial_energy_ratio=0.0,
+                              summon_defs={"hero_pet": sd})
         eng.setup()
         hero_st = eng.state.actors["hero"]
         pet = eng.summon_actor(hero_st, "hero_pet")
@@ -276,7 +275,7 @@ class TestCompileGates:
     def _compile(self, actions):
         build = {"build": {"team": [_member(actions)], "policy": {
             "name": "p", "action_rules": [{"condition": "true", "action": "basic", "priority": 0}]}}}
-        return compile_encounter(build, _STAGE)
+        return compile_parts(build, _STAGE)
 
     def test_syntax_error_rejected(self):
         with pytest.raises(ValueError, match="available_if 表达式非法"):

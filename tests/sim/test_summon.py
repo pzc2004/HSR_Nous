@@ -10,16 +10,15 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
 from hsr_nous.sim.compile.build_compiler import BuildCompiler
 from hsr_nous.sim.compile.compiled import SummonDef
-from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED, SettlementPipeline
 from hsr_nous.sim.policy_api import ScriptedPolicy
 from hsr_nous.sim_schema.action import Action
 from hsr_nous.sim_schema.actor import Actor, StatBlock
 from hsr_nous.sim_schema.encounter import Encounter, TerminationConfig
 
+from tests._builders import compile_parts, engine_of, engine_of_parts
 from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
 
@@ -113,11 +112,6 @@ class TestSummonsCompileGates:
         with pytest.raises(ValueError):
             self._compile(blk)
 
-    def test_summon_effect_param_gate(self):
-        with pytest.raises(ValueError, match="未知键 'summon_idd'"):
-            BuildCompiler()._validate_effects(
-                [{"effect_type": "summon", "summon_idd": "s1"}], "模板 X")
-
     def test_template_top_key_summons_accepted(self):
         """summons 是角色模板合法顶层键（未进词表时写了编译期炸——回归钉）."""
         BuildCompiler()._compile_summons(_valid_summon_block(), Actor(actor_id="t900", name="x"),
@@ -180,9 +174,9 @@ def _engine(summon_defs=None, av=400.0, allies=1):
         "s_trig": [Action(action_id="th", name="触发一击", action_type="follow_up",
                           target_type="single", damage_type="physical", scaling=[{"atk": 1.0}])],
     }
-    eng = CombatEngine(enc, actions_by_actor=actions, policy=ScriptedPolicy(rotation=["basic"]),
-                       mode=MODE_EXPECTED, seed=None, initial_sp=10, initial_energy_ratio=0.0,
-                       summon_defs=summon_defs or {})
+    eng = engine_of_parts(enc, actions_by_actor=actions, policy=ScriptedPolicy(rotation=["basic"]),
+                          mode=MODE_EXPECTED, seed=None, initial_sp=10, initial_energy_ratio=0.0,
+                          summon_defs=summon_defs or {})
     eng.setup()
     return eng
 
@@ -447,8 +441,8 @@ class TestSummonerFixture:
             {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 50,
              "max_toughness": 9999, "weakness": ["physical"]}],
             "termination": {"mode": "fixed_av", "max_action_value": av}}}
-        eng = CombatEngine.from_compiled(
-            compile_encounter(build, stage, template_roots=TEST_TEMPLATE_ROOTS),
+        eng = engine_of(
+            compile_parts(build, stage, template_roots=TEST_TEMPLATE_ROOTS),
             mode=MODE_EXPECTED, initial_energy_ratio=0.0)
         return eng, eng.run()
 
@@ -484,9 +478,9 @@ class TestPreferTarget:
                           target_type="single", damage_type="physical",
                           scaling=[{"atk": 1.0}], prefer_target="owner_last_target")],
         }
-        eng = CombatEngine(enc, actions_by_actor=actions, policy=ScriptedPolicy(rotation=["basic"]),
-                           mode=MODE_EXPECTED, seed=None, initial_sp=10, initial_energy_ratio=0.0,
-                           summon_defs=summon_defs)
+        eng = engine_of_parts(enc, actions_by_actor=actions, policy=ScriptedPolicy(rotation=["basic"]),
+                              mode=MODE_EXPECTED, seed=None, initial_sp=10, initial_energy_ratio=0.0,
+                              summon_defs=summon_defs)
         eng.setup()
         return eng
 
@@ -628,9 +622,9 @@ def _mt_engine(*, control="auto", enemies=1):
                         damage_type="physical", scaling=[{"atk": 1.0}])],
         "s1": [normal, mt],
     }
-    eng = CombatEngine(enc, actions_by_actor=actions, policy=ScriptedPolicy(rotation=["basic"]),
-                       mode=MODE_EXPECTED, seed=None, initial_sp=10, initial_energy_ratio=0.0,
-                       summon_defs={"s1": _summon_def("s1", "hero", control=control)})
+    eng = engine_of_parts(enc, actions_by_actor=actions, policy=ScriptedPolicy(rotation=["basic"]),
+                          mode=MODE_EXPECTED, seed=None, initial_sp=10, initial_energy_ratio=0.0,
+                          summon_defs={"s1": _summon_def("s1", "hero", control=control)})
     eng.setup()
     return eng
 

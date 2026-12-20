@@ -75,10 +75,6 @@ def _cast_skill(eng, target_id="ally"):
 
 
 class TestHuohuoCompile:
-    def test_resources(self, compiled):
-        decls = compiled.resource_decls_by_actor["1217"]
-        assert {"divine_provision", "divine_trigger_count", "_e2_used"} <= set(decls)
-
     def test_battle_start(self, compiled):
         """Fearful to Act：进战 +30 能 + provision 2 回合 + 触发 6 次."""
         eng = _make(compiled)

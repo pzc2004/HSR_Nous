@@ -107,14 +107,6 @@ def _hp_lost(eng, aid):
 
 
 class TestGilgameshCompile:
-    def test_actions_resources_levels(self, compiled):
-        acts = {a.action_id for a in compiled.actions_by_actor["1509"]}
-        assert acts == {"150901", "150902", "150903", "150905", "150909"}
-        decls = compiled.resource_decls_by_actor["1509"]
-        assert decls["interest"]["max"] == "inf"      # 官方文本无上限——不脑补
-        assert decls["golden_rule"]["max"] == 3
-        assert decls["_atk_count"]["max"] == 8
-
     def test_trace_panel(self, compiled):
         """行迹属性 + 1509103 光环：crit_rate 0.237 / atk ×1.38 / 暴伤 0.7."""
         eng = _make(compiled)

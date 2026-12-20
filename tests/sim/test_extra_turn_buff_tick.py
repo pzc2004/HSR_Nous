@@ -142,13 +142,3 @@ class TestQueueModeCompileGate:
         for mode in ("insert", "after_action"):
             BuildCompiler()._validate_effects(
                 [{"effect_type": "grant_extra_turn", "queue_mode": mode}], "模板 X hook(on_skill)")
-
-    def test_unknown_mode_rejected(self):
-        with pytest.raises(ValueError, match="queue_mode 非法"):
-            BuildCompiler()._validate_effects(
-                [{"effect_type": "grant_extra_turn", "queue_mode": "bogus"}], "模板 X hook(on_skill)")
-
-    def test_unknown_key_rejected(self):
-        with pytest.raises(ValueError, match="未知键"):
-            BuildCompiler()._validate_effects(
-                [{"effect_type": "grant_extra_turn", "queue_mod": "insert"}], "模板 X hook(on_skill)")

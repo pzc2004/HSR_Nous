@@ -26,8 +26,8 @@ SKILL_HIT = ATK * 0.5 * (1 + DMG_IMG) * DEF_ZONE * 0.9 * CRIT_EXP       # 战技
 SKILL_HIT_BROKEN = ATK * 0.5 * (1 + DMG_IMG) * DEF_ZONE * 1.0 * CRIT_EXP  # 战技单段 lv10 已击破直伤
 
 
-def _build(*, eidolon: int = 0, pre_battle: bool = False):
-    member = {"character_template": "8005", "level": 80}
+def _build(cid: str, *, eidolon: int = 0, pre_battle: bool = False):
+    member = {"character_template": cid, "level": 80}
     if eidolon:
         member["eidolon"] = eidolon
     build = {"build": {"team": [member,
@@ -40,15 +40,15 @@ def _build(*, eidolon: int = 0, pre_battle: bool = False):
             {"condition": "true", "action": "skill", "priority": 50},
             {"condition": "true", "action": "basic", "priority": 0}]}}}
     if pre_battle:
-        build["build"]["pre_battle"] = [{"actor_id": "8005", "technique": "800507"}]
+        build["build"]["pre_battle"] = [{"actor_id": cid, "technique": f"{cid}07"}]
     return build
 
 
 _STAGE = stage(dummy(1, weakness=["imaginary", "fire"], name="假人"), dummy(2, weakness=["imaginary", "fire"]))
 
 
-def _compiled(*, eidolon: int = 0, pre_battle: bool = False):
-    return compile_build(_build(eidolon=eidolon, pre_battle=pre_battle), _STAGE)
+def _compiled(cid: str = "8005", *, eidolon: int = 0, pre_battle: bool = False):
+    return compile_build(_build(cid, eidolon=eidolon, pre_battle=pre_battle), _STAGE)
 
 
 @pytest.fixture(scope="module")
@@ -62,8 +62,8 @@ def _make(compiled, *, initial_sp: int = 3):
     return eng
 
 
-def _tb(eng):
-    return eng.state.actors["8005"]
+def _tb(eng, cid: str = "8005"):
+    return eng.state.actors[cid]
 
 
 def _remaining(eng, aid):
@@ -71,10 +71,10 @@ def _remaining(eng, aid):
 
 
 
-def _ult(eng):
-    st = _tb(eng)
+def _ult(eng, *, cid: str = "8005"):
+    st = _tb(eng, cid)
     st.current_energy = 140.0
-    ult = next(a for a in eng.actions_by_actor["8005"] if a.action_id == "800503")
+    ult = next(a for a in eng.actions_by_actor[cid] if a.action_id == f"{cid}03")
     assert eng._fire_ultimate(st, ult) is True
 
 
@@ -206,13 +206,14 @@ class TestTechnique:
 
 
 class TestEidolons:
-    def test_e1_first_skill_refund(self):
+    @pytest.mark.parametrize("cid", ["8005", "8006"])
+    def test_e1_first_skill_refund(self, cid):
         """E1：首次战技返 1 点（耗 1 返 1 净 0）；闩一次性——第二次不再返."""
-        eng = _make(_compiled(eidolon=1))
-        cast(eng, "8005", "800502")
+        eng = _make(_compiled(cid, eidolon=1))
+        cast(eng, cid, f"{cid}02")
         assert math.isclose(eng.state.skill_points, 3.0), "首次战技 3-1+1=3"
-        assert math.isclose(_tb(eng).resources["_e1_used"], 1.0)
-        cast(eng, "8005", "800502")
+        assert math.isclose(_tb(eng, cid).resources["_e1_used"], 1.0)
+        cast(eng, cid, f"{cid}02")
         assert math.isclose(eng.state.skill_points, 2.0), "闩已落：3-1=2"
 
     def test_e2_err_three_turns(self):

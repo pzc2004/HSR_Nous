@@ -14,14 +14,14 @@ from hsr_nous.agents.chat_server import create_app as create_chat_app
 from hsr_nous.research.core import ArtifactStore, CandidateTaskManager
 from hsr_nous.research.permissions import open_research_gateway
 from hsr_nous.research.workbench.web import create_app
-from tests._research_builders import make_candidate_set
-from tests._worldline_builders import make_completed_and_failed_worldlines
-from tests.agents.test_chat_server import (
+from tests._chat_server import (
     _read_events,
     chatty_handler,
     make_fake_client,
     resumable_handler,
 )
+from tests._research_builders import make_candidate_set
+from tests._worldline_builders import make_completed_and_failed_worldlines
 
 
 def test_workbench_read_only_task_report_and_evidence_chain(tmp_path):

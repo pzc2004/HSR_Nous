@@ -8,13 +8,13 @@ from __future__ import annotations
 
 import math
 
-from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.policy_api import ScriptedPolicy
 from hsr_nous.sim.state import StateConfig
 from hsr_nous.sim_schema.action import Action
 from hsr_nous.sim_schema.actor import Actor, StatBlock
 from hsr_nous.sim_schema.encounter import Encounter, TerminationConfig
+from tests._builders import engine_of_parts
 
 
 def _phainon():
@@ -45,9 +45,9 @@ def _actions():
 def _engine(av=300.0):
     enc = Encounter(encounter_id="t", name="t", actors=[_phainon(), _dummy()],
                     termination=TerminationConfig(mode="fixed_av", max_action_value=av))
-    eng = CombatEngine(enc, actions_by_actor={"phainon": _actions()},
-                       policy=ScriptedPolicy(rotation=["skill"]), mode=MODE_EXPECTED,
-                       initial_sp=10, initial_energy_ratio=0.0)
+    eng = engine_of_parts(enc, actions_by_actor={"phainon": _actions()},
+                          policy=ScriptedPolicy(rotation=["skill"]), mode=MODE_EXPECTED,
+                          initial_sp=10, initial_energy_ratio=0.0)
     eng.setup()
     eng.register_state_config("phainon", StateConfig(
         state="khaslana",
@@ -80,9 +80,9 @@ class TestSpecialChargeChain:
         """火种不足时终结技不激活（特殊充能门槛真实生效）."""
         enc = Encounter(encounter_id="t", name="t", actors=[_phainon(), _dummy()],
                         termination=TerminationConfig(mode="fixed_av", max_action_value=70.0))
-        eng = CombatEngine(enc, actions_by_actor={"phainon": _actions()},
-                           policy=ScriptedPolicy(rotation=["skill"]), mode=MODE_EXPECTED,
-                           initial_sp=10, initial_energy_ratio=0.0)
+        eng = engine_of_parts(enc, actions_by_actor={"phainon": _actions()},
+                              policy=ScriptedPolicy(rotation=["skill"]), mode=MODE_EXPECTED,
+                              initial_sp=10, initial_energy_ratio=0.0)
         eng.setup()
         eng.register_state_config("phainon", StateConfig(
             state="khaslana", exit_conditions=[{"trigger": "on_action_count", "value": 2}],
@@ -101,9 +101,9 @@ class TestSplitEven:
         dummies = [_dummy(f"e{i}") for i in (1, 2, 3)]
         enc = Encounter(encounter_id="t", name="t", actors=[_phainon()] + dummies,
                         termination=TerminationConfig(mode="fixed_av", max_action_value=70.0))
-        eng = CombatEngine(enc, actions_by_actor={"phainon": [split_aoe]},
-                           policy=ScriptedPolicy(rotation=["basic"]), mode=MODE_EXPECTED,
-                           initial_sp=10, initial_energy_ratio=0.0)
+        eng = engine_of_parts(enc, actions_by_actor={"phainon": [split_aoe]},
+                              policy=ScriptedPolicy(rotation=["basic"]), mode=MODE_EXPECTED,
+                              initial_sp=10, initial_energy_ratio=0.0)
         eng.setup()
         state = eng.run()
         assert math.isclose(state.total_damage, 4050.0, rel_tol=1e-6)

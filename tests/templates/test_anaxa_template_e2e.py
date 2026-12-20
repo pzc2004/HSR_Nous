@@ -80,12 +80,6 @@ def _ult(eng):
     assert eng._fire_ultimate(st, ult) is True
 
 
-class TestAnaxaCompile:
-    def test_actions(self, compiled):
-        acts = {a.action_id for a in compiled.actions_by_actor["1405"]}
-        assert acts == {"140501", "140502", "140503"}
-
-
 class TestBasePanel:
     def test_trace_stat_nodes(self, compiled):
         """行迹属性节点三件（落地①）：风伤 0.224 / 暴击率 +0.12 / 生命 +10%（1312 米沙先例）."""

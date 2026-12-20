@@ -8,9 +8,8 @@ from __future__ import annotations
 
 import yaml
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
+from tests._builders import compile_parts, engine_of, engine_of_parts
 
 
 def _tpl(tid, amount):
@@ -50,8 +49,8 @@ def _run(tmp_path, with_order):
                                 {"character_template": "tb", "level": 80}],
                        "policy": {"name": "p", "action_rules": [
                            {"condition": "true", "action": "basic", "priority": 0}]}}}
-    eng = CombatEngine.from_compiled(
-        compile_encounter(build, _STAGE, template_roots=[str(tmp_path)]),
+    eng = engine_of(
+        compile_parts(build, _STAGE, template_roots=[str(tmp_path)]),
         mode=MODE_EXPECTED, initial_energy_ratio=0.0)
     gains = []
     eng.bus.subscribe("on_resource_gain", lambda et, p, ctx: gains.append(
@@ -94,9 +93,9 @@ class TestTeamNamespace:
                                             weakness=["physical"])))
         enc = Encounter(encounter_id="t", name="t", actors=actors,
                         termination=TerminationConfig(mode="fixed_av", max_action_value=70))
-        eng = CombatEngine(enc, actions_by_actor={}, policy=ScriptedPolicy(),
-                           mode=MODE_EXPECTED, seed=None, initial_sp=10,
-                           initial_energy_ratio=0.0)
+        eng = engine_of_parts(enc, actions_by_actor={}, policy=ScriptedPolicy(),
+                              mode=MODE_EXPECTED, seed=None, initial_sp=10,
+                              initial_energy_ratio=0.0)
         eng.setup()
         return eng
 

@@ -11,12 +11,12 @@ import types
 
 import pytest
 
-from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.policy_api import ScriptedPolicy
 from hsr_nous.sim.state import Modifier
 from hsr_nous.sim_schema.actor import Actor, StatBlock
 from hsr_nous.sim_schema.encounter import Encounter, TerminationConfig
+from tests._builders import engine_of_parts
 
 
 def _engine(decls=None):
@@ -27,9 +27,9 @@ def _engine(decls=None):
                     stats=StatBlock(hp=1e9, spd=50, max_toughness=9999, weakness=["physical"]))]
     enc = Encounter(encounter_id="t", name="t", actors=actors,
                     termination=TerminationConfig(mode="fixed_av", max_action_value=70))
-    eng = CombatEngine(enc, actions_by_actor={}, policy=ScriptedPolicy(),
-                       mode=MODE_EXPECTED, seed=None, initial_sp=3,
-                       initial_energy_ratio=0.0, resource_decls=decls or {})
+    eng = engine_of_parts(enc, actions_by_actor={}, policy=ScriptedPolicy(),
+                          mode=MODE_EXPECTED, seed=None, initial_sp=3,
+                          initial_energy_ratio=0.0, resource_decls=decls or {})
     eng.setup()
     return eng
 

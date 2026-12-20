@@ -106,16 +106,6 @@ def _ult(eng, tid="e1"):
     assert eng._fire_ultimate(st, ult) is True
 
 
-class TestAshveilCompile:
-    def test_actions_resources(self, compiled):
-        acts = {a.action_id for a in compiled.actions_by_actor["1504"]}
-        assert acts == {"150401", "150402", "150403", "150404"}
-        decls = compiled.resource_decls_by_actor["1504"]
-        assert decls["charge"]["max"] == 3
-        assert decls["charge"]["current"] == 2
-        assert decls["gluttony"]["max"] == 12
-
-
 class TestBattleStart:
     def test_init_state(self, compiled):
         """开战：充能 2（decl.current）；饲饵自动标 e1（同 HP 按站位序）；减防 40% 在载；

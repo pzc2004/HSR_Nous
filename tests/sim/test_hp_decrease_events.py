@@ -15,6 +15,7 @@ from hsr_nous.sim.state import Modifier, ShieldInstance
 from hsr_nous.sim_schema.action import Action
 from hsr_nous.sim_schema.actor import Actor, StatBlock
 from hsr_nous.sim_schema.encounter import Encounter, TerminationConfig
+from tests._builders import engine_of_parts
 
 
 def _ally(hp: float = 3000.0) -> Actor:
@@ -36,9 +37,9 @@ def _enemy_atk() -> Action:
 def _engine() -> CombatEngine:
     enc = Encounter(encounter_id="t", name="t", actors=[_ally(), _enemy()],
                     termination=TerminationConfig(mode="fixed_av", max_action_value=250))
-    eng = CombatEngine(enc, actions_by_actor={"e": [_enemy_atk()]},
-                       policy=ScriptedPolicy(rotation=["basic"]), mode=MODE_EXPECTED,
-                       initial_sp=10, initial_energy_ratio=0.0)
+    eng = engine_of_parts(enc, actions_by_actor={"e": [_enemy_atk()]},
+                          policy=ScriptedPolicy(rotation=["basic"]), mode=MODE_EXPECTED,
+                          initial_sp=10, initial_energy_ratio=0.0)
     eng.setup()
     return eng
 

@@ -12,13 +12,12 @@ import random
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
 from hsr_nous.sim.compile.compiled import CompiledHook
 from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.enemy_ai import config_ai_dynamic_value
 from hsr_nous.sim.pipeline import MODE_ROLL
 from hsr_nous.sim_schema.expression import parse
-from tests._builders import basic_action, engine_vs_dummy
+from tests._builders import basic_action, compile_parts, engine_of, engine_vs_dummy
 from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
 SEED = 42
@@ -279,8 +278,8 @@ def _frame_hooks() -> list:
 
 
 def _compiled_with_frame_hooks():
-    compiled = compile_encounter(_replay_build(), _replay_stage(),
-                                 template_roots=TEST_TEMPLATE_ROOTS)
+    compiled = compile_parts(_replay_build(), _replay_stage(),
+                             template_roots=TEST_TEMPLATE_ROOTS)
     from dataclasses import replace as _dc_replace
     return _dc_replace(compiled, hooks=list(compiled.hooks) + _frame_hooks())
 
@@ -297,14 +296,14 @@ class TestReplayWorldLine:
         compiled = _compiled_with_frame_hooks()
         n_steps, m_steps = 3, 4
 
-        eng = CombatEngine.from_compiled(compiled, mode=MODE_ROLL, seed=SEED)
+        eng = engine_of(compiled, mode=MODE_ROLL, seed=SEED)
         eng.setup()
         _steps(eng, n_steps)
         save = json.loads(json.dumps(eng.save_state(), ensure_ascii=False))
         restored = CombatEngine.load_state(compiled, save)
         _steps(restored, m_steps)
 
-        ctrl = CombatEngine.from_compiled(compiled, mode=MODE_ROLL, seed=SEED)
+        ctrl = engine_of(compiled, mode=MODE_ROLL, seed=SEED)
         ctrl.setup()
         _steps(ctrl, n_steps + m_steps)
 
@@ -321,7 +320,7 @@ class TestReplayWorldLine:
     def test_frame_never_leaks_into_save(self):
         """帧瞬态性钉：存档键集不含任何帧字段（覆盖层/绑定表零新增存储）."""
         compiled = _compiled_with_frame_hooks()
-        eng = CombatEngine.from_compiled(compiled, mode=MODE_ROLL, seed=SEED)
+        eng = engine_of(compiled, mode=MODE_ROLL, seed=SEED)
         eng.setup()
         _steps(eng, 2)
         blob = json.dumps(eng.save_state(), ensure_ascii=False)

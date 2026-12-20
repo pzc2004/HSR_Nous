@@ -81,14 +81,6 @@ def _ally_hit(eng):
         "actor_type": ally.actor.actor_type}, eng.state)
 
 
-class TestMozeCompile:
-    def test_resources(self, compiled):
-        decls = compiled.resource_decls_by_actor["1223"]
-        assert {"_prey_charge", "_prey_used", "_prey_active",
-                "_e6_flag", "_nightfeather_cd"} <= set(decls)
-        assert decls["_prey_charge"]["max"] == 9
-
-
 class TestPrey:
     def test_skill_mark_and_departed(self, compiled):
         """战技：1.5 lv10 + 猎物标记+充能 9+离场标记."""

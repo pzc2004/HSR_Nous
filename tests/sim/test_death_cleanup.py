@@ -11,11 +11,8 @@ from __future__ import annotations
 
 import math
 
-import pytest
-
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
+from tests._builders import compile_parts, engine_of
 from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
 
@@ -43,8 +40,8 @@ _STAGE_1E = {"stage": {"stage_id": "s", "enemies": [
 
 
 def _make(build, stage):
-    eng = CombatEngine.from_compiled(
-        compile_encounter(build, stage, template_roots=TEST_TEMPLATE_ROOTS),
+    eng = engine_of(
+        compile_parts(build, stage, template_roots=TEST_TEMPLATE_ROOTS),
         mode=MODE_EXPECTED, initial_energy_ratio=0.0)
     eng.setup()
     return eng

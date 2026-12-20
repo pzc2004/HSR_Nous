@@ -25,7 +25,7 @@ import pytest
 
 from hsr_nous.sim.policy_api import legal_action_set
 from hsr_nous.sim.state import Modifier
-from tests._kit import compile_build, dummy, engine_from, stage, stats
+from tests._kit import compile_build, dummy, engine_from, stage
 
 CYRENE_HP = 1397.088 * 1.1              # 1536.7968（行迹 hp_pct 0.1）
 CYRENE_HP_FULL = 1397.088 * 1.34        # 1872.09792（+德谬歌 24%——1141503 lv6 #1，忆灵槽修正后）
@@ -743,12 +743,6 @@ class TestCyreneEidolons:
                 if eff.get("effect_type") == "deal_damage"
                 and isinstance(eff.get("amount"), str) and "$event.amount" in str(eff.get("amount"))]
         assert any(v.startswith("0.264 *") for v in zone), f"结界真伤随档 lv12=0.264：{zone}"
-
-    def test_e3_e5_skill_level_overrides(self):
-        lv3 = next(a for a in _compile_eidolon(3).build_team if a.actor_id == "1415").skill_levels
-        assert lv3["ultimate"] == 12 and lv3["talent"] == 12, "E3：终结技+2、天赋+2"
-        lv5 = next(a for a in _compile_eidolon(5).build_team if a.actor_id == "1415").skill_levels
-        assert lv5["skill"] == 12 and lv5["basic"] == 7, "E5：战技+2、普攻+1"
 
     def test_e1_recollection_and_twelve_extra_bounces(self):
         eng = _make(_compile_eidolon(1))

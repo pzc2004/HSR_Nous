@@ -26,8 +26,8 @@ from hsr_nous.research.core.fingerprint import (
 from hsr_nous.research.core.variants import VariantMaterializer
 from hsr_nous.research.protocol import resolve_protocol
 from hsr_nous.research.schema import RunRecord, canonical_bytes, content_hash
-from hsr_nous.sim.compile import compile_encounter
 from hsr_nous.sim.compile.build_compiler import BuildCompiler
+from tests._builders import compile_parts
 from tests._research_builders import make_demo_contract, make_fingerprint
 
 
@@ -74,10 +74,10 @@ def test_variant_uses_compiler_loader_and_preserves_canonical(tmp_path):
     roots = materializer.template_roots
     assert BuildCompiler._load_template("characters", "1202", roots=roots) == \
         BuildCompiler.load_template("characters", "1202", roots=roots)
-    baseline = compile_encounter(
+    baseline = compile_parts(
         contract.experiment.build, contract.experiment.stage, template_roots=roots
     )
-    variant = compile_encounter(
+    variant = compile_parts(
         contract.experiment.build,
         contract.experiment.stage,
         template_roots=(variant_root, *roots),

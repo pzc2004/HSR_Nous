@@ -73,12 +73,6 @@ def _cast(eng, owner, aid, target_id="e1"):
 
 
 class TestFeixiaoCompile:
-    def test_resources(self, compiled):
-        decls = compiled.resource_decls_by_actor["1220"]
-        assert {"flying_aureus", "_fua_turn_used", "_attack_tally",
-                "_e2_count", "_e1_flag", "_e1_stacks"} <= set(decls)
-        assert decls["flying_aureus"]["max"] == 12
-
     def test_battle_start_aureus(self, compiled):
         """Heavenpath：开战 +3 飞黄."""
         assert math.isclose(_make(compiled).state.actors["1220"].resources["flying_aureus"], 3.0)

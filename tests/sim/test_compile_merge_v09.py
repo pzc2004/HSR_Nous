@@ -9,10 +9,9 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
 
+from tests._builders import compile_parts, engine_of
 from tests._data_env import data_skip_reason, stage_data_available, starrailres_available
 
 pytestmark = pytest.mark.skipif(not (starrailres_available() and stage_data_available()),
@@ -60,21 +59,21 @@ def _stage():
 
 class TestCompileMerge:
     def test_light_cone_base_stats_merged(self, templates):
-        compiled = compile_encounter(_build(True), _stage(), template_roots=[templates])
+        compiled = compile_parts(_build(True), _stage(), template_roots=[templates])
         from hsr_nous.pipeline import calc_character_stats, calc_light_cone_stats
         char_atk = calc_character_stats(DAN_HENG, level=80, lang="cn")["atk"]
         lc_atk = calc_light_cone_stats(LC_ID, level=80, lang="cn")["atk"]
         assert math.isclose(compiled.build_team[0].stats.atk, char_atk + lc_atk, rel_tol=1e-9)
 
     def test_relic_set_modifier_compiled(self, templates):
-        compiled = compile_encounter(_build(True), _stage(), template_roots=[templates])
+        compiled = compile_parts(_build(True), _stage(), template_roots=[templates])
         mods = compiled.modifiers_by_actor.get(DAN_HENG, [])
         assert any(m.modifier_id == "RELIC_102_2PC" for m in mods)
         m2 = next(m for m in mods if m.modifier_id == "RELIC_102_2PC")
         assert math.isclose(m2.stat_effects["atk_pct"], 0.12)
 
     def test_enemy_template_actions_merged(self, templates):
-        compiled = compile_encounter(_build(False), _stage(), template_roots=[templates])
+        compiled = compile_parts(_build(False), _stage(), template_roots=[templates])
         assert compiled.stage.enemies[0].actor_id == ENEMY
         assert "100201101" in {a.action_id for a in compiled.actions_by_actor[ENEMY]}
         assert compiled.stage.enemy_policies[ENEMY].sequence == ("100201101",)
@@ -85,11 +84,11 @@ class TestCompileMerge:
         char_atk = calc_character_stats(DAN_HENG, level=80, lang="cn")["atk"]
         lc_atk = calc_light_cone_stats(LC_ID, level=80, lang="cn")["atk"]
 
-        bare = CombatEngine.from_compiled(
-            compile_encounter(_build(False), _stage(), template_roots=[templates]), mode=MODE_EXPECTED,
+        bare = engine_of(
+            compile_parts(_build(False), _stage(), template_roots=[templates]), mode=MODE_EXPECTED,
             initial_energy_ratio=0.0).run()
-        geared = CombatEngine.from_compiled(
-            compile_encounter(_build(True), _stage(), template_roots=[templates]), mode=MODE_EXPECTED,
+        geared = engine_of(
+            compile_parts(_build(True), _stage(), template_roots=[templates]), mode=MODE_EXPECTED,
             initial_energy_ratio=0.0).run()
 
         # 行迹 pct 两装同挂：全装 atk=(char+lc)×(1+0.12套装+trace) / 裸装 atk=char×(1+trace)

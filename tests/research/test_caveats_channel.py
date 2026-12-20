@@ -19,10 +19,10 @@ import yaml
 
 from hsr_nous.sim import montecarlo as mc
 from hsr_nous.sim.cli import main as cli_main
-from hsr_nous.sim.compile import compile_encounter
 from hsr_nous.sim.compile.build_compiler import BuildCompiler
 from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
+from tests._builders import compile_parts, engine_of
 from tests._template_materialize import TEST_TEMPLATE_ROOTS
 from hsr_nous.common.paths import repo_root
 
@@ -72,7 +72,7 @@ def _compile_with_tpl(monkeypatch, tpl_over, member=None):
     build = {"build": {"team": [member or {"character_template": "9999", "level": 80}],
                        "policy": {"name": "p", "action_rules": [
                            {"condition": "true", "action": "basic", "priority": 0}]}}}
-    return compile_encounter(build, _stage())
+    return compile_parts(build, _stage())
 
 
 # ---------------------------------------------------------------------------
@@ -126,7 +126,7 @@ class TestCaveatGate:
             "policy": {"name": "p", "action_rules": [
                 {"condition": "true", "action": "basic", "priority": 0}]}}}
         with pytest.raises(ValueError, match="光锥模板 9999 caveats\\[0\\] 的 level 非法值"):
-            compile_encounter(build, _stage())
+            compile_parts(build, _stage())
 
     def test_relic_template_same_gate(self, monkeypatch):
         relic_tpl = {"relic_set_id": "999", "name": "测试套",
@@ -143,7 +143,7 @@ class TestCaveatGate:
             "policy": {"name": "p", "action_rules": [
                 {"condition": "true", "action": "basic", "priority": 0}]}}}
         with pytest.raises(ValueError, match="遗器套装模板 999 caveats\\[0\\] 的 level 非法值"):
-            compile_encounter(build, _stage())
+            compile_parts(build, _stage())
 
 
 # ---------------------------------------------------------------------------
@@ -152,7 +152,7 @@ class TestCaveatGate:
 
 class TestAggregation:
     def test_pela_template_caveats_present(self):
-        c = compile_encounter(_pela_build(), _stage(), template_roots=TEST_TEMPLATE_ROOTS)
+        c = compile_parts(_pela_build(), _stage(), template_roots=TEST_TEMPLATE_ROOTS)
         assert len(c.caveats) >= 3, "佩拉人工策展 caveats ≥3（验收口径）"
         approx = [x for x in c.caveats if x["level"] == "approx"]
         assert any(x["source"] == "template" and x["actor"] == "1106"
@@ -165,7 +165,7 @@ class TestAggregation:
         """佩拉装备 21015（虚无锥——hook condition 含 mechanic_chance）：自动标注在场."""
         build = _pela_build()
         build["build"]["team"][0]["light_cone_template"] = "21015"
-        c = compile_encounter(build, _stage(), template_roots=TEST_TEMPLATE_ROOTS)
+        c = compile_parts(build, _stage(), template_roots=TEST_TEMPLATE_ROOTS)
         auto = [x for x in c.caveats if x["source"] == "compiler"]
         assert any(x["level"] == "approx" and x.get("mechanism") == "mechanic_chance"
                    and x["actor"] == "1106" for x in auto), (
@@ -180,10 +180,10 @@ class TestAggregation:
         relic2 = {"head": {"set_id": "105"}, "body": {"set_id": "105"}}
         build2 = _pela_build()
         build2["build"]["team"][0]["relics"] = relic2
-        c2 = compile_encounter(build2, _stage(), template_roots=TEST_TEMPLATE_ROOTS)
+        c2 = compile_parts(build2, _stage(), template_roots=TEST_TEMPLATE_ROOTS)
         assert any(x["ref"] == "relics/105" for x in c2.caveats), "2pc 激活聚合"
         base["build"]["team"][0]["relics"] = {"head": {"set_id": "105"}}
-        c1 = compile_encounter(base, _stage(), template_roots=TEST_TEMPLATE_ROOTS)
+        c1 = compile_parts(base, _stage(), template_roots=TEST_TEMPLATE_ROOTS)
         assert not any(x["ref"] == "relics/105" for x in c1.caveats), "1pc 未激活不聚合"
 
 
@@ -192,8 +192,8 @@ class TestAggregation:
 # ---------------------------------------------------------------------------
 
 def _pela_factory(seed: int) -> CombatEngine:
-    eng = CombatEngine.from_compiled(
-        compile_encounter(_pela_build(), _stage(), template_roots=TEST_TEMPLATE_ROOTS),
+    eng = engine_of(
+        compile_parts(_pela_build(), _stage(), template_roots=TEST_TEMPLATE_ROOTS),
         mode=MODE_EXPECTED, seed=seed, initial_energy_ratio=0.0)
     return eng
 

@@ -14,13 +14,14 @@ from __future__ import annotations
 
 import math
 
-from hsr_nous.sim.engine import MOON_COCOON_ID, CombatEngine
+from hsr_nous.sim.engine import MOON_COCOON_ID
 from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.policy_api import ScriptedPolicy
 from hsr_nous.sim.state import Modifier, StateConfig
 from hsr_nous.sim_schema.action import Action
 from hsr_nous.sim_schema.actor import Actor, StatBlock
 from hsr_nous.sim_schema.encounter import Encounter, TerminationConfig
+from tests._builders import engine_of_parts
 from tests._scheduler_debug import preview
 
 
@@ -48,9 +49,9 @@ def _enemy_aoe():
 def _engine():
     enc = Encounter(encounter_id="t", name="t", actors=[_ally(), _enemy()],
                     termination=TerminationConfig(mode="fixed_av", max_action_value=250))
-    eng = CombatEngine(enc, actions_by_actor={"e": [_enemy_atk()]},
-                       policy=ScriptedPolicy(rotation=["basic"]), mode=MODE_EXPECTED,
-                       initial_sp=10, initial_energy_ratio=0.0)
+    eng = engine_of_parts(enc, actions_by_actor={"e": [_enemy_atk()]},
+                          policy=ScriptedPolicy(rotation=["basic"]), mode=MODE_EXPECTED,
+                          initial_sp=10, initial_energy_ratio=0.0)
     eng.setup()
     return eng
 
@@ -60,9 +61,9 @@ def _engine_pair():
     enc = Encounter(encounter_id="t", name="t",
                     actors=[_ally(), _ally("h2", "实验员乙"), _enemy()],
                     termination=TerminationConfig(mode="fixed_av", max_action_value=250))
-    eng = CombatEngine(enc, actions_by_actor={"e": [_enemy_atk(), _enemy_aoe()]},
-                       policy=ScriptedPolicy(rotation=["basic"]), mode=MODE_EXPECTED,
-                       initial_sp=10, initial_energy_ratio=0.0)
+    eng = engine_of_parts(enc, actions_by_actor={"e": [_enemy_atk(), _enemy_aoe()]},
+                          policy=ScriptedPolicy(rotation=["basic"]), mode=MODE_EXPECTED,
+                          initial_sp=10, initial_energy_ratio=0.0)
     eng.setup()
     return eng
 
@@ -309,9 +310,9 @@ class TestMoonCocoon:
         enc = Encounter(encounter_id="t", name="t",
                         actors=[_ally(), _ally("h2", "实验员乙"), _enemy()],
                         termination=TerminationConfig(mode="fixed_av", max_action_value=250))
-        eng = CombatEngine(enc, actions_by_actor={"e": [_enemy_atk()]},
-                           policy=ScriptedPolicy(rotation=["basic"]), mode=MODE_EXPECTED,
-                           initial_sp=10, initial_energy_ratio=0.0)
+        eng = engine_of_parts(enc, actions_by_actor={"e": [_enemy_atk()]},
+                              policy=ScriptedPolicy(rotation=["basic"]), mode=MODE_EXPECTED,
+                              initial_sp=10, initial_energy_ratio=0.0)
         eng.setup()
         eng.register_state_config("h", StateConfig(
             state="test_form",

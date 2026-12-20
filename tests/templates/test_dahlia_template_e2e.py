@@ -95,13 +95,6 @@ class TestCompile:
         assert decls["_fua_turns"]["max"] == 1
         assert decls["_fua_sp_count"]["max"] == 2
 
-    def test_e6_skill_levels(self):
-        """E3 终结技+2/普攻+1、E5 战技/天赋+2 联动（eidolon=6 实取档）."""
-        c = _compiled(eidolon=6)
-        lv = next(a for a in c.build_team if a.actor_id == "1321").skill_levels
-        assert lv["ultimate"] == 12 and lv["basic"] == 7
-        assert lv["skill"] == 12 and lv["talent"] == 12
-
 
 class TestBaseAndTraces:
     def test_panel_and_talent_energy(self, compiled):

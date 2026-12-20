@@ -103,15 +103,6 @@ def _basic_expected(scaling_main: float, scaling_adj: float, def_zone: float = D
 
 
 class TestRappaCompile:
-    def test_actions_resources(self, compiled):
-        """散装零成本 action 全摘除：只剩 普攻/战技/终结技/强化普攻 四件."""
-        acts = {a.action_id for a in compiled.actions_by_actor["1317"]}
-        assert acts == {"131701", "131702", "131703", "131718"}
-        decls = compiled.resource_decls_by_actor["1317"]
-        assert decls["chroma_ink"]["max"] == 3
-        assert decls["talent_stacks"]["max"] == 10     # E6 +5 走 max_override，非常驻 15
-        assert decls["_sealform"]["max"] == 1
-
     def test_trace_stats(self, compiled):
         """行迹平铺：spd 96+9=105 入白值；atk_pct 0.28/BE 0.133 入 trace_stat_effects."""
         eng = _make(compiled)

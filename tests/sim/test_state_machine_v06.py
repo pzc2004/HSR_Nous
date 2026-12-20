@@ -3,15 +3,13 @@ from __future__ import annotations
 
 import math
 
-import pytest
-
-from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.policy_api import ScriptedPolicy
 from hsr_nous.sim.state import StateConfig
 from hsr_nous.sim_schema.action import Action
 from hsr_nous.sim_schema.actor import Actor, StatBlock
 from hsr_nous.sim_schema.encounter import Encounter, TerminationConfig
+from tests._builders import engine_of_parts
 
 
 def _phainon(atk=2000):
@@ -40,9 +38,9 @@ def _actions():
 def _engine():
     enc = Encounter(encounter_id="t", name="t", actors=[_phainon(), _dummy()],
                     termination=TerminationConfig(mode="fixed_av", max_action_value=270))
-    eng = CombatEngine(enc, actions_by_actor={"phainon": _actions()},
-                       policy=ScriptedPolicy(rotation=["basic"]), mode=MODE_EXPECTED,
-                       initial_sp=10, initial_energy_ratio=0.0)
+    eng = engine_of_parts(enc, actions_by_actor={"phainon": _actions()},
+                          policy=ScriptedPolicy(rotation=["basic"]), mode=MODE_EXPECTED,
+                          initial_sp=10, initial_energy_ratio=0.0)
     eng.setup()
     eng.register_state_config("phainon", StateConfig(
         state="khaslana",

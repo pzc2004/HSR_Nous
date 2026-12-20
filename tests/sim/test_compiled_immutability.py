@@ -16,8 +16,8 @@ import pytest
 from hsr_nous.sim.compile.compiled import (
     CompiledEncounter, CompiledPolicy, CompiledStage, SummonDef,
 )
-from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim_schema.actor import Actor, StatBlock
+from tests._builders import compile_parts, engine_of
 
 
 def _summon_def() -> SummonDef:
@@ -129,7 +129,7 @@ def test_wrapper_severs_constructor_dict_alias():
 # ---------------------------------------------------------------------------
 
 def test_deepcopy_engine_via_from_compiled():
-    engine = CombatEngine.from_compiled(_compiled())
+    engine = engine_of(_compiled())
     engine2 = copy.deepcopy(engine)   # checkpoint 链：共享 SummonDef/CompiledPolicy 解代理深拷
     assert isinstance(engine2.actions_by_actor, dict)
     assert engine2.decision.policy.parameters["focus"] == "e1"
@@ -156,14 +156,13 @@ def test_compiled_actors_not_mutated_by_battle():
     会污染后续所有局。本闸比「两个引擎」而非「同一引擎跑两次」（后者抓不到上游
     编译资产本体的污染）。修法：_spawn_actor 布场 deepcopy Actor，引擎私有副本。
     """
-    from tests.sim.test_compile_gates import _build, _stage
-    from hsr_nous.sim.compile import compile_encounter
+    from tests._min_parts import min_build, min_stage
     from hsr_nous.sim.pipeline import MODE_EXPECTED
 
-    compiled = compile_encounter(_build(), _stage())
+    compiled = compile_parts(min_build(), min_stage())
     before = {a.actor_id: copy.deepcopy(vars(a))
               for a in compiled.to_encounter().actors}
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED)
+    eng = engine_of(compiled, mode=MODE_EXPECTED)
     eng.setup()
     st = eng.state.actors["hero"]
     eng._hooks._run_hook_effect(
