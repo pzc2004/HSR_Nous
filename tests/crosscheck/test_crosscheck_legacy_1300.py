@@ -1,336 +1,6 @@
-"""L2 角色级对拍（名册扩拍第八波）：老角色批量扫荡③ 1200-1300 号段——
-镜流 1212（冰/毁灭，B1 加强版 HP 倍率+朔望转魄族，对方 1212b1 直呼——我方
-fixture=现役加强版 1121xxx 轨，1005b1/1004b1 先例；legacy 双轨不拍）。
+"""L2 角色级对拍（名册扩拍第八波）：老角色批量扫荡③ 1200-1300 号段—— 镜流 1212（冰/毁灭，B1 加强版 HP 倍率+朔望转魄族…。
 
-逐段伤害 == hsr-optimizer 角色实现整链伤害（rel_tol 1e-4；双锚=对方+手算，
-对不上的按惯例钉结构差数值自证）。
-
-裁判路径：`scripts/crosscheck/crosscheck.mts` kind="character"（CHARACTER_REGISTRY
-+8 import +8 登记——本波 1212b1/1213/1205b1/1208/1203/1217b1/1302/1303）。
-我方路径：真模板（data/library 正典根）→ 编译 → CombatEngine 钉资源/血量/回合
-开始 → _cast/_fire_ultimate → bus on_hp_decrease 逐段记录仪（setup 前订阅，L2 先例）。
-
-统一口径（两侧一致，沿用前几波）：星魂钉死 E0、行迹满级（普攻 lv6/技能·终结技·
-天赋 lv10）、无光锥无遗器、假人 lvl80 def 1000（防御区 0.5）、匹配弱点（抗性区
-1.0）、未击破 0.9、期望暴击 1+cr·cd。**行迹属性节点本波开局即回填**（B-TR③——
-B-TR①/② 同例：character_skill_trees 官方十节点聚合 → trace_stat_effects；
-B1 双轨角色新旧两版节点值相同已核实，双 fixture 同填）。
-
-===========================================================================
-镜流 1212（B1 加强版套件，对方 1212b1）buff 状态映射表
-===========================================================================
-对方 content id（默认）        我方模板对应                                   对拍处置
-talentEnhancedState（true）    SPECTRAL_TRANS crit_rate+0.5（朔望 2 层进转魄          转魄外钉 false 比等；转魄中钉
-                               apply_modifier enable_if 门控）                    true 比等（CR 0.55 双方同值）
-moonlightStacks 0-5（5）       MOONLIGHT_BOOST crit_dmg 0.44×层（转魄攻击耗队友        月色 0 层钉 0 比等；1 层钉 1
-                               血 → on_hp_decrease 叠层）                         三方全等（CD 0.873+0.44 双方
-                                                                                同值）
-maxSyzygyDefPen（true）        霜魄 11212103（朔望上限后再获得→下次攻击无视 25%         常态钉 false 比等；钉 true 钉
-                               防御）**待收**（def_ignore 键缺 fixture 在案 0.25）； R-JL2（对方 DEF_PEN 0.25 常驻
-                               对方 DEF_PEN 0.25 toggle                          化——defMulti 4/7 vs 0.5，
-                                                                                差恰为 8/7）
-e1Buffs/e2SkillDmgBuff/e4      E1/E2/E4（E0 门控同灭）                            E0 钉 true 无害
-（无开关）死境 11212101 终结技+20%  **待收**（ultimate 技能类增伤键缺 fixture 在案     转魄中终结技钉 R-JL1（对方
-                                    0.2）；对方 BOOST 0.20 damageType ULT 过滤      BOOST ULT 过滤落终结技段，
-（无开关）死境 11212101 效果抵抗+35%  同待收（不伤）                                  差恰为 ×1.2）；转魄外双方同
-（无开关）剑首 11212102 回能 15/8   on_action gain_energy（无罅飞光 15/寒川 8）      灭不拍
-（无开关）行迹属性节点 暴伤 0.373/   fixture trace_stat_effects 已回填              B-TR③ 收官（spd+9/HP+10% 同填
-  速度+9/生命+10%                                                                ——HP 1579.4856/spd 105 面板
-                                                                                双方同值）
-（无开关）E1 追伤 0.8×Max         E1（E0 门控同灭）                                E0 双方无段
-
-===========================================================================
-丹恒•饮月 1213 buff 状态映射表
-===========================================================================
-对方 content id（默认）        我方模板对应                                   对拍处置
-basicEnhanced 0-3（3）         泽芝 121301/瞬华 121308/天矢阴 121310/盘拏耀跃         逐档钉（0/1/2/3 ↔ 四档普攻）
-                               121312 四档独立 basic 行动                         主段倍率 1.0/2.6/3.8/5.0 双方
-                                                                                同值（相邻段单假人无落点）
-skillOutroarStacks 0-4（4）    OUTROAR_CD crit_dmg 0.12×层（天矢阴+2/盘拏耀跃+4     0 层钉 0 比等；2 层钉 2/4 层
-                               on_action 后叠——本发不吃 e2e 时序钉）              钉 4 三方全等（CD+0.24/0.48
-                                                                                双方同值）
-talentRighteousHeartStacks     RH_DMG all_dmg 0.10×层（泽芝+2/瞬华+3/天矢阴+5/      各档钉层三方全等（增伤池
- 0-6（6）                      盘拏耀跃+7 clamp 6/终结技+3 on_action 后叠）         1.224+0.1×层 双方同值）
-e6ResPenStacks 0-3（3）        E6（E0 门控同灭）                                  E0 钉 3 无害
-（无开关）盘龙再临 1213103      **待收**（weakness 查询通道缺 fixture 待收 #2——      driver elemental_weak=true 钉
-  虚无弱点暴伤+24%              1209 Icing 同族）；对方 enemyElementalWeak→        R-IL1（对方 CD+0.24 双方假人
-                               CD 0.24                                          虚数弱点=官方触发域内——差恰
-                                                                                为 crit 区 1.1258/1.085）；
-                                                                                钉 false 比等
-（无开关）逆鳞抵扣 SP           before_consume waterfall（SP 对账不伤伤害段）        终结技+2 对账
-（无开关）星穹奔涌 1213101      on_battle_start gain_energy 15（开局 15 能对账）     不伤不拍
-（无开关）行迹属性节点 虚数      fixture trace_stat_effects 已回填                  B-TR③ 收官（暴击 0.12/生命
-  0.224/暴击 0.12/生命+10%                                                       +10% 同填——CR 0.17/增伤池
-                                                                                1.224 双方同值）
-
-===========================================================================
-符玄 1208 buff 状态映射表
-===========================================================================
-对方 content id（默认）        我方模板对应                                   对拍处置
-skillActive（true）            慧明（战技挂 team 辐射：hp flat 0.06×stat_of 符玄      未开战技钉 false 比等；开后钉
-                               有效面板+crit_rate 0.12+dmg_dmg_reduction 0.18）；   true 比等（self HP×1.06/CR
-                               对方 mutual CR 0.12 FullTeam+dynamic conversion      0.357 双方同值；减伤不伤不拍）
-                               HP→HP ×0.06（dynamicConditionals 镜像槽 driver
-                               早有）+teammateEffects HP flat
-talentActive（true）           天赋减伤并入慧明（承伤侧——outgoing 无伤）              不伤不拍
-e6TeamHpLostPercent 0-1.2（1.2） E6（E0 门控同灭）                                 E0 钉 1.2 无害
-（无开关）太一璇宫阵下战技+20 能  on_action gain_energy 20（能量对账）               阵下战技回能 50 对账
-（无开关）遁甲幽隐终结技治疗      on_ultimate heal 队友 5%×Max+133                   治疗段无伤不拍
-（无开关）天赋回血/免控/E2 免死   承伤侧机制                                       不伤不拍
-（无开关）行迹属性节点 暴击      fixture trace_stat_effects 已回填                  B-TR③ 收官（生命+18%/效果
-  0.187/生命+18%/效果抵抗 0.10                                                    抵抗 0.10 同填——HP 1740.15072
-                                                                                /CR 0.237 双方同值）
-
-===========================================================================
-罗刹 1203 buff 状态映射表
-===========================================================================
-对方 content id（默认）        我方模板对应                                   对拍处置
-fieldActive（true）            LUOCHA_ZONE 结界（2 层深渊之花展开）——E1 ATK_P         E0 门控同灭钉 true 无害（结界
-                               0.20 全队（e≥1 门控）                                回复治疗段无伤不拍）
-e6ResReduction（true）         E6（E0 门控同灭）                                  E0 钉 true 无害
-（无开关）战技/结界/A2 治疗三段   heal 系（治疗量=ATK 倍率——e2e 已全链对轴）          无伤不拍
-（无开关）A3 渡厄 effect_res    trace_stat_effects effect_res 0.7（承伤侧）          不伤不拍
-  0.7
-（无开关）行迹属性节点 攻击     fixture trace_stat_effects 已回填                  B-TR③ 收官（生命+18%/防御
-  +28%/生命+18%/防御+12.5%                                                       +12.5% 同填——ATK 968.64768
-                                                                                双方同值）
-
-===========================================================================
-结构差清单（数值自证见各 divergence 测试——差值恰为标注值，任一侧改动触红）
-===========================================================================
-R-JL1 镜流死境 11212101 终结技增伤我方待收（ultimate 技能类增伤键缺 fixture 在案
-   0.2；对方 BOOST 0.20 damageType ULT 过滤——转魄中常驻化）→ 转魄中终结技
-   对方/我方 恰为 ×1.2（转魄外 talentEnhancedState=false 双方同灭全等）
-R-JL2 镜流霜魄 11212103 无视防御我方待收（def_ignore 键缺 fixture 在案 0.25——
-   1015 Archer/1310 流萤同案；对方 maxSyzygyDefPen toggle DEF_PEN 0.25 常驻化）
-   → 钉 true 场 对方/我方 恰为 defMulti (4/7)/0.5 = 8/7 ≈ 1.142857
-===========================================================================
-刃 1205（B1 加强版套件，对方 1205b1）buff 状态映射表
-===========================================================================
-对方 content id（默认）        我方模板对应                                   对拍处置
-enhancedStateActive（true）    HELLSCAPE all_dmg 0.4（战技 1120502 挂 3 回合）        未开战技钉 false 比等；开后钉
-                                                                                true 比等（增伤池 1.4 双方同值）
-hpPercentLostTotal 0-0.9（0.9） _hp_tally 累计（耗血/受击/set_hp 差量记账，cap       终结技场钉 0.5（战技+强化普攻
-                               0.9×Max）→ 终结技 tally 段 1.2×累计                  +set_hp 差量=0.5×Max 实证）——
-                                                                                我方主+tally 双段 vs 对方折叠
-                                                                                2.1 单发，段数差在案总和三方
-                                                                                全等
-e1BasicUltMultiBoost/e2CrBuff  E1/E2/E4（E0 门控同灭）                            E0 钉 true/2 无害
-  /e4MaxHpIncreaseStacks 0-2（2）
-（无开关）A3 Cyclone 天赋追击   （param(1120504,2)+0.2）乘算并入 deal_damage          R-BL1 双档钉（空池 1.04/
-  +20%                        表达式（R-CL1 同族承载）；对方 BOOST 0.20             非空池 2.1/2.08——见下）
-                               damageType FUA 过滤加算
-（无开关）A3 追加回能 15        gain_energy 15（FUA 钩）                           能量对账
-（无开关）Neverending Deaths    incoming_heal 0.25 常驻+受治疗 20% 计入 tally        不伤不拍
-（无开关）行迹属性节点 生命     fixture trace_stat_effects 已回填                  B-TR③ 收官（暴击 0.12/效果
-  +28%/暴击 0.12/效果抵抗 0.10                                                   抵抗 0.10 同填——HP 1738.5984
-                                                                                双方同值）
-
-R-IL1 饮月盘龙再临 1213103 我方待收（weakness 查询通道缺 fixture 待收 #2 在案——
-   1209 Icing/1112 A4 同族；对方 enemyElementalWeak→CD 0.24 常驻化）→
-   elemental_weak=true 场 对方/我方 恰为 crit 区 1.1258/1.085 ≈ 1.037604
-R-BL1 刃 A3 Cyclone 乘算并入 vs 加算池差（我方（1.3+0.2）×Max 乘算并入——R-CL1
-   同族承载；对方 BOOST 0.20 damageType FUA 过滤加算）：乘算并入按缩放记账
-   1.3→1.50（×1.1538），官方「追加攻击伤害+20%」加算池 1.3×1.2=1.56——
-   空池下 对方/我方 恰为 1.56/1.50 = 1.04；HELLSCAPE 增伤 0.4 非空池下
-   我方/对方 恰为 (1.5×1.4)/(1.3×1.6) = 2.1/2.08 ≈ 1.009615（比值随池翻转
-   在案；官方加算读法占优，列真病候选待过堂——R-CL1 同例）
-R-HH1 藿藿终结技 ATK 增益目标域差（官方 EN「all teammates (i.e., excluding this
-   unit)」=除自身——我方 on_ultimate 代数排自身；对方 ATK_P 0.40 FullTeam 含
-   自身）→ ultBuff=true 场 自身 ATK 面板 对方/我方 恰为 ×1.40（普攻 HP 倍率
-   伤害不受影响仍三方全等；对方 context.baseEnergy≥160 一刀切 vs 我方个体
-   max_energy 门控同案——均列对方侧疑病存目）
-
-===========================================================================
-藿藿 1217（B1 加强版套件，对方 1217b1）buff 状态映射表
-===========================================================================
-对方 content id（默认）        我方模板对应                                   对拍处置
-ultBuff（true）                TAIL_ATK_BUFF atk_pct 0.40（终结技 on_ultimate 挂      **排自身差 R-HH1**：官方/我方
-                               全体**除自身**——官方 EN「excluding this unit」）；   =除自身（self ATK 601.524 不
-                               对方 ATK_P 0.40 FullTeam **含自身**                  变）；对方 FullTeam 含自身
-                                                                                （×1.40）——面板比恰为 1.40；
-                                                                                普攻 HP 倍率伤害不受 ATK 差
-                                                                                影响仍三方全等
-（无开关）The Cursed One 后半   CURSED_ONE_ATK atk_pct 0.24（友方 max_energy≥160     双 ally 门控对账（100→0.40 单
-  ≥160 能量者额外+24%           个体门控——fixture 已收）；对方 context.baseEnergy    件/200→0.64 双件 vs 手算）；
-                               ≥160 全场一刀切（base_energy 槽）                  对方一刀切无个体门控落点
-skillBuff（true）/e6DmgBuff    E1/E6（E0 门控同灭）                              E0 钉 true 无害
-（无开关）战技/天赋治疗三段      heal 系（e2e 已全链对轴）                          无伤不拍
-（无开关）Fearful to Act 进战   on_battle_start gain_energy 30+provision 2 回合      开局 30 能对账
-  +30 能
-（无开关）行迹属性节点 生命     fixture trace_stat_effects 已回填                  B-TR③ 收官（效果抵抗 0.18/
-  +28%/效果抵抗 0.18/速度+5                                                      速度+5 同填——HP 1738.5984
-                                                                                双方同值）
-
-===========================================================================
-银枝 1302 buff 状态映射表
-===========================================================================
-对方 content id（默认）        我方模板对应                                   对拍处置
-ultEnhanced（false）           双阈值终结技（130203 耗 90=1.6 / 130214 耗 180=         逐档钉（false↔130203 / true
-                               2.8+弹射 0.95×6）                                  ↔130214）
-talentStacks 0-10（10）        APOTHEOSIS_CRIT_RATE stat_exprs 0.025×层（命中钩       逐档钉层三方全等（CR 0.05+
-                               按存活敌数+虔诚 on_turn_start+1——本发不吃）          0.025×层 双方同值）
-ultEnhancedExtraHits 0-6（6）  130214 弹射 6 段 deal_damage 逐段自结（段序暴击        钉 6：我方 7 段 vs 对方折叠
-                               爬坡——弹射 i 吃 主段+i 层；per-hit 读法在案）       8.5 单发静态档——R-AG2 段数
-                                                                                差+爬坡差在案；钉 0 主段
-                                                                                双方同值
-e2UltAtkBuff（true）           E2（E0 门控同灭）                                  E0 钉 true 无害
-enemyHp50（true）              勇气 1302103（敌 HP≤50% 增伤 15%——before_take_        满血假人钉 false 双方同灭；
-                               damage modify_amount **乘法**改写承载，乘区归属      低血场钉 R-AG1（乘法 1.144
-                               待实测 fixture 在案）；对方 BOOST 0.15 加算池       ×1.15=1.3156 vs 加算 1.294）
-（无开关）慷慨 1302102 敌入战   actor_enter +2 能量                                能量对账
-  +2 能
-（无开关）E6 终结技无视防御 30%  **待收**（技域 def 区限定通道缺——1302 头注⑤        E0 双方同灭（对方 e<6 门控）
-                               1015/1310/1212/1004 同案 0.3 在案）
-（无开关）行迹属性节点 攻击     fixture trace_stat_effects **前置波次已填**           无回填差（攻击 0.28/物理
-  0.28/物理 0.144/生命+10%                                                       0.144/生命+10% 双方同值）
-
-R-AG1 银枝勇气 1302103 乘法改写 vs 加算池差（我方 before_take_damage modify_amount
-   ×1.15 乘法承载——fixture「增伤乘区归属待实测」在案；对方 BOOST 0.15 加算池）
-   → 行迹物理 0.144 非空池下 低血场 我方/对方 恰为 (1.144×1.15)/1.294 = 1.3156/
-   1.294 ≈ 1.016691（空池等价在案——1.0×1.15=1+0.15 恒等；官方「增伤」加算
-   读法占优，列真病候选待过堂——R-CL1 同族；弹射/秘技段不过 waterfall 不吃
-   勇气=引擎缺口 fixture 待收⑦在案，与本差同场时另算）
-R-AG2 银枝 130214 弹射折叠+段序暴击爬坡差（我方 主 2.8+弹射 0.95×6 共 7 段——
-   弹射 i 吃 主段+i 层 per-hit 顺次读法 fixture 在案待实测；对方折叠 8.5 单发
-   静态 talentStacks 档）→ 升格 0 起放场 总和 我方/对方 恰为 8.961875/8.7125
-   ≈ 1.028621（段数差在案；主段双方同值三方全等）
-
-===========================================================================
-阮•梅 1303 buff 状态映射表
-===========================================================================
-对方 content id（默认）        我方模板对应                                   对拍处置
-skillOvertoneBuff（true）      XWY all_dmg 0.32+击破效率 0.5（战技挂阮梅辐射全队        未开战技钉 false 比等；开后钉
-                               3 回合）                                          true 比等（增伤池 1.32 双方同值）
-teamBEBuff（true）             1303101 RM_TRACE_BE break_effect 0.2 常驻（B-RM①       钉 true 比等（BE 0.573 双方
-                               收编——fixture 原缺大行迹三件，见真病清单）           同值；不进直伤乘区）
-ultFieldActive（true）         RM_ZONE res_pen 0.25（终结技挂 2 回合）               未开大钉 false 比等；开大钉
-                                                                                true 比等（抗区 1.25 双方同值）
-e2AtkBoost/e4BeBuff（false）   E2/E4（E0 门控同灭）                                E0 钉 false
-（无开关）1303103 BE 阶梯转换   XWY stat_exprs min(0.36,(BE−1.2)/0.1×0.06)——**官方      BE 0.573<1.2 双方同灭；注入
-  增伤（B-RM① 收编）            「战技额外使」门控=挂弦外音同生同灭**；对方 finalize   BE 1.8 档钉 0.36 双方同值
-                               无门控常驻+teammateDmgBuff 0.36 静态（R-RM1——        （整数档恒等——floor 通道缺
-                               对方侧疑病存目）；floor 阶梯通道缺连续近似在案        连续近似高估非整数档在案）
-（无开关）1303102 回合开始回能 5  on_turn_start gain_energy（B-RM① 收编）            能量对账
-（无开关）天赋 SPD/击破追加      other_allies spd_pct 0.1 / on_break 冰击破追加         **对方无落点**（teammate 槽
-  /残梅绽                     /toughness_recovered 残梅绽                         才见 SPD；击破追加/残梅绽无
-                                                                                行动注册）——无伤不拍
-（无开关）行迹属性节点 防御     fixture trace_stat_effects 已回填（BE 0.373/          B-TR③ 收官（spd 109=104+5
-  +22.5%（BE 0.373/spd+5 已并   spd+5 前置已并 base_stats）                        前置同值）
-  base_stats）
-
-R-RM1 阮•梅 1303103 门控差（官方「战技额外使我方全体伤害提高」=挂弦外音同生
-   同灭——我方 XWY stat_exprs 承载；对方 finalize 无门控常驻+teammateEffects
-   teamDmgBuff 0.36 静态）→ BE 1.8 注入档无战技场 增伤池 对方/我方 恰为
-   1.36/1.0（开战技场双方 0.68 同值全等——对方侧疑病存目）
-
-===========================================================================
-花火 1306（B1 加强版套件，对方 1306b1）buff 状态映射表
-===========================================================================
-对方 content id（默认）        我方模板对应                                   对拍处置
-skillBuffs（false）            SPK_CRIT_DMG crit_dmg 0.24×stat_of(花火 cd)+0.45         自指链钉 true 比等（CD
-                               +SPK_NOCTURNE_RESPEN res_pen 0.10（战技挂目标）；     0.74+0.6276=1.3676+抗区 1.10
-                               对方 CD base 0.45（UNCONVERTIBLE 标记——conversion      双方同值——对方 UNCONVERTIBLE
-                               不读）+dynamic conversion 0.24×可转换 CD+RES_PEN      槽与我方 stat_of 条件域不含
-                               0.10 SingleTarget                                  条件件口径同构）
-cipherBuff（true）             SPK_CIPHER（终结技挂我方全体 3 回合）——谜诡在时易       幻景 3 层+谜诡场钉 true 比等
-  talentStacks 0-3（3）         伤率+6%/层；SPK_FIGMENT（SP 消费叠层）→SPK_VULN       （承伤区 1.30 双方同值）
-                               vulnerability 层×(0.04+谜诡 0.06) 挂敌方；对方
-                               VULNERABILITY 层×(0.04+0.06) FullTeam——同承伤区
-teamAtkBuff（true）            SPK_NOCTURNE_ATK atk_pct 0.45（11306103 开战光环        双方常驻同值（ATK×1.45——
-                               team 辐射——B1 加强版 vs 旧版 0.15）                 fixture  atk_pct 在案键）
-e1SpdBuff/e2DefPen（true）     E1/E2（E0 门控同灭）                                E0 钉 true 无害
-（无开关）星历普攻额外回 10 能   on_action gain_energy 10                            普攻合计 30 能对账
-（无开关）星历②SP 消费回 1 能   on_skill_point_change gain_energy 1                 战技消费后对账
-（无开关）行迹属性节点 生命     fixture trace_stat_effects 已回填                    B-TR③ 收官（暴伤 0.24/效果
-  +28%/暴伤 0.24/效果抵抗 0.10                                                    抵抗 0.10 同填——CD 0.74 双方
-                                                                                同值）
-
-===========================================================================
-流萤 1310（B1 加强版套件，对方 1310b1）buff 状态映射表
-===========================================================================
-对方 content id（默认）        我方模板对应                                   对拍处置
-enhancedStateActive（true）    完全燃烧 state_config（速度+60/弱点击破效率+0.5/        燃烧外钉 false 比等；燃烧内钉
-                               效果抵抗+0.30/减伤 0.40 维持）                       true 比等（spd 169/BE 0.623
-                                                                                双方同值）
-enhancedStateSpdBuff（true）   同上速度件                                        钉 true 比等（spd 169 面板
-                                                                                回显同值）
-superBreakDmg（true）          β模组 super_break_modifier 池（BE≥1.5→1.0/≥3.0        未击破场钉 false（双方同灭）；
-                               →+0.5——stat_exprs 现场求值燃烧门控）；对方            击破场钉 true 钉 R-FF1（对方
-                               SUPER_BREAK_MODIFIER 同档+initialize 翻             击破易伤 0.20 落超击破段——
-                               config.enemyWeaknessBroken=true（driver 本波新      我方终结技击破易伤窗口待收
-                               镜像——baseUniversal/易伤门控读口）                  fixture 在案，差恰为 ×1.2）
-atkToBeConversion（true）      γ模组阶梯转化（ATK>1800 每超 10 点 BE+0.8%）**待收**   ATK 523.908<1800 双方同灭
-                               （step/per_step_bonus 未进词表 fixture 在案）；      （对方 dynamic 条件同灭）
-                               对方 dynamic conversion 同档
-talentDmgReductionBuff（true） 减伤 0.40（承伤侧——outgoing 无伤）                  不伤不拍
-e1DefShred/e4ResBuff/e6Buffs   E1/E4/E6（E0 门控同灭）                            E0 钉 true 无害
-（无开关）强化战技 BE 转换       **B-FF② 已收官**（deal_damage 补段 0.2×min(BE,3.6)   燃烧内强战场：我方主 2.0+
-  主 0.2×BE/邻 0.1×BE cap 3.6  ×ATK——段数差在案：对方折叠 (2.0+0.2×BE) 单发；      BE 转换段 vs 对方折叠 2.1246
-                               相邻 0.1×BE 转换待收——主/邻区分通道缺在案）         单发——段数差在案总和三方
-                                                                                全等
-（无开关）终结技击破易伤 20%    **待收**（击破易伤 scoped 通道缺 fixture 在案）；     击破场超击破段 R-FF1（见
-                               对方 VULNERABILITY 0.20 BREAK|SUPER_BREAK 过滤       superBreakDmg 行）
-（无开关）行迹属性节点 BE       fixture base_stats（B-FF① 勘正——旧 0.746/0.36/       B-FF① 收官（spd 109/RES
-  0.373/RES 0.18/spd+5          114 为双轨节点重复并账整两倍——见真病清单）          0.18 同案）
-
-R-FF1 流萤终结技击破易伤窗口我方待收（hit_condition 命中域不进击破管线 fixture
-   在案；对方 VULNERABILITY 0.20 damageType BREAK|SUPER_BREAK 过滤——已击破
-   常驻化）→ 已击破场超击破段 对方/我方 恰为 ×1.2（直伤段不吃类型过滤同灭
-   全等）
-
-===========================================================================
-未完清单（下波起始点）
-===========================================================================
-已拍 10（本波）：1212 镜流（B1）/ 1213 丹恒•饮月 / 1205 刃（B1）/ 1208 符玄 /
-1203 罗刹 / 1217 藿藿（B1）/ 1302 银枝 / 1303 阮•梅 / 1306 花火（B1）/
-1310 流萤（B1——legacy 双轨不拍，拍现役）。
-下波候选（优先级序）：1314 翡翠 / 1221 云璃 / 1218 椒丘 / 1220 飞霄 /
-1222 灵砂 / 1321 大丽花（trace_stat_effects 除 1314 外均空——B-TR④ 候选；
-1321 按 fixture 注「平铺已并 base_stats」需先核 BE/spd 单轨口径）；希儿 1102
-对方 stub 壳跳过；9999xx 测试假人跳过。
-真病清单（本波钓出——单列，均 fixture 数据层非引擎层）：
-B-RM①【已收官 2026-09-18】阮•梅 fixture 大行迹三件全缺（对拍钓出——对方
-   teamBEBuff/finalize 转换/teammateDmgBuff 三锚证伪「已收录」表象）：1303101
-   全队 BE+20%（on_battle_start team 辐射）/1303102 回合开始回能 5
-   （on_turn_start gain_energy）/1303103 BE 阶梯转换增伤（官方「战技额外使」
-   门控→XWY stat_exprs 承载——floor 阶梯通道缺连续近似，整数档恒等在案）。
-   e2e 5 例（期望值 live 计算天然兼容）免重基线绿。
-B-FF①【已收官 2026-09-18】流萤 fixture base_stats 行迹节点双轨重复并账（对拍
-   钓出——13102xx/113102xx 同节点两轨全并=官方单轨整两倍）：BE 0.746→0.373 /
-   效果抵抗 0.36→0.18 / spd 114→109（双 fixture 同修）；e2e 重基线=注入档重选
-   （β 阈值用例档值随基线平移，超击破链 BE 抬至 2.0 干净档）+AV 窗 360→430
-   （速度 109 时间线重排截断修正），16 例绿。
-B-FF②【已收官 2026-09-18】流萤强化战技 1131009 BE 转换系数+相邻段双缺（对拍
-   钓出——对方 beScaling 0.2 beCap 3.6 锚 + 官方 params #5/#6/#7 列实证加强版
-   新增）：主 0.2×min(BE,3.6)×ATK deal_damage 补段+相邻静态列 #2 入
-   scaling_blast；相邻 0.1×BE 转换待收（主/邻区分通道缺——1212 E1/1205 E1
-   同族在案）。e2e 裸 _execute_action 路径不经 on_action 不产段（注释在案），
-   补段覆盖归本文件对拍。
-B-FF③【已收官 2026-09-18】流萤强化技削韧列滞留加强前值（对拍钓出——对方
-   B1 toughnessDmg 30/15 锚 + 米游社五项权威「削韧15 / 削韧 30+15*2」双源
-   实证）：1131008 10→15、1131009 20→30+toughness_dmg_blast 15 补列；e2e
-   超击破链有效削韧 30→45 重基线（16 例绿）。
-行迹补收清单（B-TR③，本波回填——官方 character_skill_trees 十节点聚合）：
-1212 镜流（双轨同填）：暴伤 0.373/速度+9/生命+10%（e2e 重基线 Z0/Z_TRANS/CD 三
-   常量+E1/E4/E6 暴伤断言 4 处，14 例绿）。
-1213 丹恒•饮月：虚数 0.224/暴击 0.12/生命+10%（e2e 重基线 Z 常量+终结技/E6 三
-   处期望，10 例绿）。
-1205 刃：生命+28%/暴击 0.12/效果抵抗 0.10（e2e 重基线 BL_HP/Z/耗血常量+E2/E4
-   断言，8 例绿）。
-1208 符玄：暴击 0.187/生命+18%/效果抵抗 0.10（e2e 重基线 FX_HP 基数+E6 crit 区，
-   9 例绿）。
-1203 罗刹：攻击+28%/生命+18%/防御+12.5%（e2e 重基线 LC_ATK 常量+ally 血池
-   3000→5000 越限 clamp 修正+E1 pct 池加算期望勘正，8 例绿）。
-1217 藿藿：生命+28%/效果抵抗 0.18/速度+5（e2e 重基线 HH_HP 常量，10 例绿）。
-1302 银枝：**前置波次已填**（攻击 0.28/物理 0.144/生命+10%——本波复核无需回填，
-   e2e 19 例基线绿）。
-1303 阮•梅：防御+22.5%（BE 0.373/spd+5 前置已并 base_stats——本波补尾矿，
-   e2e 5 例绿）。
-1306 花火：生命+28%/暴伤 0.24/效果抵抗 0.10（e2e 重基线梦游鱼/E6 两处暴伤
-   基数断言——Skill 基数=自身暴伤联动，13 例绿）。
-1310 流萤：B-FF① 双轨重复并账勘正（BE 0.373/RES 0.18/spd+5 官方单轨值——
-   双 fixture 同修，e2e 16 例绿）。
+三方比对口径见 `tests/_crosscheck_kit.py` 与 `scripts/crosscheck/crosscheck.mts`。
 """
 from __future__ import annotations
 
@@ -338,13 +8,8 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-# 同前几波：driver fixture（缺 node/依赖整模块 skip）+ node 调用 + 引擎件复用
-from tests.crosscheck.test_crosscheck_optimizer import REL_TOL, optimizer_driver, run_optimizer  # noqa: F401
-from tests.crosscheck.test_crosscheck_characters import (  # noqa: F401
-    _POLICY, _cast, _dummy, _hit_amounts, _inject, _make_logged, _stage,
-)
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
+from tests._crosscheck_kit import (BL_CZ, BL_HP, LC_ATK, LC_CZ, REL_TOL, _POLICY, _bl, _cast, _dummy, _fire_ult, _hit_amounts, _inject, _make_logged, _opt_blade, _opt_luocha, _solo_build, _solo_compiled, _stage, optimizer_driver, run_optimizer)
+from tests._kit import compile_build, stats
 
 # ---------------------------------------------------------------------------
 # 我方侧引擎件（前几波同模——本文件自足，不跨 test 文件 import 波次件）
@@ -370,8 +35,7 @@ def _solo_build(cid, *, extra_members: list | None = None):
 
 
 def _solo_compiled(cid, *, enemies, extra_members: list | None = None):
-    return compile_encounter(_solo_build(cid, extra_members=extra_members), _stage(enemies),
-                             template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_solo_build(cid, extra_members=extra_members), _stage(enemies))
 
 
 def _ally(aid="ally", *, atk=1500.0, element="physical"):
@@ -402,7 +66,7 @@ def _jl(mult: float, *, hp: float = JL_HP, cz: float = JL_CZ, boost: float = 0.0
 
 
 # ---------------------------------------------------------------------------
-# 对方侧场景模子（映射表见模块 docstring）
+# 对方侧场景模子
 # ---------------------------------------------------------------------------
 
 def _opt_jingliu(action: str, *, cond: dict | None = None):
@@ -533,7 +197,7 @@ class TestJingliuCrosscheck:
         assert math.isclose(st.current_energy, 5.0), "终结技回能 5"
 
     def test_ult_in_transmigration_r_jl1(self, optimizer_driver):
-        """R-JL1：转魄中终结技——我方死境 20% 待收（增伤池 1.0）vs 对方 BOOST 0.20
+        """R-JL1：转魄中终结技——我方死境 20% 未实现（增伤池 1.0）vs 对方 BOOST 0.20
         ULT 过滤（增伤池 1.2），差恰为 ×1.2；主段倍率/crit 区双方同值."""
         eng, log = _make_logged(_solo_compiled("1212", enemies=_dummy("e1", "ice")))
         log.clear()
@@ -546,16 +210,16 @@ class TestJingliuCrosscheck:
 
         hand_ours = _jl(1.8, cz=JL_CZ_TRANS)
         assert ours == pytest.approx([hand_ours], rel=REL_TOL), (
-            "我方转魄终结技（死境待收——增伤池 1.0）vs 手算")
+            "我方转魄终结技（死境未实现——增伤池 1.0）vs 手算")
         assert theirs["hits"][0]["damage"] == pytest.approx(
             hand_ours * 1.2, rel=REL_TOL), "对方（ULT 增伤 0.2 常驻化）vs 手算"
         assert theirs["hits"][0]["damage"] / ours[0] == pytest.approx(1.2, rel=REL_TOL), (
-            "R-JL1 差恰为 ×1.2（死境 ULT 增伤待收——fixture 在案）")
+            "R-JL1 差恰为 ×1.2（死境 ULT 增伤未实现——fixture ）")
         assert theirs["hits"][0]["breakdown"]["dmgBoostMulti"] == pytest.approx(
             1.2, rel=REL_TOL), "对方增伤池回显 1.2"
 
     def test_max_syzygy_def_pen_r_jl2(self, optimizer_driver):
-        """R-JL2：霜魄朔望上限后无视防御 25%——我方待收（defMulti 0.5）vs 对方
+        """R-JL2：霜魄朔望上限后无视防御 25%——我方未实现（defMulti 0.5）vs 对方
         maxSyzygyDefPen DEF_PEN 0.25 常驻化（defMulti 4/7），差恰为 8/7."""
         eng, log = _make_logged(_solo_compiled("1212", enemies=_dummy("e1", "ice")))
         log.clear()
@@ -564,11 +228,11 @@ class TestJingliuCrosscheck:
         theirs = run_optimizer(optimizer_driver, _opt_jingliu(
             "basic", cond={"maxSyzygyDefPen": True}))
 
-        assert ours == pytest.approx([_jl(0.5)], rel=REL_TOL), "我方普攻（霜魄待收）vs 手算"
+        assert ours == pytest.approx([_jl(0.5)], rel=REL_TOL), "我方普攻（霜魄未实现）vs 手算"
         assert theirs["hits"][0]["breakdown"]["defMulti"] == pytest.approx(
             4 / 7, rel=REL_TOL), "对方 DEF_PEN 0.25 defMulti 回显"
         assert theirs["hits"][0]["damage"] / ours[0] == pytest.approx(
-            8 / 7, rel=REL_TOL), "R-JL2 差恰为 8/7（霜魄 DEF_PEN 待收——fixture 在案）"
+            8 / 7, rel=REL_TOL), "R-JL2 差恰为 8/7（霜魄 DEF_PEN 未实现——fixture ）"
 
 
 # 丹恒•饮月 1213（虚数；行迹 虚数 0.224/暴击 0.12/生命+10%——B-TR③ 已回填 fixture）
@@ -705,8 +369,8 @@ class TestImbibitorCrosscheck:
         assert math.isclose(st.current_energy, 5.0), "终结技回能 5"
 
     def test_imaginary_weak_trace_cd_r_il1(self, optimizer_driver):
-        """R-IL1：盘龙再临 1213103（虚数弱点暴伤+24%）我方待收（weakness 查询通道缺
-        fixture 在案）——对方 enemyElementalWeak→CD+0.24：elemental_weak=true 场
+        """R-IL1：盘龙再临 1213103（虚数弱点暴伤+24%）我方未实现（weakness 查询通道缺
+        fixture ）——对方 enemyElementalWeak→CD+0.24：elemental_weak=true 场
         对方/我方 恰为 crit 区 1.1258/1.085；钉 false 双方同灭全等."""
         eng, log = _make_logged(_solo_compiled("1213", enemies=_dummy("e1", "imaginary")))
         log.clear()
@@ -715,39 +379,17 @@ class TestImbibitorCrosscheck:
         theirs = run_optimizer(optimizer_driver, _opt_imbibitor(
             "basic", elemental_weak=True))
 
-        assert ours == pytest.approx([_il(1.0)], rel=REL_TOL), "我方普攻（盘龙再临待收）vs 手算"
+        assert ours == pytest.approx([_il(1.0)], rel=REL_TOL), "我方普攻（盘龙再临未实现）vs 手算"
         assert theirs["stats"]["cd"] == pytest.approx(0.74, rel=REL_TOL), (
             "对方 CD 0.5+0.24 面板回显")
         assert theirs["hits"][0]["damage"] / ours[0] == pytest.approx(
             (1 + IL_CR * 0.74) / IL_CZ, rel=REL_TOL), (
-            "R-IL1 差恰为 crit 区 1.1258/1.085（盘龙再临待收——fixture 在案）")
+            "R-IL1 差恰为 crit 区 1.1258/1.085（盘龙再临未实现——fixture ）")
 
 
-# 刃 1205 B1（风；行迹 生命+28%/暴击 0.12/效果抵抗 0.10——B-TR③ 已回填 fixture）
-BL_HP_W, BL_ATK_W, BL_DEF, BL_SPD = 1358.28, 543.312, 485.1, 97
-BL_HP = BL_HP_W * 1.28                        # 1738.5984
-BL_CR, BL_CD = 0.05 + 0.12, 0.5               # 0.17
-BL_CZ = 1 + BL_CR * BL_CD                     # 1.085
 BL_BOOST = 0.4                                # HELLSCAPE all_dmg lv10
 
 
-def _bl(mult: float, *, hp: float = BL_HP, cz: float = BL_CZ, boost: float = 0.0) -> float:
-    """1205 期望伤害：倍率×HP×防御区 0.5×未击破 0.9×期望暴击×增伤池."""
-    return mult * hp * 0.5 * 0.9 * cz * (1 + boost)
-
-
-def _opt_blade(action: str, *, cond: dict | None = None):
-    c = {"enhancedStateActive": False, "hpPercentLostTotal": 0.0,
-         "e1BasicUltMultiBoost": True, "e2CrBuff": True, "e4MaxHpIncreaseStacks": 2}
-    c.update(cond or {})
-    return {"kind": "character", "character_id": "1205b1", "eidolon": 0,
-            "action": action, "element": "wind", "conditionals": c,
-            "base": {"atk": BL_ATK_W, "hp": BL_HP_W, "def": BL_DEF, "spd": BL_SPD},
-            "attacker": {"atk": BL_ATK_W, "hp": BL_HP, "def": BL_DEF, "spd": BL_SPD,
-                         "cr": BL_CR, "cd": BL_CD},
-            "self_path": "Destruction",
-            "enemy": {"level": 80, "damage_resistance": 0.0, "weakness_broken": False,
-                      "count": 1}}
 
 
 # ===========================================================================
@@ -757,7 +399,7 @@ def _opt_blade(action: str, *, cond: dict | None = None):
 
 class TestBladeCrosscheck:
     """刃 E0（B1）：普攻/HELLSCAPE 强化普攻三方全等（B-TR③ 收官）/天赋追击
-    R-BL1 双档（空池 1.04/HELLSCAPE 2.1/2.08）/终结技 tally 链段数差在案总和
+    R-BL1 双档（空池 1.04/HELLSCAPE 2.1/2.08）/终结技 tally 链段数差总和
     三方全等."""
 
     def test_basic(self, optimizer_driver):
@@ -807,7 +449,7 @@ class TestBladeCrosscheck:
         """R-BL1（HELLSCAPE 外空池）：我方（1.3+0.2）×Max 乘算并入=1.50×Max vs
         对方 1.3×Max×1.2（FUA BOOST 过滤加算）=1.56×Max——差恰为 1.56/1.50=1.04
         （乘算并入按缩放记账=×1.1538，官方「伤害+20%」加算池=×1.2——R-CL1 同族，
-        官方加算读法占优列真病候选待过堂）；自疗/回能/清层对账."""
+        官方加算读法占优列真病候选待复核）；自疗/回能/清层对账."""
         eng, log = _make_logged(_solo_compiled("1205", enemies=_dummy("e1", "wind")))
         st = eng.state.actors["1205"]
         st.resources["_talent_charge"] = 4.0
@@ -832,8 +474,8 @@ class TestBladeCrosscheck:
 
     def test_fua_hellscape_r_bl1(self, optimizer_driver):
         """R-BL1：HELLSCAPE 在场天赋追击——我方 1.5×Max×1.4 乘算并入 vs 对方
-        1.3×Max×1.6（0.4+0.2 加算池），差恰为 2.1/2.08（空池等价、非空池在案——
-        R-CL1 同族，官方加算读法占优列真病候选待过堂）."""
+        1.3×Max×1.6（0.4+0.2 加算池），差恰为 2.1/2.08（空池等价、非空池——
+        R-CL1 同族，官方加算读法占优列真病候选待复核）."""
         eng, log = _make_logged(_solo_compiled("1205", enemies=_dummy("e1", "wind")))
         st = eng.state.actors["1205"]
         _cast(eng, "1205", "1120502")               # HELLSCAPE 开
@@ -853,14 +495,14 @@ class TestBladeCrosscheck:
             "对方追击 vs 手算")
         assert ours[0] / theirs["hits"][0]["damage"] == pytest.approx(
             2.1 / 2.08, rel=REL_TOL), (
-            "R-BL1 非空池差恰为 2.1/2.08（A3 乘算并入 vs 加算池——比值随池翻转在案）")
+            "R-BL1 非空池差恰为 2.1/2.08（A3 乘算并入 vs 加算池——比值随池翻转）")
         assert theirs["hits"][0]["breakdown"]["dmgBoostMulti"] == pytest.approx(
             1.6, rel=REL_TOL), "对方增伤池回显 1.6"
 
     def test_ult_tally_chain(self, optimizer_driver):
         """终结技大辟万死：战技+强化普攻预叠 tally 0.4×Max → HP 设 50% 差量计入
         （+0.1）→ 主 1.5×Max+tally 段 1.2×0.5×Max=0.6×Max vs 对方折叠 2.10 单发
-        （hpPercentLostTotal 钉 0.5）——段数差在案总和三方全等；Vita 清半对账."""
+        （hpPercentLostTotal 钉 0.5）——段数差总和三方全等；Vita 清半对账."""
         eng, log = _make_logged(_solo_compiled("1205", enemies=_dummy("e1", "wind")))
         st = eng.state.actors["1205"]
         _cast(eng, "1205", "1120502")               # tally 0.3 / hp 0.7
@@ -871,7 +513,7 @@ class TestBladeCrosscheck:
         theirs = run_optimizer(optimizer_driver, _opt_blade(
             "ult", cond={"enhancedStateActive": True, "hpPercentLostTotal": 0.5}))
 
-        assert len(ours) == 2, "主段+tally 段（对方折叠单发——段数差在案）"
+        assert len(ours) == 2, "主段+tally 段（对方折叠单发——段数差）"
         assert ours[0] == pytest.approx(_bl(1.5, boost=BL_BOOST), rel=REL_TOL), (
             "主段 1.5×Max vs 手算")
         assert ours[1] == pytest.approx(_bl(1.2 * 0.5, boost=BL_BOOST), rel=REL_TOL), (
@@ -989,30 +631,11 @@ class TestFuXuanCrosscheck:
         assert st.resources["_fx_restore"] == 2.0, "终结技天赋回血次数+1"
 
 
-# 罗刹 1203（虚数；行迹 攻击+28%/生命+18%/防御+12.5%——B-TR③ 已回填 fixture）
-LC_ATK_W, LC_HP_W, LC_DEF_W, LC_SPD = 756.756, 1280.664, 363.825, 101
-LC_ATK = LC_ATK_W * 1.28                      # 968.64768
-LC_HP = LC_HP_W * 1.18                        # 1511.18352
-LC_DEF = LC_DEF_W * 1.125                     # 409.303125
-LC_CZ = 1 + 0.05 * 0.5                        # 1.025
-
 
 def _lc2(mult: float) -> float:
     """1203 期望伤害：倍率×ATK×防御区 0.5×未击破 0.9×期望暴击（增伤池 1.0）."""
     return mult * LC_ATK * 0.5 * 0.9 * LC_CZ
 
-
-def _opt_luocha(action: str, *, cond: dict | None = None):
-    c = {"fieldActive": True, "e6ResReduction": True}
-    c.update(cond or {})
-    return {"kind": "character", "character_id": "1203", "eidolon": 0,
-            "action": action, "element": "imaginary", "conditionals": c,
-            "base": {"atk": LC_ATK_W, "hp": LC_HP_W, "def": LC_DEF_W, "spd": LC_SPD},
-            "attacker": {"atk": LC_ATK, "hp": LC_HP, "def": LC_DEF, "spd": LC_SPD,
-                         "cr": 0.05, "cd": 0.5},
-            "self_path": "Abundance",
-            "enemy": {"level": 80, "damage_resistance": 0.0, "weakness_broken": False,
-                      "count": 1}}
 
 
 # ===========================================================================
@@ -1139,7 +762,7 @@ class TestHuohuoCrosscheck:
         assert math.isclose(al1_atk, 1500 * 1.4, rel_tol=1e-9), (
             "ally（max_energy 100<160）：0.40 单件 vs 手算")
         assert math.isclose(al2_atk, 1500 * 1.64, rel_tol=1e-9), (
-            "ally2（max_energy 200≥160）：0.40+0.24 双件 vs 手算（对方一刀切无落点在案）")
+            "ally2（max_energy 200≥160）：0.40+0.24 双件 vs 手算（对方一刀切无落点）")
         assert math.isclose(al1.current_energy, 20.0), "回能 20%×100"
         assert math.isclose(al2.current_energy, 40.0), "回能 20%×200"
         assert math.isclose(st.current_energy, 5.0 + 3.0), (
@@ -1254,7 +877,7 @@ class TestArgentiCrosscheck:
     def test_enhanced_ult_r_ag2(self, optimizer_driver):
         """R-AG2：强化终结技（180）130214——我方 主 2.8+弹射 0.95×6 共 7 段（弹射
         i 吃 主段+i 层 CR 爬坡）vs 对方折叠 8.5 单发静态档；主段三方全等，总和
-        差恰为 8.961875/8.7125（段数差在案）."""
+        差恰为 8.961875/8.7125（段数差）."""
         eng, log = _make_logged(_solo_compiled("1302", enemies=_dummy("e1", "physical")))
         st = eng.state.actors["1302"]
         log.clear()
@@ -1264,7 +887,7 @@ class TestArgentiCrosscheck:
             "ult", cond={"ultEnhanced": True, "ultEnhancedExtraHits": 6,
                          "talentStacks": 0}))
 
-        assert len(ours) == 7, "主段+弹射 6 段（对方折叠单发——段数差在案）"
+        assert len(ours) == 7, "主段+弹射 6 段（对方折叠单发——段数差）"
         assert ours[0] == pytest.approx(_ag(2.8), rel=REL_TOL), "主段 2.8（0 层）vs 手算"
         for i in range(1, 7):
             cr_i = AG_CR + 0.025 * i
@@ -1284,7 +907,7 @@ class TestArgentiCrosscheck:
     def test_courage_r_ag1(self, optimizer_driver):
         """R-AG1：勇气 1302103（敌 HP≤50%）——我方 before_take_damage ×1.15 乘法
         （物理 0.144 非空池→1.3156）vs 对方 BOOST 0.15 加算（1.294），差恰为
-        1.3156/1.294（空池等价在案；官方加算读法占优列真病候选待过堂）."""
+        1.3156/1.294（空池等价；官方加算读法占优列真病候选待复核）."""
         eng, log = _make_logged(_solo_compiled("1302", enemies=_dummy("e1", "physical")))
         eng.state.actors["e1"].current_hp = 0.4e9          # 40% ≤50% 触发域
         log.clear()
@@ -1300,7 +923,7 @@ class TestArgentiCrosscheck:
             "对方（加算 1.294）vs 手算")
         assert ours[0] / theirs["hits"][0]["damage"] == pytest.approx(
             1.3156 / 1.294, rel=REL_TOL), (
-            "R-AG1 差恰为 1.3156/1.294（乘法改写 vs 加算池——空池等价在案）")
+            "R-AG1 差恰为 1.3156/1.294（乘法改写 vs 加算池——空池等价）")
         assert theirs["hits"][0]["breakdown"]["dmgBoostMulti"] == pytest.approx(
             1.294, rel=REL_TOL), "对方增伤池回显 1.294"
 
@@ -1334,7 +957,7 @@ def _opt_ruanmei(action: str, *, cond: dict | None = None, be: float = RM_BE):
 
 # ===========================================================================
 # L2 阮•梅 1303（对方 1300/RuanMei.ts 全实现——BASIC/BREAK/BUFF 注册+BUFF 段
-# BE 转换）——弦外音/结界光环族（B-RM① 大行迹三件收编后全链对拍）
+# BE 转换）——弦外音/结界光环族（B-RM① 大行迹三件落地后全链对拍）
 # ===========================================================================
 
 class TestRuanMeiCrosscheck:
@@ -1348,7 +971,7 @@ class TestRuanMeiCrosscheck:
         st = eng.state.actors["1303"]
         eff = eng.pipeline.effective_stats(st)
         assert math.isclose(eff["break_effect"], RM_BE_TEAM, rel_tol=1e-9), (
-            "1303101 全队 BE+20%（0.373+0.2=0.573——B-RM① 收编）")
+            "1303101 全队 BE+20%（0.373+0.2=0.573——B-RM① 落地）")
         log.clear()
         _cast(eng, "1303", "130301")
         ours = _hit_amounts(log, source="1303")
@@ -1511,7 +1134,7 @@ class TestSparkleCrosscheck:
     def test_skill_self_cd_respen_chain(self, optimizer_driver):
         """梦游鱼自指链：战技自指 → CD 0.74+（0.24×0.74+0.45）=1.3676（对方 base
         0.45 UNCONVERTIBLE+conversion 0.24×0.74 同值）+抗穿 0.10 → 普攻窗内三方
-        全等（自指不拉条在案）."""
+        全等（自指不拉条）."""
         eng, log = _make_logged(_solo_compiled("1306", enemies=_dummy("e1", "quantum")))
         st = eng.state.actors["1306"]
         log.clear()
@@ -1570,7 +1193,7 @@ class TestSparkleCrosscheck:
         assert st.resources["sp_overflow"] == 2.0, "溢出 2 入池"
 
 
-# 流萤 1310 B1（火；行迹 BE 0.373/RES 0.18/spd+5——B-FF① 勘正后官方单轨值）
+# 流萤 1310 B1（火；行迹 BE 0.373/RES 0.18/spd+5——B-FF① 修正后官方单轨值）
 FF_ATK_W, FF_HP_W, FF_DEF, FF_SPD = 523.908, 814.968, 776.16, 109
 FF_BE = 0.373
 FF_BE_COMB = FF_BE + 0.25                     # 0.623（α 模组燃烧内+25%）
@@ -1615,7 +1238,7 @@ class TestFireflyCrosscheck:
     段）三方全等/击破场超击破 R-FF1."""
 
     def test_basic(self, optimizer_driver):
-        """普攻 1.0 火（lv6 档，燃烧外）：B-FF① 勘正基线（BE 0.373 不入直伤乘区）
+        """普攻 1.0 火（lv6 档，燃烧外）：B-FF① 修正基线（BE 0.373 不入直伤乘区）
         三方全等."""
         eng, log = _make_logged(_solo_compiled("1310", enemies=_dummy("e1", "fire")))
         log.clear()
@@ -1655,7 +1278,7 @@ class TestFireflyCrosscheck:
 
     def test_enhanced_skill_be_conversion_b_ff2(self, optimizer_driver):
         """B-FF②：强化战技（燃烧内）——我方 主 2.0+BE 转换段 0.2×0.623=0.1246 双段
-        vs 对方折叠 2.1246 单发（beScaling 0.2 beCap 3.6），段数差在案总和三方
+        vs 对方折叠 2.1246 单发（beScaling 0.2 beCap 3.6），段数差总和三方
         全等；植火弱对账."""
         eng, log = _make_logged(_solo_compiled("1310", enemies=_dummy("e1", "physical")))
         _enter_combustion(eng)
@@ -1666,7 +1289,7 @@ class TestFireflyCrosscheck:
             "skill", cond={"enhancedStateActive": True}))
 
         assert "FF_FIRE_WEAK" in eng.state.actors["e1"].modifiers, "植火弱 2 回合"
-        assert len(ours) == 2, "主段+BE 转换段（对方折叠单发——段数差在案）"
+        assert len(ours) == 2, "主段+BE 转换段（对方折叠单发——段数差）"
         assert ours[0] == pytest.approx(_ff(2.0), rel=REL_TOL), "主段 2.0 vs 手算"
         assert ours[1] == pytest.approx(_ff(0.2 * FF_BE_COMB), rel=REL_TOL), (
             "BE 转换段 0.2×0.623 vs 手算")
@@ -1678,7 +1301,7 @@ class TestFireflyCrosscheck:
     def test_super_break_r_ff1(self, optimizer_driver):
         """R-FF1：击破场超击破——注入 BE+1.0（面板 1.623≥150% 转化 100% 双方同档）：
         我方超击破段（376.75533×45×2.623×0.5×1.0）vs 对方同基数×击破易伤 1.2
-        （我方终结技易伤窗口待收），差恰为 ×1.2；直伤双段（BE 转换 0.3246）总
+        （我方终结技易伤窗口未实现），差恰为 ×1.2；直伤双段（BE 转换 0.3246）总
         和仍三方全等."""
         # 舞台韧性 100 档（击破基数按满韧读——e2e 先例；削韧 B-FF③ 后 30×1.5=45）
         eng, log = _make_logged(_solo_compiled("1310", enemies=[
@@ -1691,7 +1314,7 @@ class TestFireflyCrosscheck:
         e1.toughness = 15.0
         log.clear()
         _cast(eng, "1310", "1131009")                # 植弱+45 削韧首发即破
-        assert e1.broken, "强战 30×1.5=45 ≥15 首发即破（B-FF③ 削韧勘正）"
+        assert e1.broken, "强战 30×1.5=45 ≥15 首发即破（B-FF③ 削韧修正）"
         _cast(eng, "1310", "1131009")                # 已击破 → 超击破
         hits = [e["amount"] for e in log
                 if e.get("reason") == "hit" and e.get("source") == "1310"]
@@ -1721,4 +1344,4 @@ class TestFireflyCrosscheck:
         assert sb_theirs["damage"] == pytest.approx(sb_hand * 1.2, rel=REL_TOL), (
             "对方超击破（击破易伤 0.20 类型过滤）vs 手算")
         assert sb_theirs["damage"] / breaks[1] == pytest.approx(1.2, rel=REL_TOL), (
-            "R-FF1 差恰为 ×1.2（终结技击破易伤窗口待收——fixture 在案）")
+            "R-FF1 差恰为 ×1.2（终结技击破易伤窗口未实现——fixture ）")

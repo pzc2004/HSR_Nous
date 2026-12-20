@@ -19,7 +19,7 @@ notes 附录 + runs 目录落报告全文）。
 - 欢愉=火花 1501（24006 defaults elationBuff 空开=false → 直接 0 异常——ATK+20%
   属性段双挂为信息面；pins 笑点 1/好活 20=命途系统模块进战发放镜像）。
 
-node/optimizer 依赖走 test_crosscheck_optimizer 的 optimizer_driver fixture
+node/optimizer 依赖走 tests/_crosscheck_kit 的 optimizer_driver fixture
 （缺环境整模块 skip 的降级模式照搬——本模块对拍行用例全部挂该 fixture）。
 """
 from __future__ import annotations
@@ -42,17 +42,18 @@ from hsr_nous.ops.annotator.oracle_report import (
     generate_equipment_report,
     generate_report,
 )
-from tests.crosscheck.test_crosscheck_optimizer import optimizer_driver  # noqa: F401
+from hsr_nous.common.paths import repo_root
+from tests._crosscheck_kit import (AC_ATK, LC23007_ATK, _acheron_opt, _herta_opt,
+                                 _require_optimizer_driver)
 from tests._data_env import data_available, data_skip_reason
 
 _need_data = pytest.mark.skipif(not data_available(), reason=data_skip_reason())
-from tests.crosscheck.test_crosscheck_equipment import (  # noqa: F401
-    AC_ATK,
-    LC23007_ATK,
-    _acheron_opt,
-    _herta_opt,
-)
-from hsr_nous.common.paths import repo_root
+
+@pytest.fixture(scope="session")
+def optimizer_driver():
+    """对拍驱动（缺环境才 skip，构建失败上抛）。"""
+    return _require_optimizer_driver()
+
 
 ROOT = repo_root()
 LC23007_TPL = (ROOT / "data/library/light_cones/23007_雨一直下.yaml").read_text(
@@ -146,7 +147,7 @@ def test_carrier_selection_by_lc_path():
 # 报告生成（金样 0 异常 / defaults 非中性检出 / 降级——依赖 node driver）
 # ---------------------------------------------------------------------------
 
-def test_golden_lc_zero_anomalies(optimizer_driver, tmp_path):  # noqa: F811
+def test_golden_lc_zero_anomalies(optimizer_driver, tmp_path):
     """金样：20000 锋镝 S1×真理医生——对方 critBuff 默认 true 与我方开战钩
     对齐，basic/ult 比值全等 → 0 异常。"""
     official = data_pull_lc_node("20000").fn({})
@@ -161,7 +162,7 @@ def test_golden_lc_zero_anomalies(optimizer_driver, tmp_path):  # noqa: F811
         "LC 生效开关回显落报告")
 
 
-def test_golden_relic_zero_anomalies(optimizer_driver, tmp_path):  # noqa: F811
+def test_golden_relic_zero_anomalies(optimizer_driver, tmp_path):
     """金样：116 系囚 4pc×黑塔——2pc 攻击两侧各自原生通道，4pc 穿透档 0 对齐
     （0 DoT 净板），核心三行动比值全等 → 0 异常。"""
     official = data_pull_relic_node("116").fn({})
@@ -175,7 +176,7 @@ def test_golden_relic_zero_anomalies(optimizer_driver, tmp_path):  # noqa: F811
         "套装生效开关回显落报告")
 
 
-def test_lc_nonneutral_defaults_flagged(optimizer_driver, tmp_path):  # noqa: F811
+def test_lc_nonneutral_defaults_flagged(optimizer_driver, tmp_path):
     """defaults 非中性检出：23007 双开关默认 true（对方 +12% 暴击 +12% 承伤），
     我方净板无负面/挂码在后 → 各行 anomaly ≈×1.1856；lc_conditionals 钉中性后归零
     （报告型闸语义：defaults 与场景态差如实标红，过堂裁量）。"""
@@ -192,7 +193,7 @@ def test_lc_nonneutral_defaults_flagged(optimizer_driver, tmp_path):  # noqa: F8
     assert s2["anomalies"] == 0, "中性钉后同场归零（装备逻辑层金样）"
 
 
-def test_optimizer_not_covered_lc(optimizer_driver, tmp_path):  # noqa: F811
+def test_optimizer_not_covered_lc(optimizer_driver, tmp_path):
     """对方注册表查无此光锥（99999 假 id）→ pass-through 标 optimizer_not_covered."""
     official = data_pull_lc_node("20000").fn({})
     tpl = LC20000_TPL.replace("light_cone_id: '20000'", "light_cone_id: '99999'")
@@ -202,7 +203,7 @@ def test_optimizer_not_covered_lc(optimizer_driver, tmp_path):  # noqa: F811
     assert "light cone not registered" in report["note"]
 
 
-def test_no_carrier_passthrough(optimizer_driver, tmp_path):  # noqa: F811
+def test_no_carrier_passthrough(optimizer_driver, tmp_path):
     """LC 命途无载体（23003 同谐——_EQUIP_CARRIERS 未覆盖）→ no_carrier 不阻塞。"""
     tpl = (ROOT / "data/library/light_cones/23003_但战斗还未结束.yaml").read_text(
         encoding="utf-8")
@@ -243,7 +244,7 @@ def test_b1_id_mapping_unit():
     assert rows2[0]["scenario"]["character_id"] == "1102", "无映射 id 原样（stub 不拍）"
 
 
-def test_b1_mapping_end_to_end(optimizer_driver, tmp_path):  # noqa: F811
+def test_b1_mapping_end_to_end(optimizer_driver, tmp_path):
     """1006 银狼：映射前=对方注册表查无（optimizer_not_covered）；映射后经
     1006b1 覆盖 → 对拍真跑（status ok + 映射回显落报告）。"""
     from hsr_nous.pipeline import calc_character_stats
@@ -301,7 +302,7 @@ def _fake_fetch(url, cap):
     return f"正文:{url}"
 
 
-def test_dag_integration_oracle_report_lc(optimizer_driver, tmp_path):  # noqa: F811
+def test_dag_integration_oracle_report_lc(optimizer_driver, tmp_path):
     """20000 光锥端到端：draft 罐头=开战暴击 hooks → 三闸过 → oracle_report 自动
     执行 → finalize 输出挂 oracle 元数据 + notes 附录 + runs 目录落报告全文."""
     out = run_light_cone("20000", llm=_fake_llm(_LC_HOOKS_OK), search_fn=_fake_search,
@@ -318,7 +319,7 @@ def test_dag_integration_oracle_report_lc(optimizer_driver, tmp_path):  # noqa: 
     assert "对拍报告" in notes and "对拍异常数" in notes, "候选包 notes 挂对拍摘要"
 
 
-def test_dag_integration_oracle_report_relic(optimizer_driver, tmp_path):  # noqa: F811
+def test_dag_integration_oracle_report_relic(optimizer_driver, tmp_path):
     """101 遗器端到端：4pc 罐头 hooks（开战 +1 战技点——无伤害机制）→ 对拍三行动
     比值全等零异常 → finalize 挂 oracle 元数据。"""
     out = run_relic("101", llm=_fake_llm(_RELIC_HOOKS_OK), search_fn=_fake_search,
@@ -378,7 +379,7 @@ def test_base_action_first_of_type():
         assert got == want, f"{carrier['cid']} 基底版行动块定位"
 
 
-def test_golden_lc_23044_destruction(optimizer_driver, tmp_path):  # noqa: F811
+def test_golden_lc_23044_destruction(optimizer_driver, tmp_path):
     """23044 黎明恰如此燃烧 S1×白厄：defaults 双开（defPen 双方同挂穿透 18% 抵消；
     dmgBuff 对方烈阳 60% 恒开 vs 我方 on_ultimate 钩未发）→ basic/skill 皆 ×1.6
     （S4 窗口钉）；钉 dmgBuff:false 后归零（穿透段仍双挂=信息面）。"""
@@ -396,7 +397,7 @@ def test_golden_lc_23044_destruction(optimizer_driver, tmp_path):  # noqa: F811
         assert r["status"] == "ok" and r["ratio"] == pytest.approx(1.0, abs=1e-3)
 
 
-def test_golden_lc_23023_preservation(optimizer_driver, tmp_path):  # noqa: F811
+def test_golden_lc_23023_preservation(optimizer_driver, tmp_path):
     """23023 命运从未公平 S1×砂金：defaults 双开（shieldCdBuff 我方「提供护盾无
     发射点」待收 + targetVulnerability 我方 FUA 触发链未拍）→ S2×S3 复合
     (1+0.19×0.9)×1.10/1.095；钉双 false 后归零（DEF+40% 属性段+杠杆档 7 双方同值
@@ -416,7 +417,7 @@ def test_golden_lc_23023_preservation(optimizer_driver, tmp_path):  # noqa: F811
     assert s2["rows"][0]["ratio"] == pytest.approx(1.0, abs=1e-3)
 
 
-def test_golden_lc_23032_abundance(optimizer_driver, tmp_path):  # noqa: F811
+def test_golden_lc_23032_abundance(optimizer_driver, tmp_path):
     """23032 唯有香如故 S1×罗刹：defaults 忘忧开（对方 VULNERABILITY 10% 恒开；
     我方 after_being_hit 终结技命中才挂=普攻无段/大招当次不吃）→ basic/ult 皆
     ×1.10（S15 窗口钉）；钉 woefreeState:false 后归零（BE+60% 属性段双挂——
@@ -435,7 +436,7 @@ def test_golden_lc_23032_abundance(optimizer_driver, tmp_path):  # noqa: F811
         assert r["status"] == "ok" and r["ratio"] == pytest.approx(1.0, abs=1e-3)
 
 
-def test_golden_lc_23042_remembrance(optimizer_driver, tmp_path):  # noqa: F811
+def test_golden_lc_23042_remembrance(optimizer_driver, tmp_path):
     """23042 愿虹光永驻天空 S1×遐蝶：defaults 易伤开（对方 FullTeam VULN 18% 恒开；
     我方忆灵技钩——自动场景无忆灵技不可达）→ basic ×1.18；钉 vulnerability:false
     后归零（SPD+18% 属性段双挂无伤害读出；量子行迹 14.4% 元素桶双方同钉）。"""
@@ -452,7 +453,7 @@ def test_golden_lc_23042_remembrance(optimizer_driver, tmp_path):  # noqa: F811
     assert s2["rows"][0]["ratio"] == pytest.approx(1.0, abs=1e-3)
 
 
-def test_golden_lc_24006_elation(optimizer_driver, tmp_path):  # noqa: F811
+def test_golden_lc_24006_elation(optimizer_driver, tmp_path):
     """24006 欢愉满溢祝福 S1×火花：defaults elationBuff=false（空开——对方自件
     ELATION 档未挂）→ ATK+20% 属性段双挂直接 0 异常；pins 笑点 1/好活 20=命途
     系统模块进战发放镜像（palette CD +0.08 两侧同档；atkToElation 768.4<2000

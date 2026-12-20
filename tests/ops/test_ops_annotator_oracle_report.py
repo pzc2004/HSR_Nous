@@ -4,7 +4,7 @@
 已知结构差异常检出（D1 战技 HP≥50% ×1.45）/ 降级三态（对方未覆盖/缺 node）/
 DAG 端到端（1013 黑塔：golden 过闸自动对拍 → finalize 挂异常数 + notes 附录）。
 
-node/optimizer 依赖走 test_crosscheck_optimizer 的 optimizer_driver fixture
+node/optimizer 依赖走 tests/_crosscheck_kit 的 optimizer_driver fixture
 （缺环境整模块 skip 的降级模式照搬——本模块对拍行用例全部挂该 fixture）。
 """
 from __future__ import annotations
@@ -17,9 +17,14 @@ import pytest
 
 from hsr_nous.ops.annotator import FakeRunner, run_character
 from hsr_nous.ops.annotator.oracle_report import build_scenarios, generate_report
-from tests.crosscheck.test_crosscheck_optimizer import optimizer_driver  # noqa: F401
-from tests.crosscheck.test_crosscheck_characters import _opt_herta
 from hsr_nous.common.paths import repo_root
+from tests._crosscheck_kit import _opt_herta, _require_optimizer_driver
+
+@pytest.fixture(scope="session")
+def optimizer_driver():
+    """对拍驱动（缺环境才 skip，构建失败上抛）。"""
+    return _require_optimizer_driver()
+
 
 ROOT = repo_root()
 HERTA_TPL = (ROOT / "data/library/characters/1013_黑塔.yaml").read_text(
@@ -32,7 +37,7 @@ _HERTA_OFFICIAL = {
                    "crit_rate": 0.05, "crit_dmg": 0.5},
 }
 
-#: 全中性钉（手摆场景 _opt_herta 同套——映射表见 test_crosscheck_characters docstring）
+#: 全中性钉（手摆场景 _opt_herta 同套）
 _NEUTRAL_PINS = {"fuaStacks": 1, "techniqueBuff": False, "targetFrozen": False,
                  "enemyHpGte50": False, "enemyHpLte50": False,
                  "e2TalentCritStacks": 0, "e6UltAtkBuff": True}
@@ -73,7 +78,7 @@ def test_scenarios_skip_unreachable_action_types():
 # 报告生成（金样 0 异常 / 异常检出 / 降级——依赖 node driver）
 # ---------------------------------------------------------------------------
 
-def test_golden_herta_zero_anomalies(optimizer_driver, tmp_path):  # noqa: F811
+def test_golden_herta_zero_anomalies(optimizer_driver, tmp_path):
     """金样：全中性钉下黑塔核心三行动比值全等（ratio≈1）→ 0 异常."""
     s = generate_report("1013", HERTA_TPL, _HERTA_OFFICIAL, tmp_path,
                         conditionals=_NEUTRAL_PINS)
@@ -86,7 +91,7 @@ def test_golden_herta_zero_anomalies(optimizer_driver, tmp_path):  # noqa: F811
         "生效开关回显落报告（过堂判读口径）")
 
 
-def test_anomaly_detected_known_divergence(optimizer_driver, tmp_path):  # noqa: F811
+def test_anomaly_detected_known_divergence(optimizer_driver, tmp_path):
     """异常检出：techniqueBuff 钉 true（我方场景无秘技装填，对方 ATK+40%）——
     各行 anomaly 恰 ≈×1.4；threshold 可配：threshold=2.0 时同场 0 异常。
     （D1 已于 2026-09-23 收编——敌态对齐后双方全等，不再作异常样例。）"""
@@ -101,7 +106,7 @@ def test_anomaly_detected_known_divergence(optimizer_driver, tmp_path):  # noqa:
     assert s2["anomalies"] == 0, "阈值放宽 → 同场不再标红（报告型闸不硬拦）"
 
 
-def test_optimizer_not_covered_passthrough(optimizer_driver, tmp_path):  # noqa: F811
+def test_optimizer_not_covered_passthrough(optimizer_driver, tmp_path):
     """对方注册表查无此 id（万敌 1404 未覆盖）→ pass-through 标 optimizer_not_covered."""
     from tests._annotator_dogfood import TPL_1404_GOLDEN_CLEAN
 
@@ -146,7 +151,6 @@ def test_ensure_driver_build_failure_raises(tmp_path, monkeypatch):
 def test_optimizer_fixture_does_not_skip_build_failure(monkeypatch):
     """对拍 fixture 只许缺环境 skip，构建异常必须让测试失败。"""
     from hsr_nous.ops.annotator import oracle_report
-    from tests.crosscheck.test_crosscheck_optimizer import _require_optimizer_driver
 
     def _raise():
         raise subprocess.CalledProcessError(1, "rolldown", stderr="compile failed")
@@ -185,7 +189,7 @@ def _fake_fetch(url, cap):
     return f"正文:{url}"
 
 
-def test_dag_integration_oracle_report(optimizer_driver, tmp_path):  # noqa: F811
+def test_dag_integration_oracle_report(optimizer_driver, tmp_path):
     """1013 黑塔端到端：draft 罐头=已验收 fixture → 三闸过 → oracle_report 自动执行
     → finalize 输出挂 oracle 元数据 + notes 附录 + runs 目录落报告全文."""
     llm = FakeRunner([("DSL YAML 模板", HERTA_TPL), ("证据笔记", "# 黑塔证据笔记\n")])

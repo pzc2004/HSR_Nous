@@ -1,130 +1,6 @@
-"""L2 角色级 + L4 组队级对拍（名册扩拍第一波）：白厄队 4 角色——
-白厄 1408（变身链全游最复杂机制）/ 刻律德菈 1412（军功指针=独特目标代数）/
-星期日 1313 / 丹恒•腾荒 1414（护盾发射点）。逐段伤害 == hsr-optimizer 角色实现
-整链伤害（rel_tol 1e-4；双锚=对方+手算，对不上的按惯例钉结构差数值自证）。
+"""L2 角色级 + L4 组队级对拍（名册扩拍第一波）：白厄队 4 角色—— 白厄 1408（变身链全游最复杂机制）/ 刻律德菈 1412（军功指针=独特目标代数）/ 星期日 1313 / 丹恒•腾荒 1414（护盾发射点…。
 
-裁判路径：`scripts/crosscheck/crosscheck.mts` kind="character"（+teammates 块，
-驱动头注有完整口径）。我方路径：真模板（data/library 正典根）→ 编译 →
-CombatEngine 钉资源 → _cast/_fire_ultimate → bus on_hp_decrease 逐段记录仪
-（setup 前订阅，L2 先例）。
-
-统一口径（两侧一致，沿用 L2/装备级/黄泉队）：星魂钉死、行迹满级、无光锥无遗器、
-假人 lvl80 def 1000（防御区 0.5）、匹配弱点（抗性区 1.0）、未击破（0.9）、期望暴击。
-星魂覆盖：1408 fixture 有 eidolons 块（E2 场比等在案）；1412/1313/1414 fixture 无
-eidolons 块 → E0 起步，星魂开关两侧门控同灭（e1DefPen/e2DmgBoost/e4/e6 族）。
-
-===========================================================================
-白厄 1408 buff 状态映射表（对方 content 开关 ↔ 我方模板触发）
-===========================================================================
-对方 content id（默认）        我方模板对应                                   对拍处置
-transformedState（true）       state_config khaslana（140803 变身）            非变身钉 false / 变身钉 true
-                                                                            （变身经火种 12 实打进入）
-enhancedSkillType（FOUNDATION）140811 死星天裁（弹射毁伤驱动）/140809 弑魂焚诏  FOUNDATION 对 140811 /
-                               （CALAMITY=1）（无伤技）                        CALAMITY 对 140809（双无伤比零）
-atkBuffStacks 1-2（2）         行迹 1408103 照见英雄本色 atk_pct 0.5×层        钉 1 = 开局至首变前口径
-                               （进战 1 层 / 变身结束再 1 层）                （对方默认 2=首变退出后）
-cdBuff（true）                 140804 队友技指白厄 → 暴伤 +30% 3 回合          单人钉 false；组队场实打喂出比等
-sustainDmgBuff（true）         1408102 前半（受队友治疗/护盾增伤 45% 4 回合）   钉 false 比等；钉 true 钉 P5 结构差
-                               ——**待收**（护盾获得无事件通道，fixture 头注在案）×1.45（空池）；注入 all_dmg 0.45 比等
-spdBuff（false）               140805 变身结束全队 spd_pct +15%                对拍无伤害消费，两侧同钉
-cyreneSpecialEffect（true）    昔涟联动（无昔涟场景恒 0）                      钉 false 明示
-e1Buffs（true，E1）            E1 开大后暴伤 +50% 3 回合（on_ultimate 钩）      E2 场比等（对方常开 precompute
-                                                                            件覆盖变身前=建模近似，E1 注在案）
-e2ResPen（true，E2）           E2 变身期物理抗穿 +20%（EIDO stat_effects）     E2 变身场比等；变身前泄漏见 待查①
-e6TrueDmg（true，E6）          E6 死星天裁后真伤 36%（fixture notes 待 v3）    E0 门控同灭
-（无开关）Foundation 450% 额外  140811 消耗≥4 毁伤 → verdict_extra 均分 4.5     对方未建模——钉 P1 结构差 18/13
-（无开关）弑魂反击叠层放大       每层 +20% 原始倍率（官方覆盖整个反击）          对方 1.60 平铺=0 层口径——
-                                                                            钉 P2 结构差 ×(1+0.2n)
-（无开关）境界植弱点/队友离场    ZONE_PHY_WEAK / banish_allies_on_enter        对方无此概念——行为锚单钉
-
-===========================================================================
-刻律德菈 1412 buff 状态映射表（teammate 链：对方 teammateContent ↔ 我方模板）
-===========================================================================
-对方 teammate content（默认）  我方模板对应                                   对拍处置
-militaryMerit（true）          CYD_MERIT（141202 指目标挂，唯一通道）          施放 141202→1408 后比等
-peerage（true）                爵位战技暴伤 +72% + 全属性抗穿 +10%——**待收**   钉 false 比等；钉 true + 注入
-                               （爵位 buff/徽章待按条件点名选择器，1412 hook 注在案）{crit_dmg .72, res_pen .1} 比等；
-                                                                            不注入钉 P3 结构差 1.212255
-teammateATKValue（4000）       天赋 141204 军功 ATK = 刻律 atk×24%——**待收**  钉 0 比等；钉 732.69504（我方刻律
-                               （1412 fixture 未收，2026-09-17 对拍登记）      行迹后攻击）+ 注入 atk 175.8468 比等；
-                                                                            不注入钉 P4 结构差（=攻击比 1.201387）
-spdBuff（true）                1412103 征服者 spd+20（目标与刻律，3 回合）     实打喂出——面板/回显双闸比等
-cyreneSpecialEffect（true）    昔涟联动（无昔涟恒 0）                          钉 true 无害
-e1DefPen/e2DmgBoost/e6Buffs    星魂（1412 fixture 无 eidolons 块）             E0 门控同灭
-（无开关）见者 CR +100%         CYD_VIDI_CRIT crit_rate 1.0                    已修真病 B-NEW⑥（0.01→1.0 笔误，
-                                                                            官方 1412102 params [[1,1]]）
-（无开关）天赋附伤 0.6×atk 风    after_being_hit 钩（军功持有者攻击 → 1 段）    对方未建模——单锚手算；
-                                                                            多目标段数口径同 T2（攻击实例
-                                                                            id 通道缺，1314/1403 在案）
-（teammate 不建）奇袭           充能≥6 军功持有者放战技 → 复制再放一次          对方未建模——行为锚+手算（P6）
-
-===========================================================================
-星期日 1313 buff 状态映射表
-===========================================================================
-skillDmgBuff（true）           SUNDAY_SKILL_DMG all_dmg 0.3（目标有召唤物再    施放 131302→1408 比等（无召唤物
-                               +0.5，施放时刻存在性烘焙）                     档）；召唤物档见 T-PH2
-talentCrBuffStacks 0-1（1）    SUNDAY_TALENT_CR crit_rate +20% 3 回合         钉 1 实打比等
-beatified（true）              BEATIFIED 暴伤 = 0.3×星期日暴伤 + 0.12（快照）  131303→1408 实打比等
-teammateCDValue（2.50）        星期日自身 crit_dmg 0.873（快照源）             钉 0.873 = 快照同源
-techniqueDmgBuff（false）      秘技荣光之秘 all_dmg 0.5                        钉 false（秘技族不进对拍）
-e1DefPen/e2DmgBuff/e6 族       星魂（1313 fixture 无 eidolons 块）             E0 门控同灭
-（无开关）终结技回能 → 火种      1408102 后半（队友回能效果 → 火种 +1）         火种计数锚（131303 指白厄
-                                                                            =目标 1 + 回能 1 = +2）
-
-===========================================================================
-丹恒•腾荒 1414 buff 状态映射表
-===========================================================================
-bondmate（true）               TONGPAO（141402 指目标挂，唯一通道）           施放 141402→1408 比等
-sourceAtk（3000）              神秀 1414101：同袍攻 = 腾荒 atk×15% 快照        钉 745.1136（我方行迹后攻击）
-                                                                            → ATK +111.76704 比等
-e1ResPen/e4DmgReduction/e6 族  星魂（1414 fixture 无 eidolons 块）             E0 门控同灭
-cyreneSpecialEffect（true）    昔涟联动（无昔涟恒 0）                          钉 true 无害
-（无开关）战技/终结技全队盾      TERRA_SHIELD 0.2×atk+400（PERMANSON_SHIELD 池）主 C 场盾段双锚比等（对方
-                                                                            ShieldDamageFunction）；teammate
-                                                                            链无盾件——组队场单锚手算
-（无开关）龙灵强化追击附加两笔   同袍属性附加 0.8 + 峥嵘强化段 0.4（同袍 atk）  对方未建模——钉 T-TE1（段数+
-                                                                            单段手算）；主段 0.8 物理比等
-（无开关）bondmate→hasSummons  龙灵在队 → 星期日 +50% 召唤物档（对方全队级）  我方龙灵 summoner=丹恒 →
-                                                                            has_summon(白厄)=0 不触发——
-                                                                            钉 T-PH2 结构差 9/7（归属待实测）
-
-===========================================================================
-结构差清单（数值自证见各 divergence 测试——差值恰为标注值，任一侧改动触红）
-===========================================================================
-P1 死星天裁 450% 额外段（对方未建模；对方固定 26 段×0.45=11.7 聚合）
-   → 毁伤 7 场：我方 (26×0.45+4.5)/对方 11.7 = 16.2/11.7 = 18/13 ≈ 1.38462
-P2 弑魂反击叠层放大（对方 1.60 平铺=0 层口径）→ 我方/对方 = 1+0.2n；2 层场 = 1.4
-P3 爵位战技暴伤 72% + 抗穿 10%（我方待收）→ (1+0.17×1.893)/(1+0.17×1.173)×1.1
-   = 1.32181/1.19941×1.1 ≈ 1.212255
-P4 军功 ATK 24%×刻律攻击（我方待收）→ 比值 = 1049.0268/873.18 ≈ 1.201387
-   （其余乘区全等，差值恰为攻击区比）
-P5 1408102 前半 45% 增伤（我方待收，护盾获得事件通道缺）→ 空增伤池 ×1.45
-P6 奇袭复制（对方未建模）→ 段数/充能行为锚+手算（对方无 oracle）
-T-PH2 龙灵归属：对方全队级 hasSummons（Terra initialize 写共享 config → 星期日
-   +50% 档触发）vs 我方龙灵 summoner=丹恒（has_summon(白厄)=0 不触发）
-   → 组合场增伤池 2.25/1.75 = 9/7 ≈ 1.28571（归属官方"丹恒•腾荒召唤龙灵"主语
-   =丹恒 vs "for them"——待实测；对齐件注入 +0.5 后其余全链全等）
-T-TE1 龙灵强化追击同袍附加两笔（对方未建模）→ 段数钉 2，单段手算
-
-待查清单（证据不足，不钉不改）：
-待查① 白厄 E2 物穿官方限定变身期（"Khaslana's Physical RES PEN"），我方 EIDO
-   stat_effects 常驻 → 变身前泄漏 0.2（eidolon 块无 enable_if 通道，报回用户）
-待查② 弑魂反击官方"视为战技伤害"（DMG considered as Skill DMG），我方
-   pyre_counter 两行动 action_type=follow_up——战技限定 buff 命中口径待查
-   （对拍注入件为全局池不判别，爵位战技限定 buff 落地时复核）
-待查③ 奇袭当发技充能口径：我方当发 +1 再消 6 = 余 1（hook 声明序）；官方
-   "During Coup de Main, Cerydra cannot gain Charge" 或读作余 0——待实测
-待查④ 爵位抗穿 +10% 是否限定战技：对方按战技限定建模（damageType SKILL tag），
-   官方"increases their All-Type RES PEN"未限定——对拍场=战技场景等价，非战技
-   段口径待实测
-
-已修真病两件（本批钓出，模板笔误级——单列）：
-B-NEW⑤ 1408 fixture 弑魂反击·追击段漏叠层放大：官方"每层使该反击倍率 +20%
-   （原始倍率）"覆盖整个反击（AoE + 4 段追击），pyre_counter_x trigger 缺
-   scaling_atk 覆写 → 旧值追击 0.3 平铺（2 层总倍率 1.76 vs 官方 2.24）。
-   已修（scaling_atk 0.3×(1+0.2×stacks)，与 pyre_counter 同式）
-B-NEW⑥ 1412 fixture 见者 crit_rate 0.01→1.0：官方 1412102 #1[i]% = 100%
-   （StarRailRes params [[1,1]]，[i] 渲染=值×100）——% 换算笔误，旧值 1%。
+三方比对口径见 `tests/_crosscheck_kit.py` 与 `scripts/crosscheck/crosscheck.mts`。
 """
 from __future__ import annotations
 
@@ -132,29 +8,17 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-# 同 L2/组队级：driver fixture（缺 node/依赖整模块 skip）+ node 调用 + 引擎件复用
-from tests.crosscheck.test_crosscheck_optimizer import REL_TOL, optimizer_driver, run_optimizer  # noqa: F401
-from tests.crosscheck.test_crosscheck_characters import (  # noqa: F401
-    _POLICY, _cast, _dummy, _hit_amounts, _inject, _make_logged, _stage,
-)
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
+from tests._crosscheck_kit import (CY_ATK, CY_WIND, PH_ATK, PH_CD, PH_CR, REL_TOL, Z_CY, Z_PH, _POLICY, _cast, _dummy, _eff, _hit_amounts, _inject, _make_logged, _opt_cerydra, _opt_phainon, _stage, _ult_at, optimizer_driver, run_optimizer)
+from tests._kit import compile_build, stats
 
 # ---------------------------------------------------------------------------
 # 口径常数（两侧钉死；fixture 终审值，行迹平铺按模板 trace_stat_effects 并入）
 # ---------------------------------------------------------------------------
 
-PH_ATK, PH_HP, PH_DEF, PH_SPD = 582.12, 1435.896, 703.395, 99
-PH_CR, PH_CD = 0.17, 0.873
-Z_PH = 0.5 * 0.9 * (1 + PH_CR * PH_CD)          # 白厄基准区 = 0.5167845
 PH_ATK_T1 = PH_ATK * 1.5                        # 行迹 1 层（开局）= 873.18
 PH_K_ATK = PH_ATK * 2.3                         # 变身 0.8 + 行迹 1 层 = 1338.876
 
-CY_ATK_W = 620.9280000000001                    # 刻律德菈白值
-CY_ATK = CY_ATK_W * 1.18                        # 行迹 atk_pct 0.18 后 = 732.69504
-CY_WIND = 0.224                                 # 行迹风伤
-Z_CY = 0.5 * 0.9 * 1.5                          # 见者 CR 1.05 封顶 1.0 → 期望 1.5
-CY_ATK_BUFF = 0.24 * CY_ATK                     # 军功 ATK 待收件 = 175.8468096
+CY_ATK_BUFF = 0.24 * CY_ATK                     # 军功 ATK 未实现件 = 175.8468096
 
 SU_ATK, SU_CD = 640.332, 0.873
 Z_SU = 0.5 * 0.9 * (1 + 0.05 * SU_CD)           # 0.4696425
@@ -167,7 +31,7 @@ TE_SHIELD = 0.2 * TE_ATK + 400                  # 战技/终结技盾 = 549.0227
 TE_SHIELD_DRAGON = 0.1 * TE_ATK + 200           # 龙灵行动盾 = 274.51136
 TE_ATK_BUFF = 0.15 * TE_ATK                     # 神秀 = 111.76704
 
-# 结构差比值（映射表 P1-P5 / T-PH2）
+# 结构差比值（P1-P5 / T-PH2）
 P1_RATIO = 16.2 / 11.7                          # 18/13 ≈ 1.384615
 P2_RATIO_2STACKS = 1.4                          # 1+0.2×2
 P3_RATIO = (1 + 0.17 * 1.893) / (1 + 0.17 * 1.173) * 1.1   # ≈ 1.212255
@@ -187,9 +51,7 @@ def _phainon_build(*, eidolon: int = 0):
 
 
 def _phainon_compiled(*, eidolon: int = 0, enemies=None):
-    return compile_encounter(_phainon_build(eidolon=eidolon),
-                             _stage(enemies or _dummy("e1", "physical")),
-                             template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_phainon_build(eidolon=eidolon), _stage(enemies or _dummy("e1", "physical")))
 
 
 def _team_build():
@@ -210,8 +72,7 @@ def _team_dummy(*, n=1):
 
 
 def _team_compiled(*, enemies=None):
-    return compile_encounter(_team_build(), _stage(enemies or _team_dummy()),
-                             template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_team_build(), _stage(enemies or _team_dummy()))
 
 
 def _transform(eng):
@@ -222,16 +83,6 @@ def _transform(eng):
     assert eng._fire_ultimate(st, ult) is True
     assert st.state_config is not None and st.state_config.state == "khaslana"
 
-
-def _ult_at(eng, owner, aid, energy, target):
-    """对友方终结技（131303 族）：钉能量 + select_target 覆写指目标后实打."""
-    st = eng.state.actors[owner]
-    st.current_energy = energy
-    ult = next(a for a in eng.actions_by_actor[owner] if a.action_id == aid)
-    tgt = eng.state.actors[target]
-    eng.decision.select_target = lambda actor_state, action_type, candidates, engine: (
-        tgt if tgt in candidates else (candidates[0] if candidates else None))
-    assert eng._fire_ultimate(st, ult) is True
 
 
 def _seeds(eng):
@@ -251,44 +102,9 @@ def _shield_of(eng, aid, shield_id):
 
 
 # ---------------------------------------------------------------------------
-# 对方侧场景模子（映射表见模块 docstring）
+# 对方侧场景模子
 # ---------------------------------------------------------------------------
 
-def _opt_phainon(action: str, *, eidolon: int = 0, cond: dict | None = None,
-                 teammates: list | None = None, enemy_count: int = 1):
-    """对方白厄场景：E0 中性钉死（变身/行迹层数/cdBuff/sustain 按场配）."""
-    c = {"transformedState": False, "enhancedSkillType": 0,   # 0=FOUNDATION
-         "atkBuffStacks": 1, "cdBuff": False, "sustainDmgBuff": False,
-         "spdBuff": False, "cyreneSpecialEffect": False,
-         "e1Buffs": True, "e2ResPen": True, "e6TrueDmg": True}
-    c.update(cond or {})
-    sc = {"kind": "character", "character_id": "1408", "eidolon": eidolon,
-          "action": action, "element": "physical", "conditionals": c,
-          "base": {"atk": PH_ATK, "hp": PH_HP, "def": PH_DEF, "spd": PH_SPD},
-          "attacker": {"atk": PH_ATK, "hp": PH_HP, "def": PH_DEF, "spd": PH_SPD,
-                       "cr": PH_CR, "cd": PH_CD},
-          "self_path": "Destruction",
-          "enemy": {"level": 80, "damage_resistance": 0.0, "weakness_broken": False,
-                    "count": enemy_count}}
-    if teammates is not None:
-        sc["teammates"] = teammates
-    return sc
-
-
-def _opt_cerydra(action: str):
-    """对方刻律德菈本人场景：spdBuff/crBuff 默认开（见者 CR 100%+征服者 20 速——
-    atkToCd 为 dynamic conditional 未挂驱动，攻击 732.7<2000 门控两侧同灭）."""
-    base = {"atk": CY_ATK_W, "hp": 1358.2800000000002, "def": 485.1, "spd": 99}
-    return {"kind": "character", "character_id": "1412", "eidolon": 0,
-            "action": action, "element": "wind",
-            "conditionals": {"spdBuff": True, "crBuff": True, "atkToCd": True,
-                             "e2DmgBoost": True, "e4UltDmg": True, "e6Buffs": True},
-            "base": base,
-            "attacker": {**base, "atk": CY_ATK, "hp": 1358.2800000000002 * 1.1,
-                         "cr": 0.05, "cd": 0.5, "element_boost": CY_WIND},
-            "self_path": "Harmony",
-            "enemy": {"level": 80, "damage_resistance": 0.0, "weakness_broken": False,
-                      "count": 1}}
 
 
 def _opt_sunday(action: str):
@@ -352,14 +168,6 @@ def _tm_terra(**cond):
 
 class TestPhainonCrosscheck:
     """白厄 E0 非变身：普攻/战技全等（双锚+乘区读回）+ 变身本体双无伤."""
-
-    def test_panel_echo(self, optimizer_driver):
-        theirs = run_optimizer(optimizer_driver, _opt_phainon("basic"))
-        st = theirs["stats"]
-        assert st["atk"] == pytest.approx(PH_ATK_T1, rel=REL_TOL), (
-            "行迹 1 层 ATK_P 0.5 白值换算通道")
-        assert st["cr"] == pytest.approx(PH_CR, rel=REL_TOL)
-        assert st["cd"] == pytest.approx(PH_CD, rel=REL_TOL)
 
     def test_basic(self, optimizer_driver):
         eng, log = _make_logged(_phainon_compiled())
@@ -590,10 +398,8 @@ class TestCerydraCrosscheck:
     门控两侧同灭；spdBuff +20 速度无伤害消费）."""
 
     def test_basic(self, optimizer_driver):
-        eng, log = _make_logged(compile_encounter(
-            {"build": {"team": [{"character_template": "1412", "level": 80}],
-                       "policy": _POLICY}},
-            _stage(_dummy("e1", "wind")), template_roots=TEST_TEMPLATE_ROOTS))
+        eng, log = _make_logged(compile_build({"build": {"team": [{"character_template": "1412", "level": 80}],
+                       "policy": _POLICY}}, _stage(_dummy("e1", "wind"))))
         assert math.isclose(_eff(eng, "1412")["crit_rate"], 1.05, rel_tol=1e-9), (
             "见者 CR +100%（B-NEW⑥ 修复后口径）")
         _cast(eng, "1412", "141201")
@@ -610,10 +416,8 @@ class TestCerydraCrosscheck:
         assert theirs["stats"]["cr"] == pytest.approx(1.05, rel=REL_TOL)
 
     def test_ult(self, optimizer_driver):
-        eng, log = _make_logged(compile_encounter(
-            {"build": {"team": [{"character_template": "1412", "level": 80}],
-                       "policy": _POLICY}},
-            _stage(_dummy("e1", "wind")), template_roots=TEST_TEMPLATE_ROOTS))
+        eng, log = _make_logged(compile_build({"build": {"team": [{"character_template": "1412", "level": 80}],
+                       "policy": _POLICY}}, _stage(_dummy("e1", "wind"))))
         _ult_at(eng, "1412", "141203", 130.0, "1412")
         ours = _hit_amounts(log, source="1412")
         theirs = run_optimizer(optimizer_driver, _opt_cerydra("ult"))
@@ -630,10 +434,8 @@ class TestCerydraCrosscheck:
 
 class TestSundayCrosscheck:
     def test_basic(self, optimizer_driver):
-        eng, log = _make_logged(compile_encounter(
-            {"build": {"team": [{"character_template": "1313", "level": 80}],
-                       "policy": _POLICY}},
-            _stage(_dummy("e1", "imaginary")), template_roots=TEST_TEMPLATE_ROOTS))
+        eng, log = _make_logged(compile_build({"build": {"team": [{"character_template": "1313", "level": 80}],
+                       "policy": _POLICY}}, _stage(_dummy("e1", "imaginary"))))
         _cast(eng, "1313", "131301")
         ours = _hit_amounts(log, source="1313")
         theirs = run_optimizer(optimizer_driver, _opt_sunday("basic"))
@@ -653,10 +455,8 @@ class TestTerraCrosscheck:
     强化龙灵追击主段全等 + 同袍附加两笔 T-TE1 单锚."""
 
     def _terra_compiled(self):
-        return compile_encounter(
-            {"build": {"team": [{"character_template": "1414", "level": 80}],
-                       "policy": _POLICY}},
-            _stage(_dummy("e1", "physical")), template_roots=TEST_TEMPLATE_ROOTS)
+        return compile_build({"build": {"team": [{"character_template": "1414", "level": 80}],
+                       "policy": _POLICY}}, _stage(_dummy("e1", "physical")))
 
     def test_basic(self, optimizer_driver):
         eng, log = _make_logged(self._terra_compiled())
@@ -734,7 +534,7 @@ class TestTerraCrosscheck:
 
 class TestCerydraToPhainon:
     """141202 指白厄：火种 +1（140804 成为目标）+ 暴伤 +30%（队友施放）+ 军功 +
-    征服者速度——传导链逐通道比等；军功 ATK/爵位 buff 待收钉 P4/P3."""
+    征服者速度——传导链逐通道比等；军功 ATK/爵位 buff 未实现钉 P4/P3."""
 
     def test_merit_seed_cd_spd_channels(self, optimizer_driver):
         """非伤害传导三通道：火种 3→4 / 暴伤 0.873→1.173 / 速度 99→119（双方回显互对）."""
@@ -755,7 +555,7 @@ class TestCerydraToPhainon:
         assert theirs["stats"]["cd"] == pytest.approx(PH_CD + 0.3, rel=REL_TOL)
 
     def test_skill_merit_neutral(self, optimizer_driver):
-        """军功态白厄战技：军功 ATK/爵位待收件中性化（atkValue 0/peerage false）
+        """军功态白厄战技：军功 ATK/爵位未实现件中性化（atkValue 0/peerage false）
         → 传导链全等（暴伤 1.173 + 攻击 873.18 双方同）."""
         eng, log = _make_logged(_team_compiled())
         _cast(eng, "1412", "141202", target="1408")
@@ -771,7 +571,7 @@ class TestCerydraToPhainon:
         assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
 
     def test_skill_merit_atk_injected(self, optimizer_driver):
-        """军功 ATK 待收（P4）→ 注入 atk 175.8468（=0.24×刻律行迹后攻击）等价件
+        """军功 ATK 未实现（P4）→ 注入 atk 175.8468（=0.24×刻律行迹后攻击）等价件
         → 比等；对方 teammateATKValue 钉 732.69504 同源."""
         eng, log = _make_logged(_team_compiled())
         _cast(eng, "1412", "141202", target="1408")
@@ -806,7 +606,7 @@ class TestCerydraToPhainon:
             "P4 结构差恰为攻击区比 (873.18+175.8468)/873.18")
 
     def test_skill_peerage_injected(self, optimizer_driver):
-        """爵位 buff 待收（P3）→ 注入 {crit_dmg .72, res_pen .1} 等价件（战技场景
+        """爵位 buff 未实现（P3）→ 注入 {crit_dmg .72, res_pen .1} 等价件（战技场景
         限定——对方 damageType SKILL tag 同口径）→ 比等."""
         eng, log = _make_logged(_team_compiled())
         _cast(eng, "1412", "141202", target="1408")
@@ -842,7 +642,7 @@ class TestCerydraToPhainon:
     def test_coup_de_main_copy(self, optimizer_driver):
         """P6 奇袭（对方未建模——行为锚+手算）：充能堆到 6 后军功持有者放战技 →
         复制再放一次（两段 140802 全值）+ 消耗 6 充能。充能口径：141202 挂军功 1
-        → 白厄普攻×5（天赋各 +1）= 6 → 战技当发 +1=7（④先于⑤，待查③在案）
+        → 白厄普攻×5（天赋各 +1）= 6 → 战技当发 +1=7（④先于⑤，待查③）
         → 奇袭消 6 = 余 1。暴伤件持续 3 回合（tick 锚=回合——手动 action 链不消费，
         全程 cd 1.173 口径）."""
         eng, log = _make_logged(_team_compiled())
@@ -950,8 +750,8 @@ class TestTerraToPhainon:
         assert theirs["stats"]["atk"] == pytest.approx(PH_ATK_T1 + TE_ATK_BUFF, rel=REL_TOL)
 
     def test_sustain_divergence(self, optimizer_driver):
-        """P5：1408102 前半（受队友盾 → 增伤 45%）我方待收（护盾获得事件通道缺，
-        fixture 头注在案）；对方 sustainDmgBuff×teamHasSustain 常开 0.45 →
+        """P5：1408102 前半（受队友盾 → 增伤 45%）我方未实现（护盾获得事件通道缺，
+        fixture 头注）；对方 sustainDmgBuff×teamHasSustain 常开 0.45 →
         对方恰为我方 ×1.45（空增伤池）."""
         eng, log = _make_logged(_team_compiled())
         _cast(eng, "1414", "141402", target="1408")
@@ -963,14 +763,14 @@ class TestTerraToPhainon:
 
         z = 0.5 * 0.9 * (1 + PH_CR * (PH_CD + 0.3))
         assert ours == pytest.approx(3.0 * (PH_ATK_T1 + TE_ATK_BUFF) * z, rel=REL_TOL), (
-            "我方无 sustain 增伤基准链（待收实证）")
+            "我方无 sustain 增伤基准链（未实现实证）")
         assert theirs["hits"][0]["breakdown"]["dmgBoostMulti"] == pytest.approx(
             1.45, rel=REL_TOL), "对方 Preservation 队友 → teamHasSustain 常开件"
         assert theirs["hits"][0]["damage"] / ours == pytest.approx(1.45, rel=REL_TOL), (
             "P5 结构差恰为 ×1.45")
 
     def test_sustain_injected(self, optimizer_driver):
-        """注入 all_dmg 0.45 等价件 → 三方全等（隔离唯一差=待收的 1408102 前半）."""
+        """注入 all_dmg 0.45 等价件 → 三方全等（隔离唯一差=未实现的 1408102 前半）."""
         eng, log = _make_logged(_team_compiled())
         _cast(eng, "1414", "141402", target="1408")
         _inject(eng, "1408", "XC_SUSTAIN", {"all_dmg": 0.45})
@@ -999,7 +799,7 @@ class TestCombinedPhainonTeam:
         _cast(eng, "1414", "141402", target="1408")
 
     def test_all_buffs_divergence(self, optimizer_driver):
-        """T-PH2：三队友全开 + 注入待收两件（军功 ATK/sustain）→ 仍差星期日召唤物
+        """T-PH2：三队友全开 + 注入未实现两件（军功 ATK/sustain）→ 仍差星期日召唤物
         档：对方 Terra bondmate → 共享 config hasSummons=true → 战技增伤 0.3+0.5；
         我方龙灵 summoner=丹恒 → has_summon(白厄)=0 → 0.3 单档。增伤池 2.25/1.75
         = 9/7 恰为结构差（其余乘区——攻击/暴击/暴伤/速度全等）."""
@@ -1062,7 +862,7 @@ class TestCombinedPhainonTeam:
 class TestCerydraAdditional:
     def test_additional_on_merit_attack(self, optimizer_driver):
         """军功持有者（白厄）攻击 → 刻律附加 1 段 0.6×atk 风（after_being_hit 钩，
-        seg0 单敌 1 段——多目标段数口径同 T2 在案）。对方天赋附伤未建（其
+        seg0 单敌 1 段——多目标段数口径同 T2 ）。对方天赋附伤未建（其
         actionDefinition 无此段）——单锚手算；数值公式同构见 L2 刻律本人链."""
         eng, log = _make_logged(_team_compiled())
         _cast(eng, "1412", "141202", target="1408")

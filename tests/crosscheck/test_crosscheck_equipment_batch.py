@@ -1,210 +1,14 @@
-"""L3 装备级对拍·名册批量扫荡（扩展②续）：首批 6 光锥+4 遗器（见
-tests/crosscheck/test_crosscheck_equipment.py）之后的批量扩拍——本批 25 光锥 + 14 遗器，
-按品类摊开（输出专光/条件增伤/叠层/对敌 debuff/能量/面板族/追击/击破/速度/治疗/记忆族），
-每件等式场景三方比对（我方引擎 vs 对方 vs 手算，rel_tol 1e-4）+ 结构差钉倍数。
+"""L3 装备级对拍·名册批量扫荡（扩展②续）：首批 6 光锥+4 遗器（见 tests/crosscheck/test_crosscheck_equipment.py）之后的批量扩拍——本批 25 光锥 + 14 遗器…。
 
-载体（映射表现成，见各源文件）：黑塔 1013（智识）/黄泉 1308（虚无）/真理医生 1305（巡猎）
-/白厄 1408（毁灭）/遐蝶 1407（记忆）/刻律德菈 1412（同谐·风——110 风套 2pc 门控载体）。
-裁判链路与统一口径同首批（driver 头注 + 首批 docstring）；本文件只增映射表与场景。
-
-===========================================================================
-光锥 buff 状态映射表（对方条件开关 ↔ 我方模板 hooks；属性段=对方钉面板）
-===========================================================================
---- 智识（黑塔 1013）---
-24004 不息的演算 S1——属性段 ATK+8%（对方钉 atk 面板，ATK_P×白值口径）
-atkBuffStacks 0-5（5）       攻击命中计数叠层 atk_pct 4%×N——**待收**（攻击级     钉 0 比等；钉 5 钉 S1
-                            命中计数通道缺，fixture 在案）
-spdBuff（false）            击中≥3 敌速度 +8%——**待收**（同通道缺）              钉 false（无伤害读出）
-23010 拂晓之前 S1——属性段 CD+36%（对方钉 cd）
-（无开关）战技/终结技增伤18% 常驻 dmg_skill/dmg_ultimate 类型桶                    战技段比等
-fuaDmgBoost（true）         【梦身】追加增伤 48%：常驻 dmg_follow_up +             战技后跨线追击比等
-                            enable_if has_modifier(SOMNUS)；摘除钩=on_action
-                            follow_up——黑塔追击走 hook deal_damage 无此事件
-                            （通道缺口在案，单体追击首发自吃正确）
-21020 天才们的休憩 S1——属性段 ATK+16%（对方钉 atk 面板）
-defeatedEnemyCdBuff（true） on_kill 钩 crit_dmg +24% 3回合                        杀 1 后比等
-21013 别让世界静下来 S1
-ultDmgBuff（true）          常驻 dmg_ultimate_dmg_boost 32%                        大招比等
-（无开关）进战回能 20        on_battle_start gain_energy（无伤害读出）             我方状态锚单钉
-21006 「我」的诞生 S1
-（无开关）追加增伤 24%       常驻 dmg_follow_up_dmg_boost                           跨线追击比等
-enemyHp50FuaBuff（true）    ≤50%HP 追加额外 +24%——**已收编**（2026-10-12，         钉 true 比等
-                            target_hp_ratio 命中域 scoped）
-20006 智库 S1（无开关）      常驻 dmg_ultimate 28%                                  大招比等
-20020 睿见 S1
-postUltAtkBuff（true）      on_ultimate 钩 atk_pct 24% 2回合                       大招后普攻比等；
-                                                                                 当次大招钉 S3（窗口族）
---- 虚无（黄泉 1308）---
-23006 只需等待 S1——属性段 增伤 24%（AllDamageTypeAddedRatio，对方钉 dmg_boost）
-spdStacks 0-3（3）          on_action 叠层 stat_exprs spd_pct 4.8%×N（钳 3）       3 行动后速度面板比等
-dotEffect（false）          游丝：after_being_hit 挂记 → on_turn_start 跳伤        我方 vs 手算单钉
-                            0.6×ATK（对方控制器无伤害承载=未建模；现 hook           （结构注记，非 S 钉）
-                            deal_damage 期望暴击照算——快照切分迁移待过堂在案）
-21015 决心如汗珠般闪耀 S1
-targetEnsnared（true）      after_being_hit 钩【攻陷】def_pct -12% 1回合           第 2 次命中比等；
-                            （对方=FullTeam DEF_PEN 恒穿透无首次概念）             首次命中钉 S4
-23004 以世界之名 S1
-skillAtkBoost（true）       on_become_target 战技钩 atk_pct 24%（伤害前挂          战技比等（当次即吃
-                            →结算后摘，当次即吃；对方 actionKind(SKILL) 同窗）     两侧同）
-skillEhrBoost（true）       同钩 effect_hit 18%（无伤害读出）                      随挂不测
-enemyDebuffedDmgBoost（true）对负面敌增伤 24%——**已收编**（2026-10-12，           钉 true 比等
-                            has_debuff scoped；载体天赋集真赤恒在=全段吃）
-21022 延长记号 S1——属性段 BE+16%（对方钉 be 面板，无直伤消费=面板锚）
-enemyShockWindShear（true） 对触电/风化增伤 16%——**待收**（debuff 种类查询       钉 true 钉 S6
-                            通道缺，fixture 在案）
-20011 渊环 S1               对减速增伤 24%——**已收编**（2026-10-12，              手挂减速件比等
-                            has_stat_penalty spd 双键 scoped）
---- 巡猎（真理医生 1305）---
-21010 论剑 S1
-sameTargetHitStacks 0-5（5）after_being_hit 双支（挂标/叠层 stat_exprs 8%×N）——  连击同目标第 3/4 发
-                            首击只挂标无加成（官方）；层在命中后挂=当次不吃        比等（@1/@2 层）
-24001 星海巡航 S1——属性段 CR+8%（对方钉 cr）
-enemyHp50CrBoost（true）    ≤50%HP 暴击 +8%——**已收编**（2026-10-12，             低血场景比等
-                            target_hp_ratio scoped crit_rate）
-enemyDefeatedAtkBuff（true）on_kill 钩 atk_pct 20% 2回合                           杀 1 后比等
-21003 唯有沉默 S1——属性段 ATK+16%（并入我方 fixture 常驻 atk_pct）
-enemies2CrBuff（true）      enable_if enemies_alive()≤2 crit_rate 12%              1 敌/3 敌门控双向比等
-                            （对方 context.enemyCount≤2 同闸）
-21017 点个关注吧 S1
-（无开关）普攻/战技增伤 24%  常驻 dmg_basic/dmg_skill 类型桶                       普攻比等
-maxEnergyDmgBoost（true）   enable_if $self.energy≥max_energy 额外 24%             满能量比等；空能钉 false
-20007 离弦 S1
-defeatedEnemyAtkBuff（true）on_kill 钩 atk_pct 24% 3回合                           杀 1 后比等
-21037 最后的赢家 S1——属性段 ATK+12%（对方钉 atk 面板）
-goodFortuneStacks 0-4（4）  【好运】暴击命中叠层 CD 8%×N——期望模式                钉 0 比等；钉 4 钉 S9
-                            is_critical=false 层不可达（口径在案非病）
---- 毁灭（白厄 1408；行迹 atk_pct 0.5 白值换算两侧同）---
-24000 记一位星神的陨落 S1
-atkBoostStacks 0-4（4）     on_action 攻击叠层 stat_exprs atk_pct 8%×N（钳 4）     第 5 发普攻（@4 层）比等
-weaknessBreakDmgBuff（true）on_break 钩 all_dmg 12% 2回合（结算后挂=当次不吃）    击破后行动比等；
-                                                                                 当次击破段钉 S10
-21012 秘密誓心 S1——属性段 增伤 20%（对方钉 dmg_boost）
-enemyHpHigherDmgBoost（true）目标 HP%≥自身 HP% 额外 20%——**已收编**              钉 true 比等
-                            （2026-10-12，target_hp_ratio ∩ hp_of 比较 scoped）
-21033 无处可逃 S1——属性段 ATK+24%（对方控制器**空**——全走钉死面板）
-（无开关）击杀回血           on_kill 钩 heal 12%×atk（对方无承载=未建模）          我方 vs 手算单钉
-21019 在蓝天下 S1——属性段 ATK+16%（对方钉 atk 面板）
-defeatedEnemyCrBuff（true） on_kill 钩 crit_rate 12% 3回合                         杀 1 后比等
-20016 俱殁 S1
-selfHp80CrBuff（true）      enable_if hp/max_hp<0.8 crit_rate 12%（条件光环        半血比等；满血门控
-                            现场重估；对方开关=状态钉）                            灭件比等
-21058 一行往日的血 S1——属性段 CR+12%（对方钉 cr）
-skillUltDmgBoost（true）    常驻 dmg_skill/dmg_ultimate 24%                        战技比等
---- 记忆（遐蝶 1407）---
-24005 记忆永不落幕 S1——属性段 SPD+6%（对方钉 spd 面板，SPD_P×白值口径）
-teamDmgBoost（true）        on_action 战技后 all_allies all_dmg 8% 3回合           战技后普攻比等；
-                            （对方 mutual FullTeam 恒开无窗口）                    当次战技钉 S12
-
-===========================================================================
-遗器 buff 状态映射表（基础件 p2c/p4c 两侧各自原生通道，不钉面板）
-===========================================================================
-102 快枪手（黑塔）  2pc atk_pct 12%（p2c）；4pc spd_pct 6%（p4c 面板回显互对）+
-                   普攻增伤 10%（对方 BASIC 标签 BOOST——战技段两侧同无比等）
-104 猎人（黑塔）    2pc dmg_ice 10%（p2c 元素门控）；4pc on_ultimate 钩 CD 25% 2回合
-                   （对方 enabled 恒开=当次即吃——窗口族）→ 大招后普攻比等；当次大招钉 S14
-105 拳王（白厄）    2pc dmg_physical 10%（p2c 元素门控）；4pc on_action/受击叠层
-                   stat_exprs atk_pct 5%×N（钳 5；对方 value 钉层）→ 第 6 发普攻比等
-108 天才（遐蝶）    2pc dmg_quantum 10%（p2c）；4pc def_pen 10% 常驻 + 量子弱点额外
-                   10%——**待收**（scoped def_pen 通道缺，fixture 在案）→ 钉 false 比等；
-                   钉 true（20% 档）钉 S13
-110 翔鹰（刻律德菈）2pc dmg_wind 10%（p2c 元素门控——风载体唯一已注册）；4pc 施放
-                   终结技后行动提前 25%——无伤害读出**未拍**（在案）
-111 怪盗（黄泉）    2pc/4pc break_effect 16%×2（p2c+p4c 面板回显互对，直伤无消费）；
-                   4pc 击破回能 3（对方无承载=未建模，状态锚在案）
-112 废土客（真理）  2pc dmg_imaginary 10%（p2c）；4pc 对负面敌 CR+10%/禁锢 CD+20%
-                   ——**已收编**（2026-10-12，has_debuff/target_control_kinds       手挂负面件比等
-                   scoped 双暴）
-113 莳者（黄泉）    2pc hp_pct 12%（p2c 面板回显互对）；4pc 受击/耗血叠层
-                   stat_exprs crit_rate 8%×N（钳 2；对方 value 钉层）→ 手发受击 2 次比等
-114 信使（黄泉）    2pc spd_pct 6%（p2c 面板回显互对）；4pc 对我方目标施放终结技全队
-                   速度 12%——载体终结技皆对敌（ AoE/单体攻击技）**未拍**（在案）
-120 勇烈（黑塔）    2pc atk_pct 12% + 4pc 面板 crit_rate 6%（p4c）；4pc on_action
-                   follow_up 钩 dmg_ultimate 36% 1回合——黑塔追击=hook deal_damage
-                   无 on_action（通道缺口在案）→ 手发等价事件后大招比等
-122 学者（真理）    2pc crit_rate 8%（p2c）；4pc 常驻战技/终结技 20% + on_ultimate
-                   闩下次战技 scoped 25%（对方 enabled 开关=闩已立）→ 战技/大招后战技比等
-123 英豪（遐蝶）    2pc atk_pct 12%（生命倍率载体=无伤害消费，面板锚）；4pc 忆灵在场
-                   spd 6%（enable_if has_summon）+ 忆灵攻击后装备者/忆灵 CD 30%
-                   （对方 enabled=SelfAndMemosprite 恒开）→ 召唤+忆灵攻击后普攻/
-                   双实体面板回显比等
-127 救世主（遐蝶）  2pc crit_rate 8%；4pc 普攻/战技后忆灵在场→HP 24%+全队增伤 15%
-                   （A 钩摘+B 钩忆灵在场重挂=常驻刷新；对方 enabled 恒开无窗口）
-                   → 战技后普攻比等；当次战技钉 S16
-131 领航员（真理）  2pc atk_pct 12%；4pc 进战 1 层/战技叠层（钳 3）stat_exprs
-                   战技/终结技增伤 18%×N（对方 value 钉层）→ 连放战技 @1/@2 层比等
-
-===========================================================================
-结构差清单（数值自证见各 divergence 测试——差值恰为标注倍数，任一侧改动触红）
-===========================================================================
-S1  24004 攻击叠层/增速（我方待收——攻击级命中计数通道缺在案）→ 钉 5 层：
-    对方/我方 = (1.08+0.20)/1.08 = 1.28/1.08 ≈ 1.185185
-S2  21006 ≤50%HP 追加额外增伤——**已核销**（2026-10-12 我方收编 target_hp_ratio
-    scoped，三方比等 1.48）
-S3  20020 睿见窗口（对方 postUltAtkBuff 恒开含当次大招=建模近似，我方
-    on_ultimate 结算后挂）→ 当次大招 1.24
-S4  21015 攻陷窗口（对方 DEF_PEN 恒穿透无首次概念，我方 after_being_hit
-    结算后挂=首次不吃）→ 首次命中 (100/188)/0.5 = 100/94 ≈ 1.063830
-S5  23004 对负面敌增伤——**已核销**（2026-10-12 我方收编 has_debuff scoped；
-    载体天赋集真赤恒在=全段吃，三方比等 1.24）
-S6  21022 触电/风化增伤（我方待收——debuff 种类查询缺在案）→ 1.16
-S7  20011 减速增伤——**已核销**（2026-10-12 我方收编 has_stat_penalty spd 双键
-    scoped；手挂减速件三方比等 1.24）
-S8  24001 ≤50%HP 暴击——**已核销**（2026-10-12 我方收编 target_hp_ratio scoped
-    crit_rate；低血场景三方比等 1.165）
-S9  21037 好运叠层（期望模式 is_critical 恒 false——口径在案非病）→
-    对方钉 4 层/我方 = (1+0.17×0.82)/(1+0.17×0.5) = 1.1394/1.085 ≈ 1.050138
-S10 24000 击破增伤窗口（E8 同族）→ 当次击破段 1.12
-S11 21012 HP% 比较额外增伤——**已核销**（2026-10-12 我方收编 target_hp_ratio ∩
-    hp_of 比较 scoped；满血双方比等 1.4）
-S12 24005 团队增伤窗口（对方 mutual 恒开）→ 当次战技 1.224/1.144 ≈ 1.069930
-S13 108 量子弱点额外穿透（我方待收——scoped def_pen 通道缺在案）→
-    (100/180)/(100/190) = 19/18 ≈ 1.055556
-S14 104 暴伤窗口（对方 enabled 恒开）→ 当次大招 1.0375/1.025 = 83/82 ≈ 1.012195
-S15 112 对负面敌 CR+10%——**已核销**（2026-10-12 我方收编 has_debuff scoped；
-    手挂负面件三方比等 1.135；禁锢 CD+20% 同批收编，e2e 钉在案）
-S16 127 忆灵在场件窗口（对方恒开）→ 当次战技
-    1.24×(1+0.144+0.1+0.15)/(1+0.144+0.1) ≈ 1.389517
-
-待查/未完清单（证据不足或通道缺口，不钉不改）：
-- 23006 游丝 DoT：对方控制器无伤害承载（未建模）——我方 vs 手算单钉在案；
-  现 hook deal_damage 期望暴击照算（DoT 不暴击的官方口径=声明式 dot
-  迁移待过堂在案，非本批新病）
-- 21033 击杀治疗：对方控制器全空（properties 只经钉死面板）——治疗量我方
-  vs 手算单钉；治疗/护盾类光锥对拍读出端缺（driver 无 heal 输出）在案
-- 124 诗人/130 卜者：速度档读 x.c.a SPD——driver 镜像 c 只含套装件（钉死面板
-  在 x.a）恒低档，非语义差是镜像 fidelity 缺口——driver 需补 c.a 白值速度
-  再拍（报回用户定夺镜像改法）
-- 110 4pc 推条/114 4pc 全队速度（对我方目标终结技）：无伤害读出/载体终结技
-  皆对敌——未拍在案
-- 23010 梦身摘除/120 4pc 追击触发：依赖 on_action(follow_up) 事件——黑塔/
-  真理追击走 hook deal_damage 无此事件（引擎通道缺口在案）；本批以手发等价
-  事件补发（wave-1 合成事件先例），首发自吃数值正确性不受影响
+三方比对口径见 `tests/_crosscheck_kit.py` 与 `scripts/crosscheck/crosscheck.mts`。
 """
 from __future__ import annotations
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter  # noqa: F401
-from hsr_nous.sim.state import Modifier  # noqa: F401
-# 同前几波：driver fixture（缺 node/依赖整模块 skip）+ node 调用 + 引擎件复用
-from tests.crosscheck.test_crosscheck_optimizer import REL_TOL, optimizer_driver, run_optimizer  # noqa: F401
-from tests.crosscheck.test_crosscheck_characters import (  # noqa: F401
-    AC_ATK, HT_ATK, Z, _POLICY, _cast, _dummy, _hit_amounts, _make_logged, _stage,
-)
-from tests.crosscheck.test_crosscheck_equipment import (  # noqa: F401
-    RT_ATK, RT_CD, RT_CR, RT_DEF, RT_HP, RT_SPD, ZR, _acheron_opt, _compiled,
-    _herta_opt, _member_build, _ratio_opt, _rt_panel, _ult,
-)
-from tests.crosscheck.test_crosscheck_team_phainon import (  # noqa: F401
-    CY_ATK, CY_WIND, PH_ATK, PH_CD, PH_CR, PH_DEF, PH_HP, PH_SPD, Z_CY, Z_PH,
-    _opt_cerydra, _opt_phainon,
-)
-from tests.crosscheck.test_crosscheck_team_remembrance import (  # noqa: F401
-    CA_ATK, CA_CD, CA_CR, CA_DEF, CA_HP, CA_Q, CA_SPD, Z_CA_CRIT, _fire_ult,
-    _opt_castorice,
-)
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
+from hsr_nous.sim.state import Modifier
 
+from tests._crosscheck_kit import (AC_ATK, CA_ATK, CA_CD, CA_CR, CA_DEF, CA_HP, CA_Q, CA_SPD, CY_ATK, CY_WIND, HT_ATK, PH_ATK, PH_CD, PH_CR, REL_TOL, RT_ATK, RT_CD, RT_CR, Z, ZR, Z_CA_CRIT, Z_CY, Z_PH, _acheron_opt, _cast, _compiled, _dummy, _eff, _eff_spd, _fire_ult, _fragile_toughness, _herta_opt, _hit_amounts, _kill_enemies, _lc, _low_hp_enemy, _make_logged, _member_build, _opt_castorice, _opt_cerydra, _pha_opt, _ratio_opt, _relic, _rt_panel, _ult, optimizer_driver, run_optimizer)
 # ---------------------------------------------------------------------------
 # 口径常数（本批新增；载体既有常数从各波文件复用）
 # ---------------------------------------------------------------------------
@@ -220,48 +24,12 @@ LC24000_ATK, LC21012_ATK, LC21033_ATK = 529.2, 476.28, 529.2
 LC21019_ATK, LC20016_ATK, LC21058_ATK = 476.28, 370.44, 529.2
 LC24005_ATK = 529.2
 
-# 击杀测试双敌模子（e2 脆皮——21027 早餐先例）
-def _kill_enemies(element: str):
-    return _dummy("e1", element) + [
-        {"actor_id": "e2", "name": "假人2", "hp": 100.0, "spd": 100, "atk": 1000,
-         "def": 1000, "max_toughness": 9999, "weakness": [element]}]
 
-
-def _low_hp_enemy(element: str):
-    """跨线追击模子（520/1000 半血上一刀跨线——黑塔 115 先例）."""
-    return [{"actor_id": "e1", "name": "假人", "hp": 1000.0, "spd": 100, "atk": 1000,
-             "def": 1000, "max_toughness": 9999, "weakness": [element]}]
-
-
-def _fragile_toughness(element: str):
-    """当次击破模子（韧性 10——23000 E8 先例）."""
-    return [{"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000,
-             "def": 1000, "max_toughness": 10, "weakness": [element]}]
 
 
 # ---------------------------------------------------------------------------
 # 对方侧场景模子（本批新增载体：白厄/刻律/遐蝶——既有模子不含 equipment 槽）
 # ---------------------------------------------------------------------------
-
-def _pha_opt(action: str, *, lc_atk: float = 0.0, equipment=None, cond=None,
-             extra_attacker=None, enemy=None):
-    """对方白厄场景：E0 中性钉死（同 _opt_phainon）+ 装备块/光锥白值并入.
-
-    行迹 atk_pct 0.5 走**对方角色条件件**（atkBuffStacks=1 → ATK_P×白值——
-    与 wave-1 同口径，不钉面板；重复钉=双倍计入）；光锥属性段 ATK% 族
-    （21019/21033 族）才钉 extra_attacker.atk = 白值×(1+属性段).
-    """
-    white = PH_ATK + lc_atk
-    sc = _opt_phainon(action, cond=cond, enemy_count=(enemy or {}).get("count", 1))
-    sc["base"] = {"atk": white, "hp": PH_HP, "def": PH_DEF, "spd": PH_SPD}
-    sc["attacker"] = {**{"atk": white, "hp": PH_HP, "def": PH_DEF,
-                         "spd": PH_SPD, "cr": PH_CR, "cd": PH_CD},
-                      **(extra_attacker or {})}
-    if enemy:
-        sc["enemy"] = enemy
-    if equipment:
-        sc["equipment"] = equipment
-    return sc
 
 
 def _cas_opt(action: str, *, equipment=None, cond=None, extra_attacker=None):
@@ -281,22 +49,8 @@ def _cer_opt(action: str, *, equipment=None):
     return sc
 
 
-def _lc(lc_id: str, path: str, conditionals: dict, sup: int = 1):
-    return {"light_cone": {"id": lc_id, "superimposition": sup, "path": path,
-                           "conditionals": conditionals}}
 
 
-def _relic(set_id: str, pieces: int, conditionals: dict):
-    return {"relic_sets": [{"id": set_id, "pieces": pieces,
-                            "conditionals": conditionals}]}
-
-
-def _eff_spd(eng, aid):
-    return eng.pipeline.effective_stats(eng.state.actors[aid])["spd"]
-
-
-def _eff(eng, aid):
-    return eng.pipeline.effective_stats(eng.state.actors[aid])
 
 
 # ===========================================================================
@@ -304,7 +58,7 @@ def _eff(eng, aid):
 # ===========================================================================
 
 class TestLC24004EternalCalculus:
-    """不息的演算 S1（黑塔）：常驻攻击 8%（属性段）+ 攻击叠层/增速待收（S1 钉）."""
+    """不息的演算 S1（黑塔）：常驻攻击 8%（属性段）+ 攻击叠层/增速未实现（S1 钉）."""
 
     def test_permanent_atk(self, optimizer_driver):
         eng, log = _make_logged(_compiled(_member_build("1013", lc="24004"), "ice"))
@@ -324,7 +78,7 @@ class TestLC24004EternalCalculus:
         assert theirs["stats"]["atk"] == pytest.approx(white * 1.08, rel=REL_TOL)
 
     def test_stacks_divergence(self, optimizer_driver):
-        """S1 结构差：攻击叠层 4%×5（我方待收——攻击级命中计数通道缺在案）→
+        """S1 结构差：攻击叠层 4%×5（我方未实现——攻击级命中计数通道缺）→
         对方钉 5 层 ATK_P 0.20：对方/我方 = 1.28/1.08."""
         eng, log = _make_logged(_compiled(_member_build("1013", lc="24004"), "ice"))
         _cast(eng, "1013", "101301")
@@ -362,7 +116,7 @@ class TestLC23010BeforeDawn:
 
     def test_somnus_fua(self, optimizer_driver):
         """梦身追加增伤：战技（挂梦身）→ 基本击杀跨线追击吃 48%（黑塔追击=hook
-        deal_damage——enable_if 现场读梦身仍挂，当次自吃正确；摘除钩通道缺口在案）。
+        deal_damage——enable_if 现场读梦身仍挂，当次自吃正确；摘除钩通道缺口）。
         e2 血轴：2000——战技 AoE 后 67.8%>50% 不跨线（追击不在梦身挂载前误发），
         普攻后 40.5%≤50% 跨线（梦身已挂）."""
         enemies = _dummy("e1", "ice") + [
@@ -447,8 +201,8 @@ class TestLC21013MakeTheWorldClamor:
 
 
 class TestLC21006BirthOfSelf:
-    """「我」的诞生 S1（黑塔）：追加增伤 24% 常驻 + ≤50%HP 追加额外 24%【已收编
-    2026-10-12——target_hp_ratio 命中域 scoped；S2 核销三方比等】."""
+    """「我」的诞生 S1（黑塔）：追加增伤 24% 常驻 + ≤50%HP 追加额外 24%【已落地
+    target_hp_ratio 命中域 scoped；S2 核销三方比等】."""
 
     def test_fua_boost(self, optimizer_driver):
         eng, log = _make_logged(_compiled(
@@ -463,12 +217,12 @@ class TestLC21006BirthOfSelf:
 
         hand = 0.4 * white * Z * 1.48
         assert ours[1] == pytest.approx(hand, rel=REL_TOL), (
-            "我方追击（基础 24% + 低血额外 24%——收编后双段）vs 手算")
+            "我方追击（基础 24% + 低血额外 24%——落地后双段）vs 手算")
         assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL)
         assert ours[1] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL)
 
     def test_low_hp_converged(self, optimizer_driver):
-        """S2 核销：≤50%HP 追加额外 +24% 我方已收编（2026-10-12）→ 对方/我方 = 1.0."""
+        """S2 核销：≤50%HP 追加额外 +24% 我方已落地（2026-10-12）→ 对方/我方 = 1.0."""
         eng, log = _make_logged(_compiled(
             _member_build("1013", lc="21006"), "ice", enemies=_low_hp_enemy("ice")))
         eng.state.actors["e1"].current_hp = 520.0
@@ -578,7 +332,7 @@ class TestLC23006Patience:
     def test_erode_dot_vs_hand(self, optimizer_driver):
         """游丝 DoT（对方控制器无伤害承载=未建模——我方 vs 手算单钉）：
         挂码后手发 on_turn_start → 跳伤 0.6×atk×0.5×0.9×1.24×1.025（现 hook
-        deal_damage 期望暴击照算——声明式 dot 迁移待过堂在案，非本批新病）."""
+        deal_damage 期望暴击照算——声明式 dot 迁移待复核，非本批新病）."""
         eng, log = _make_logged(_compiled(_member_build("1308", lc="23006"), "thunder"))
         _cast(eng, "1308", "130801")
         assert "LC_23006_ERODE" in eng.state.actors["e1"].modifiers, "首施挂游丝"
@@ -628,8 +382,8 @@ class TestLC21015Resolution:
 
 
 class TestLC23004InTheNameOfTheWorld:
-    """以世界之名 S1（黄泉）：战技攻击 24%（当次即吃两侧同窗）+ 负面增伤【已收编
-    2026-10-12——has_debuff scoped；载体天赋集真赤恒在=全段吃，S5 核销】."""
+    """以世界之名 S1（黄泉）：战技攻击 24%（当次即吃两侧同窗）+ 负面增伤【已落地
+    has_debuff scoped；载体天赋集真赤恒在=全段吃，S5 核销】."""
 
     def test_skill_atk_boost(self, optimizer_driver):
         eng, log = _make_logged(_compiled(_member_build("1308", lc="23004"), "thunder"))
@@ -650,7 +404,7 @@ class TestLC23004InTheNameOfTheWorld:
         assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL)
 
     def test_debuffed_dmg_converged(self, optimizer_driver):
-        """S5 核销：对负面敌增伤 24% 我方已收编（2026-10-12——集真赤=debuff 恒触发）
+        """S5 核销：对负面敌增伤 24% 我方已落地（2026-10-12——集真赤=debuff 恒触发）
         → 对方/我方 = 1.0."""
         eng, log = _make_logged(_compiled(_member_build("1308", lc="23004"), "thunder"))
         _cast(eng, "1308", "130802")
@@ -667,7 +421,7 @@ class TestLC23004InTheNameOfTheWorld:
 
 
 class TestLC21022Fermata:
-    """延长记号 S1（黄泉）：BE 16% 面板锚 + 触电/风化增伤待收（S6 钉）."""
+    """延长记号 S1（黄泉）：BE 16% 面板锚 + 触电/风化增伤未实现（S6 钉）."""
 
     def test_be_panel_and_neutral(self, optimizer_driver):
         eng, log = _make_logged(_compiled(_member_build("1308", lc="21022"), "thunder"))
@@ -686,7 +440,7 @@ class TestLC21022Fermata:
         assert theirs["stats"]["be"] == pytest.approx(0.16, rel=REL_TOL), "对方 BE 面板回显"
 
     def test_shock_wind_divergence(self, optimizer_driver):
-        """S6 结构差：对触电/风化增伤 16%（我方待收——debuff 种类查询缺在案）→ 1.16."""
+        """S6 结构差：对触电/风化增伤 16%（我方未实现——debuff 种类查询缺）→ 1.16."""
         eng, log = _make_logged(_compiled(_member_build("1308", lc="21022"), "thunder"))
         _cast(eng, "1308", "130801")
         ours = _hit_amounts(log, source="1308")[0]
@@ -699,7 +453,7 @@ class TestLC21022Fermata:
 
 
 class TestLC20011Loop:
-    """渊环 S1（黄泉）：对减速增伤【已收编 2026-10-12——has_stat_penalty spd 双键
+    """渊环 S1（黄泉）：对减速增伤【已落地 2026-10-12——has_stat_penalty spd 双键
     scoped；S7 核销（手挂减速件三方比等）】."""
 
     def test_slowed_converged(self, optimizer_driver):
@@ -715,11 +469,11 @@ class TestLC20011Loop:
             equipment=_lc("20011", "Nihility", {"enemySlowedDmgBuff": True})))
 
         assert ours == pytest.approx(1.0 * (AC_ATK + 317.52) * Z * 1.24, rel=REL_TOL), (
-            "我方减速增伤（收编后）vs 手算")
+            "我方减速增伤（落地后）vs 手算")
         assert theirs["hits"][0]["damage"] / ours == pytest.approx(1.0, rel=REL_TOL)
 
     def test_not_slowed_no_boost(self):
-        """无减速 → 命中域另一侧不生效（裸伤；收编后场景闸钉）."""
+        """无减速 → 命中域另一侧不生效（裸伤；落地后场景闸钉）."""
         eng, log = _make_logged(_compiled(_member_build("1308", lc="20011"), "thunder"))
         _cast(eng, "1308", "130801")
         ours = _hit_amounts(log, source="1308")[0]
@@ -755,8 +509,8 @@ class TestLC21010Swordplay:
 
 
 class TestLC24001Cruising:
-    """星海巡航 S1（真理医生）：CR 8%（属性段）+ 击杀攻击 20% + 低血暴击【已收编
-    2026-10-12——target_hp_ratio scoped crit_rate；S8 核销】."""
+    """星海巡航 S1（真理医生）：CR 8%（属性段）+ 击杀攻击 20% + 低血暴击【已落地
+    target_hp_ratio scoped crit_rate；S8 核销】."""
 
     def test_permanent_cr(self, optimizer_driver):
         eng, log = _make_logged(_compiled(_member_build("1305", lc="24001"), "imaginary"))
@@ -793,7 +547,7 @@ class TestLC24001Cruising:
         assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL)
 
     def test_low_hp_cr_converged(self, optimizer_driver):
-        """S8 核销：≤50%HP 暴击 +8% 我方已收编（2026-10-12）→ 低血场景对方/我方 = 1.0
+        """S8 核销：≤50%HP 暴击 +8% 我方已落地（2026-10-12）→ 低血场景对方/我方 = 1.0
         （命中域两侧：满血场景不吃=原有 test_permanent_cr 比等照跑）."""
         eng, log = _make_logged(_compiled(
             _member_build("1305", lc="24001"), "imaginary",
@@ -929,7 +683,7 @@ class TestLC21037FinalVictor:
 
     def test_stacks_mode_divergence(self, optimizer_driver):
         """S9 口径差（非病）：好运暴击叠层 CD 8%×4——期望模式 is_critical 恒 false
-        层不可达（fixture 口径在案）；对方钉 4 层 CD 0.32 → 1.1394/1.085."""
+        层不可达（fixture 口径）；对方钉 4 层 CD 0.32 → 1.1394/1.085."""
         eng, log = _make_logged(_compiled(_member_build("1305", lc="21037"), "imaginary"))
         _cast(eng, "1305", "130501")
         ours = _hit_amounts(log, source="1305")[0]
@@ -1006,7 +760,7 @@ class TestLC24000FallOfAeon:
 
 
 class TestLC21012SecretVow:
-    """秘密誓心 S1（白厄）：常驻增伤 20% + HP% 比较额外 20%【已收编 2026-10-12——
+    """秘密誓心 S1（白厄）：常驻增伤 20% + HP% 比较额外 20%【已落地 2026-10-12——
     target_hp_ratio ∩ hp_of 比较 scoped；S11 核销】."""
 
     def test_permanent_dmg(self, optimizer_driver):
@@ -1025,7 +779,7 @@ class TestLC21012SecretVow:
         assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL)
 
     def test_hp_higher_converged(self, optimizer_driver):
-        """S11 核销：目标 HP%≥自身 HP% 额外 +20% 我方已收编（双方满血恒触发）
+        """S11 核销：目标 HP%≥自身 HP% 额外 +20% 我方已落地（双方满血恒触发）
         → 对方/我方 = 1.0."""
         eng, log = _make_logged(_compiled(_member_build("1408", lc="21012"), "physical"))
         _cast(eng, "1408", "140801")
@@ -1331,7 +1085,7 @@ class TestRelic105Champion:
 
 class TestRelic108Genius:
     """繁星璀璨的天才（遐蝶）：2pc 量子伤 + 4pc 穿透 10% + 量子弱点额外 10%
-    （2026-10-12 收编——has_weakness 通道① + scoped def_pen；S13 结构差核销）."""
+    （2026-10-12 落地——has_weakness 通道① + scoped def_pen；S13 结构差核销）."""
 
     def test_4pc_def_pen(self, optimizer_driver):
         eng, log = _make_logged(_compiled(
@@ -1349,7 +1103,7 @@ class TestRelic108Genius:
         assert theirs["hits"][0]["breakdown"]["defMulti"] == pytest.approx(100 / 180, rel=REL_TOL)
 
     def test_quantum_weakness_adopted(self, optimizer_driver):
-        """S13 结构差核销（2026-10-12 收编）：量子弱点额外穿透 10% 落地——我方
+        """S13 结构差核销（2026-10-12 落地）：量子弱点额外穿透 10% 落地——我方
         has_weakness + scoped def_pen 与对方 enabled 档**同值**；对方 disabled 档
         = 官方无条件段 10%（100/190），开/关档差 (100/180)/(100/190)=19/18."""
         eng, log = _make_logged(_compiled(
@@ -1364,7 +1118,7 @@ class TestRelic108Genius:
         assert theirs_off["hits"][0]["breakdown"]["defMulti"] == pytest.approx(100 / 190, rel=REL_TOL), (
             "对方关档 = 无条件段 10%")
         assert ours == pytest.approx(theirs_on["hits"][0]["damage"], rel=REL_TOL), (
-            "收编后双方同值（量子弱点 20% 档）")
+            "落地后双方同值（量子弱点 20% 档）")
         assert theirs_on["hits"][0]["damage"] / theirs_off["hits"][0]["damage"] == pytest.approx(
             19 / 18, rel=REL_TOL), "对方开/关档差 19/18"
 
@@ -1408,8 +1162,8 @@ class TestRelic111Thief:
 
 
 class TestRelic112Wastelander:
-    """盗匪荒漠的废土客（真理医生）：2pc 虚数伤 + 4pc scoped 双暴【已收编
-    2026-10-12——has_debuff/target_control_kinds；S15 核销】."""
+    """盗匪荒漠的废土客（真理医生）：2pc 虚数伤 + 4pc scoped 双暴【已落地
+    has_debuff/target_control_kinds；S15 核销】."""
 
     def test_2pc_imaginary(self, optimizer_driver):
         eng, log = _make_logged(_compiled(
@@ -1425,8 +1179,8 @@ class TestRelic112Wastelander:
         assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL)
 
     def test_debuff_cr_converged(self, optimizer_driver):
-        """S15 核销：对负面敌 CR+10% 我方已收编（2026-10-12——手挂负面件触发）
-        → 对方/我方 = 1.0（禁锢 CD+20% 同批收编，e2e 钉在案）."""
+        """S15 核销：对负面敌 CR+10% 我方已落地（2026-10-12——手挂负面件触发）
+        → 对方/我方 = 1.0（禁锢 CD+20% 同批落地，e2e 钉）."""
         eng, log = _make_logged(_compiled(
             _member_build("1305", set_id="112", pieces=4), "imaginary"))
         eng._apply_modifier(eng.state.actors["e1"], Modifier(
@@ -1469,7 +1223,7 @@ class TestRelic113Longevous:
 
 
 class TestRelic114Messenger:
-    """骇域漫游的信使（黄泉）：2pc 速度 6%（面板锚）；4pc 全队速度未拍（在案）."""
+    """骇域漫游的信使（黄泉）：2pc 速度 6%（面板锚）；4pc 全队速度未拍."""
 
     def test_2pc_spd(self, optimizer_driver):
         eng, log = _make_logged(_compiled(
@@ -1505,7 +1259,7 @@ class TestRelic120Valorous:
 
     def test_post_fua_ult(self, optimizer_driver):
         """追击后终结技增伤 36%：黑塔追击=hook deal_damage 无 on_action(follow_up)
-        （引擎通道缺口在案）——手发等价事件（wave-1 合成事件先例/120 e2e t_fua 同口径）."""
+        （引擎通道缺口）——手发等价事件（wave-1 合成事件先例/120 e2e t_fua 同口径）."""
         eng, log = _make_logged(_compiled(
             _member_build("1013", set_id="120", pieces=4), "ice"))
         eng.bus.emit("on_action", {

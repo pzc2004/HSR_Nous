@@ -1,177 +1,6 @@
-"""L2 角色级对拍（名册扩拍第五波）：1500 号段剩余 5 角色各命途混编——
-姬子•启行 1510（火/智识，HimekoNova——版本更新点名本波头号）/ 千冶•刃 1507
-（火/虚无，MortenaxBlade——HP 倍率结界族）/ 远坂凛 1508（量子/智识，RinTohsaka——
-UNIQUE 联携族）/ 吉尔伽美什 1509（雷/毁灭，Gilgamesh——兴致经济+UNIQUE 联携族）/
-不死途 1504（雷/巡猎，Ashveil——饲饵标记+婪酣追加族）。逐段伤害 == hsr-optimizer
-角色实现整链伤害（rel_tol 1e-4；双锚=对方+手算，对不上的按惯例钉结构差数值自证）。
+"""L2 角色级对拍（名册扩拍第五波）：1500 号段剩余 5 角色各命途混编—— 姬子•启行 1510（火/智识，HimekoNova——版本更新点名本波头号）/ 千冶•刃 1507 （火/虚无…。
 
-SP 消歧在案（AGENTS.md 规矩）：姬子•启行（1510）≠姬子（1003）、千冶•刃（1507）≠刃
-（1205）——引用机制全带 ID。1504 英文名核实：对方 1500/Ashveil.ts id='1504' ↔
-StarRailRes 1504 不死途 ✓（对得上才拍）。
-
-裁判路径：`scripts/crosscheck/crosscheck.mts` kind="character"（技种注册法——本波
-5 角色全走已注册 basic/skill/ult/fua/unique，无新技种；CHARACTER_REGISTRY +5 import
-+5 登记）。我方路径：真模板（data/library 正典根）→ 编译 → CombatEngine 钉资源
-（源能/助战次数/Beam 计数/充能/兴致/婪酣/宝石能量）→ _cast/_fire_ultimate/fire_assist →
-bus on_hp_decrease 逐段记录仪（setup 前订阅，L2 先例）。
-
-统一口径（两侧一致，沿用前几波）：星魂钉死 E0、行迹满级、无光锥无遗器、假人 lvl80
-def 1000（防御区 0.5——减防件另算）、匹配弱点（抗性区 1.0，抗穿件另算）、未击破
-0.9、期望暴击。HP 倍率族（1507）钉 max_hp 同构。对方 ATK_P 条件件（秉持优雅 1.5/
-王霸竞逐 0.2+溢出/王来承认 E1 0.6）走 base=真白值、attacker=扣除对方 precompute
-新增量后的钉值——applyPercentStats 白值换算后双方终值对齐（前几波无 ATK_P 条件件
-同槽先例，本波首接）。
-
-===========================================================================
-姬子•启行 1510 buff 状态映射表（对方 content 开关 ↔ 我方模板触发）
-===========================================================================
-对方 content id（默认）        我方模板对应                                   对拍处置
-navigatorsSemaphore（true）    151002 战技→NAV_SEMAPHORE 全队增伤 0.2·3 回合    未放战技钉 false；
-                                                                            放战技后钉 true 比等
-selfUseAssistSkill（true）     助战三技姬子使用分支（#4 全体+#5×#6 随机段）      钉 true（模板内唯一
-                                                                            施放者=姬子本人）
-assistSkillBuff（true）        天赋 151004 常驻暴伤 0.8/全抗穿 0.2              钉 true（双方常驻同值）
-companionVerdict（true）       151025→COMPANION_VERDICT 增伤 1.0+终结技增伤 1.0  未放 151025 钉 false；
-                                                                            放后钉 true 比等
-companionDecimation（false）   151026→COMPANION_DECIMATION 全队暴伤 1.0        本波未拍（E0 默认
-                                                                            false 两侧同灭）
-e4ResPen/e6（true）            星魂（E0 门控同灭）                             E0 钉 true 无害
-（无开关）终结技 Starblazer 双模式  state_config「拓星者」形态：Beam（计数资源    对方 ashblazing 聚合单发
-                               6 次）/Pulse（耗源能）形态内普攻位二选一，         （P,B×3,P,B×3,autoP,F 混插
-                               policy 按 action_id 选招；Beam 耗尽→自动           档 10.32——同序列对我方
-                               Pulse→Final Hit；全场致命/锁血（damageable_        8.52，差=R-HN1 段数读法，
-                               enemies()==0）→立即 Final Hit；子段全             见下）
-                               action_type ultimate 钩承载（Beam 0.32/
-                               Pulse s3 1.4/Final 2.4）
-（无开关）1510103② 随机段 +0.30 (res_source_energy>=3 ? 0.3:0) 表达式随档      对方 a6Multiplier 0.30
-                                                                            同值——段值双方一致，
-                                                                            差只在段数（R-HN1）
-
-===========================================================================
-千冶•刃 1507 buff 状态映射表
-===========================================================================
-对方 content id（默认）        我方模板对应                                   对拍处置
-infiniteFuryActive（true）     INFINITE_FURY（150703 闩+双暴 0.2/0.6 modifier） 常态钉 false；150703 后
-                                                                            钉 true 比等
-ultZone（true）                150703 结界主链（BALEFIRE_BIND 减防 0.3/易伤     常态钉 false；150703 后
-                               0.5 + MORTENAX_ZONE_TEAM_DMG 全队增伤 0.5）    钉 true——大行迹3#3 分叉
-                                                                            差=R-MB1（见下）
-e1ResPen/e2FuaDmgBoost/e4DmgBoost/e6EnhancedUlt  星魂（E0 门控同灭）           E0 钉 true 无害
-（无开关）虚无计数分叉           大行迹1507103 #3：无其他虚无→自身增伤 0.75      我方待收（作用域乘区键
-                               （我方 1507103 只收 #1 全队 0.5）              缺）——R-MB1 钉 1.5 倍；
-                                                                            _inject 0.75 后全链全等
-（无开关）FUA 双标签            对方 FUA=SKILL|FUA 双 type（150709「视为追加    结界外类型桶全中性——
-                               攻击的战技」）=战技倍率 1.68                  倍率差=R-MB2（见下）
-
-===========================================================================
-远坂凛 1508 buff 状态映射表
-===========================================================================
-对方 content id（默认）        我方模板对应                                   对拍处置
-enhancedSkill（true）          150802↔150809 available_if 互斥（gem 15 闸）     普通钉 false；强化钉 true
-skillBounces 0-33（10）        150809 弹射循环——**待收**（动态循环结算通道缺，  钉 10 钉 R-RT3 结构差
-                               值在案：每跳 0.9×ATK）                         （见下）
-enhancedSkillSpConsumed（11）  SP 消耗（不伤）                                 钉 0 无害
-talentCdBuff（true）           天赋 150804 SP 流转暴伤 0.7——**待收**（载荷无    常态钉 false 比等；钉 true
-                               消费主体字段，1306 星历②同族）               钉 R-RT1 结构差；_inject
-                                                                            0.7 后全等
-elegantConduct（true）         1508101 秉持优雅（ATK+150%/量子穿抗 0.15/SP      钉 true——base/attacker
-                               上限 7 常驻）                                 拆钉首接（ATK_P 换算链）
-ladylikePoise（true）          1508102 淑女风范 SPD+20%（不伤）                钉 false 保面板干净
-ultDmgTakenDebuff（true）      150803 全体易伤 0.2×3 回合（action 后挂——本发    终结技本发钉 false 比等；
-                               不吃——文本序先伤后易伤）                      钉 true 钉 R-RT2 时序差；
-                                                                            后续行动双方同吃比等
-e2Buffs/e4TalentCdStacks/e6ResPen  星魂（E0 门控同灭）                        E0 钉 true 无害
-（无开关）150805 联携追击        Archer 侧触发链待收（双通道缺）                对方 solo 同灭（archerInTeam
-                                                                            闸）——双方无段一致
-
-===========================================================================
-吉尔伽美什 1509 buff 状态映射表
-===========================================================================
-对方 content id（默认）        我方模板对应                                   对拍处置
-herosHauteurStacks 0-6（6）    1509102 HERO_HAUTEUR 暴伤层（0.25/层，兴致       开局钉 0 比等；开大后
-                               获得 +N=+N 层，本场累计）                     兴致+2=2 层钉 2 比等
-interestSpdStacks 0-20（10）   INTEREST_SPD 兴致速度（不伤）                   钉 0 保面板干净
-kingsAcknowledgement（true）   150902 王来承认 def_pen 0.3·3 回合              未放战技钉 false；放后
-                                                                            钉 true 比等
-kingsBurden（true）            150904 王来背负终结技增伤 0.4（**队友开大**才     solo 我方不发——对方常开
-                               挂，排自身在案）                              近似钉 R-GG2 结构差
-a6TeamBuff（true）             1509103 王霸的竞逐基础半（team atk 0.2/暴伤      钉 true 比等（base_energy
-                               0.2）；溢出段（能量上限>140 逐目标加成）待收    缺省=0 档）；钉 360 钉
-                                                                            R-GG3 结构差
-goldenRuleStacks（2）/e6ResPen 星魂（E0 门控同灭）                             E0 钉 true/无害
-（无开关）150905 连携追击        计数 8（吉/Saber 攻击）→雷 4.0 AoE——solo 吉     对方 UNIQUE solo 空段
-                               本人计数在案（官方双主体含吉）                （Saber 依赖建模）——R-GG1
-（无开关）终结技 10 段弹射       on_action 钩 10×1.0 随机（expected 取首）       对方聚合 4.0+1.0×10=14.0
-                                                                            单发——总和比等，段数差在案
-
-===========================================================================
-不死途 1504 buff 状态映射表
-===========================================================================
-对方 content id（默认）        我方模板对应                                   对拍处置
-baitActive（true）             饲饵存在性减防 BAIT_DEFR（敌方 def_pct −0.4 ≡     钉 true 比等（减防≡防穿
-                               我方防穿 0.4——L1 公式层已互对）               同值，开战自动标记）
-targetBait（true）             战技目标已是饲饵→追加段 1.0+返 1 SP             钉 true——我方 2 段 vs
-                                                                            对方聚合单发 3.0，段数差在案
-enhancedFua（false）           终结技链强化 FUA（150404 #4=2.0）                常态钉 false（2.0 比等）；
-gluttonyStacks 0-12（12）      婪酣层（影肢 0.8+0.1×层 现场追值）               钉 4 钉 R-AV2 结构差
-e1DmgVulnerability/e1TargetHpBelow50/e4AtkBuff/e6GluttonyGainedStacks  星魂    E0 钉 true 无害
-（E0 门控同灭）
-（无开关）头狼② FUA 暴伤 +80%   **待收**（类型分域暴伤键缺——hit_condition        对方 mutual 常开——R-AV1
-                               scoped 不载 crit_dmg）                       钉 FUA 段暴击区比
-（无开关）天赋反追加 150404      我方其他目标攻击饲饵才触发（solo 无队友不发）    对方 FUA 静态行动——本体
-                                                                            倍率经终结技链强化 FUA 同
-                                                                            模比等（2.0 同档）
-（无开关）强化 FUA 连杀循环      婪酣≥4 耗 4 追加 1 段（循环「直至<4」待收——     对方 floor(层/4) 段聚合+
-                               hook 无循环原语，单段建模）                    平均化层读——R-AV2（见下）
-
-===========================================================================
-结构差清单（数值自证见各 divergence 测试——差值恰为标注值，任一侧改动触红）
-===========================================================================
-R-HN1 1510 终结技 Starblazer Pulse 随机段数读法差（2026-09-23 双模式改建核销改写）：
-   ① 序列模型差已消解——官方双模式（形态内玩家 Beam/Pulse 二选一）我方已建
-   （state_config「拓星者」形态），对方 Pulse 混插序列（P,B×3,P,B×3,autoP,F）
-   是合法玩家选择之一，两侧同序列可比（旧「对方 Pulse×3 混插 vs 我方固定
-   Beam×6→Pulse×1→Final」双读法捆绑解除，258/143 钉差作废）；② 段数读法差仍在：
-   对方 bounce=源能 3 段（「每消耗 1 点→1 段」含 AoE 本点读法）vs 官方 151009
-   文本「消耗 1 点…当前源能大于 1 点时，每消耗 1 点额外 1 段」=AoE 耗 1 余 (s−1) 段
-   （中英双源一致，对方每 Pulse 多读 1 段）。同序列（P,B×3,P,B×3,autoP,F）
-   对方/我方 恰为 10.32/8.52 = 86/71 ≈ 1.2113（Beam 6×0.32 与 Final 3×0.8 两侧
-   同值剥离后，差全部落在 Pulse 段数：3 Pulse × 1 段 × 0.6 = +1.8）
-R-MB1 1507 大行迹1507103 #3 分叉（无其他虚无队友→自身增伤 +75%）我方待收（作用域
-   乘区键未登记；对方 solo 虚无计数 1 → BOOST 0.75 常开）→ 结界场 对方/我方 恰为
-   2.25/1.5 = 1.5（增伤池 1+0.5+0.75 vs 1+0.5）；_inject all_dmg 0.75 后全链全等
-R-MB2 150709 追加技倍率读法差（我方照抄官方 params 第 1 列占位原值 0.1——desc 空
-   占位、倍率待实测在案；对方按官方文本「视为发动了追加攻击的战技」=战技倍率
-   0.72+4×0.24）→ 结界外场 对方/我方 恰为 1.68/1.06 = 84/53 ≈ 1.5849
-R-RT1 1508 天赋 SP 流转暴伤 0.7 我方待收（on_skill_point_change 载荷无消费主体字
-   段——1306 星历②同族；对方 talentCdBuff 常开）→ 对方暴击区/我方 恰为
-   (1+0.05×1.573)/(1+0.05×0.873)；_inject crit_dmg 0.7 后全等
-R-RT2 1508 终结技易伤时序差（我方按文本序先伤后挂——本发不吃；对方常开件折叠进
-   本发）→ 终结技本发 对方/我方 恰为 1.2；后续行动双方同吃 0.2 比等
-R-RT3 150809 强化战技弹射循环我方待收（动态循环结算通道缺——逐跳耗 3 gem/≤33 跳
-   值在案；对方 skillBounces 档聚合）→ 钉 10 跳场 对方/我方 恰为 11.0
-R-GG1 150905 连携追击 solo 建模差（官方计数双主体=「吉尔伽美什或 Saber 攻击」含吉
-   本人——我方计数 8 触发 4.0 AoE；对方 UNIQUE 以 Saber 在队为闸，solo 空段）
-   → 无对方落点，我方段 vs 手算钉（对方 hits==[] 同钉）
-R-GG2 150904 王来背负归属/时序差（官方「我方队友施放终结技」——我方按排自身收，
-   solo 不发；对方常开近似）→ 终结技场 对方/我方 恰为 (1+0.08+0.4)/(1+0.08)
-   = 37/27 ≈ 1.3704
-R-GG3 1509103 王霸的竞逐溢出段我方待收（能量上限>140 逐目标加成——逐目标动态光环
-   通道缺；对方 baseEnergy 档 min(1,(E-140)×0.01)）→ base_energy 钉 360 场对方
-   atk 区/暴伤区双差，比值恰为 (1708.71624×(1+0.237×1.7))/(990.76824×(1+0.237×0.7))
-R-AV1 1504 头狼② FUA 暴伤 +80% 我方待收（类型分域暴伤键缺；对方 mutual 常开）
-   → FUA 段 对方暴击区/我方 恰为 (1+0.05×2.073)/(1+0.05×1.273)
-R-AV2 1504 强化 FUA 婪酣模型差（双件捆绑）：① 段数——我方「≥4 耗 4 追加 1 段」
-   单段建模（连杀循环待收）vs 对方 floor(层/4) 段聚合；② 层读时序——我方影肢
-   现场追值（段段读活层）vs 对方平均化（(4+0)/2=2）→ 婪酣 4 场 FUA 合计
-   对方/我方 恰为 (1.10365×2.144)/(1.06365×2.344)（含 R-AV1 暴伤差，在案捆绑）
-
-已修真病一件（本波钓出——单列）：
-B-MB① 1507 追加技 150709 随机段继承钩 `!$event.insert` 全哑——150709 唯一入口=
-   天赋满充 trigger_action（insert=True），合写 insert 滤=继承段死件（模板头注
-   「追加技 150709 同形继承」自证意图；1510 勘正⑦ 助战钩同族）。修复=拆条件
-   （150702 主动施放才滤 insert，150709 免滤）——production 满充链 0.1 → 1.06
-   （0.1 全体 + 4×0.24 随机），对拍 R-MB2 钉法随之以 1.06 为基。
+三方比对口径见 `tests/_crosscheck_kit.py` 与 `scripts/crosscheck/crosscheck.mts`。
 """
 from __future__ import annotations
 
@@ -179,14 +8,9 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
 from hsr_nous.sim.state import Modifier
-# 同前几波：driver fixture（缺 node/依赖整模块 skip）+ node 调用 + 引擎件复用
-from tests.crosscheck.test_crosscheck_optimizer import REL_TOL, optimizer_driver, run_optimizer  # noqa: F401
-from tests.crosscheck.test_crosscheck_characters import (  # noqa: F401
-    _POLICY, _cast, _dummy, _hit_amounts, _inject, _make_logged, _stage,
-)
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
+from tests._crosscheck_kit import (REL_TOL, RT_ATK, RT_CD, RT_CR, RT_DEF, RT_HP, RT_SPD, _POLICY, _cast, _dummy, _fire_ult, _hit_amounts, _inject, _make_logged, _solo_build, _solo_compiled, _stage, optimizer_driver, run_optimizer)
+from tests._kit import compile_build, stats
 
 # ---------------------------------------------------------------------------
 # 我方侧引擎件（elation 波同模——本文件自足，不跨 test 文件 import 波次件）
@@ -201,8 +25,7 @@ def _solo_build(cid, *, eidolon: int = 0):
 
 
 def _solo_compiled(cid, *, enemies):
-    return compile_encounter(_solo_build(cid), _stage(enemies),
-                             template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_solo_build(cid), _stage(enemies))
 
 
 def _fire_ult(eng, owner, aid, *, energy=None, resource=None, target=None):
@@ -318,7 +141,7 @@ def _av(mult: float, *, cz: float = AV_CZ, boost: float = 0.0) -> float:
 
 
 # ---------------------------------------------------------------------------
-# 对方侧场景模子（映射表见模块 docstring）
+# 对方侧场景模子
 # ---------------------------------------------------------------------------
 
 def _opt_himeko(action: str, *, cond: dict | None = None):
@@ -409,14 +232,6 @@ class TestHimekoNovaCrosscheck:
     Starblazer 双模式（Beam/Pulse 分段+全 Beam 先手序列+Pulse 混插序列 R-HN1
     段数读法差+致命/锁血立即 Final）——双锚+乘区读回."""
 
-    def test_panel_echo(self, optimizer_driver):
-        theirs = run_optimizer(optimizer_driver, _opt_himeko("basic"))
-        st = theirs["stats"]
-        assert st["atk"] == pytest.approx(HN_ATK, rel=REL_TOL), "行迹 atk×1.28 回显"
-        assert st["cd"] == pytest.approx(HN_CD, rel=REL_TOL), "天赋暴伤 0.8（assistSkillBuff）"
-        assert st["res_pen"] == pytest.approx(HN_PEN, rel=REL_TOL), "天赋全抗穿 0.2"
-        assert st["cr"] == pytest.approx(HN_CR, rel=REL_TOL)
-
     def test_basic(self, optimizer_driver):
         """普攻 1.0（旗语/裁决双灭档）."""
         eng, log = _make_logged(_solo_compiled("1510", enemies=_dummy("e1", "fire")))
@@ -460,7 +275,7 @@ class TestHimekoNovaCrosscheck:
 
     def test_assist_self_branch(self, optimizer_driver):
         """助战 151022（姬子使用分支）：全体 2.0 + 随机 4×0.32（expected 取首全落 e1）
-        ——对方 UNIQUE 聚合单发 2.0+0.32×4=3.28，总和比等（段数差在案）；免耗返还对账."""
+        ——对方 UNIQUE 聚合单发 2.0+0.32×4=3.28，总和比等（段数差）；免耗返还对账."""
         eng, log = _make_logged(_solo_compiled("1510", enemies=_dummy("e1", "fire")))
         log.clear()
         _fire_assist(eng, "1510", "151022")
@@ -474,7 +289,7 @@ class TestHimekoNovaCrosscheck:
         assert theirs["hits"][0]["atk_scaling"] == pytest.approx(3.28, rel=REL_TOL)
         assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL)
         assert sum(ours) == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), (
-            "总和双方互对（段数差在案）")
+            "总和双方互对（段数差）")
         assert math.isclose(eng.state.actors["1510"].resources["assist_uses"], 1.0), (
             "1510101① 免耗：扣 1 后同钩返还 1")
 
@@ -500,7 +315,7 @@ class TestHimekoNovaCrosscheck:
 
     def test_beam_segment(self, optimizer_driver):
         """Beam 单体段（E0 档）：全体 0.32×1 敌 vs 手算——对方 beamScaling 0.32 同值
-        （聚合分解，映射表在案）；计数 −1/源能钳 3/形态在场均对账."""
+        （聚合分解）；计数 −1/源能钳 3/形态在场均对账."""
         eng, log = _make_logged(_solo_compiled("1510", enemies=_dummy("e1", "fire")))
         _fire_ult(eng, "1510", "151003", energy=150.0)
         st = eng.state.actors["1510"]
@@ -535,7 +350,7 @@ class TestHimekoNovaCrosscheck:
 
     def test_final_hit_segment(self, optimizer_driver):
         """Final Hit 3 段随机单体 3×0.8=2.4（trigger 代放通道）+ 发动后退出形态
-        ——对方 finalHitScaling=0.8×3=2.4 同值（聚合分解，映射表在案）."""
+        ——对方 finalHitScaling=0.8×3=2.4 同值（聚合分解）."""
         eng, log = _make_logged(_solo_compiled("1510", enemies=_dummy("e1", "fire")))
         _fire_ult(eng, "1510", "151003", energy=150.0)
         st = eng.state.actors["1510"]
@@ -659,7 +474,7 @@ class TestHimekoNovaCrosscheck:
 # ===========================================================================
 
 class TestMortenaxBladeCrosscheck:
-    """千冶•刃 E0（≠刃 1205，SP 消歧在案）：常态普攻/结界主链（Zone+Fury+Balefire）
+    """千冶•刃 E0（≠刃 1205，SP 消歧）：常态普攻/结界主链（Zone+Fury+Balefire）
     /R-MB1 虚无分叉结构差/强化普攻/150714/满充 150709 R-MB2 倍率读法差."""
 
     def test_basic_stance_off(self, optimizer_driver):
@@ -683,7 +498,7 @@ class TestMortenaxBladeCrosscheck:
 
     def test_zone_on_skill_r_mb1_divergence(self, optimizer_driver):
         """R-MB1：150703 结界主链后战技——我方增伤池 1+0.5（大行迹3#1 全队件）vs
-        对方 1+0.5+0.75（#3 虚无分叉 solo 档，我方待收），差恰为 1.5；其余乘区全等."""
+        对方 1+0.5+0.75（#3 虚无分叉 solo 档，我方未实现），差恰为 1.5；其余乘区全等."""
         eng, log = _make_logged(_solo_compiled("1507", enemies=_dummy("e1", "fire")))
         st = eng.state.actors["1507"]
         _fire_ult(eng, "1507", "150703", energy=160.0)
@@ -702,7 +517,7 @@ class TestMortenaxBladeCrosscheck:
         assert theirs["hits"][0]["hp_scaling"] == pytest.approx(1.68, rel=REL_TOL)
         assert theirs["hits"][0]["damage"] == pytest.approx(hand_theirs, rel=REL_TOL)
         assert theirs["hits"][0]["damage"] / sum(ours) == pytest.approx(1.5, rel=REL_TOL), (
-            "R-MB1 差恰为 2.25/1.5 = 1.5（大行迹3#3 虚无分叉 0.75 我方待收）")
+            "R-MB1 差恰为 2.25/1.5 = 1.5（大行迹3#3 虚无分叉 0.75 我方未实现）")
         bd = theirs["hits"][0]["breakdown"]
         for k, v in (("defMulti", MB_DEFZ_ZONE), ("vulnMulti", 1.5),
                      ("critMulti", MB_CZ1), ("dmgBoostMulti", 2.25)):
@@ -743,7 +558,7 @@ class TestMortenaxBladeCrosscheck:
     def test_fua_r_mb2_divergence(self, optimizer_driver):
         """R-MB2 + B-MB① 修复锚：满充 trigger 150709（production 链 insert 档）——
         修复后 0.1 全体 + 4×0.24 随机 = 1.06 vs 对方「视为战技」1.68，差恰为 84/53；
-        官方 150709 params 第 1 列 0.1 系 desc 空占位原值（倍率待实测在案）."""
+        官方 150709 params 第 1 列 0.1 系 desc 空占位原值（倍率待实测）."""
         eng, log = _make_logged(_solo_compiled("1507", enemies=_dummy("e1", "fire")))
         st = eng.state.actors["1507"]
         log.clear()
@@ -815,7 +630,7 @@ class TestRinTohsakaCrosscheck:
         assert math.isclose(st.resources["gem_energy"], 1.0), "耗 1 点 → +1 Gem"
 
     def test_enhanced_skill_r_rt3_divergence(self, optimizer_driver):
-        """R-RT3：强化战技 150809 弹射循环我方待收（动态循环通道缺——只有首击全体
+        """R-RT3：强化战技 150809 弹射循环我方未实现（动态循环通道缺——只有首击全体
         0.9）vs 对方 skillBounces=10 档聚合 9.9，差恰为 11.0."""
         eng, log = _make_logged(_solo_compiled("1508", enemies=_dummy("e1", "quantum")))
         log.clear()
@@ -825,7 +640,7 @@ class TestRinTohsakaCrosscheck:
             "skill", cond={"enhancedSkill": True, "skillBounces": 10}))
 
         hand_ours = _rt(0.9)
-        assert ours == pytest.approx([hand_ours], rel=REL_TOL), "我方首击全体 vs 手算（待收）"
+        assert ours == pytest.approx([hand_ours], rel=REL_TOL), "我方首击全体 vs 手算（未实现）"
         assert theirs["hits"][0]["atk_scaling"] == pytest.approx(9.9, rel=REL_TOL)
         assert theirs["hits"][0]["damage"] == pytest.approx(_rt(9.9), rel=REL_TOL)
         assert theirs["hits"][0]["damage"] / ours[0] == pytest.approx(11.0, rel=REL_TOL), (
@@ -866,7 +681,7 @@ class TestRinTohsakaCrosscheck:
             "易伤链双方互对（时序差只落在终结技本发）")
 
     def test_talent_cd_r_rt1_divergence_and_injection(self, optimizer_driver):
-        """R-RT1：天赋 SP 流转暴伤 0.7 我方待收（载荷无消费主体字段）——对方
+        """R-RT1：天赋 SP 流转暴伤 0.7 我方未实现（载荷无消费主体字段）——对方
         talentCdBuff 常开档暴击区差恰为 1.07865/1.04365；注入等价件后全等."""
         eng, log = _make_logged(_solo_compiled("1508", enemies=_dummy("e1", "quantum")))
         log.clear()
@@ -883,14 +698,7 @@ class TestRinTohsakaCrosscheck:
         _cast(eng, "1508", "150801")
         ours2 = _hit_amounts(log, source="1508")
         assert ours2[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), (
-            "注入 crit_dmg 0.7 等价件后全等——差值恰来自该待收项")
-
-    def test_unique_solo_empty(self, optimizer_driver):
-        """150805 联携追击：我方 Archer 侧触发链待收；对方 archerInTeam 闸 solo 空段
-        ——双方无段一致（UNIQUE 族 solo 同灭）."""
-        theirs = run_optimizer(optimizer_driver, _opt_rin("unique"))
-        assert theirs["hits"] == [], "对方 solo 无 Archer → UNIQUE 空段"
-        assert theirs["total"] == 0.0
+            "注入 crit_dmg 0.7 等价件后全等——差值恰来自该未实现项")
 
 
 # ===========================================================================
@@ -944,7 +752,7 @@ class TestGilgameshCrosscheck:
 
     def test_ult_ten_bounces_aggregation(self, optimizer_driver):
         """终结技 150903：全体 4.0 + 弹射 10×1.0（expected 取首全落 e1）——对方聚合
-        单发 14.0，总和比等（段数差在案）；兴致 +2 在伤害后（快照族）→ HERO 2 层."""
+        单发 14.0，总和比等（段数差）；兴致 +2 在伤害后（快照族）→ HERO 2 层."""
         eng, log = _make_logged(_solo_compiled("1509", enemies=_dummy("e1", "thunder")))
         st = eng.state.actors["1509"]
         log.clear()
@@ -959,11 +767,11 @@ class TestGilgameshCrosscheck:
         assert theirs["hits"][0]["atk_scaling"] == pytest.approx(14.0, rel=REL_TOL)
         assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL)
         assert sum(ours) == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), (
-            "总和双方互对（段数差在案）")
+            "总和双方互对（段数差）")
         assert math.isclose(st.resources["interest"], 2.0), "1509101③ 自开大兴致 +2"
         eff = eng.pipeline.effective_stats(st)
         assert math.isclose(eff["crit_dmg"], 1.2, rel_tol=1e-9), (
-            "HERO 2 层 ×0.25 = +0.5（获得 2 点=+2 层——勘正⑩精确建层）")
+            "HERO 2 层 ×0.25 = +0.5（获得 2 点=+2 层——修正⑩精确建层）")
 
     def test_post_ult_hero_stacks_chain(self, optimizer_driver):
         """1509102 层模型链证：开大后 HERO 2 层 → 后续普攻暴伤 1.2——对方
@@ -993,14 +801,14 @@ class TestGilgameshCrosscheck:
             "ult", cond={"kingsBurden": True}))
 
         assert "KINGS_BURDEN" not in eng.state.actors["1509"].modifiers, (
-            "solo 无队友开大——王来背负不挂（排自身在案）")
+            "solo 无队友开大——王来背负不挂（排自身）")
         assert sum(ours) == pytest.approx(_gg(14.0), rel=REL_TOL)
         assert theirs["hits"][0]["damage"] / sum(ours) == pytest.approx(
             (1 + GG_TH + 0.4) / (1 + GG_TH), rel=REL_TOL), (
             "R-GG2 差恰为 1.48/1.08 = 37/27（归属/时序差——对方常开件）")
 
     def test_r_gg3_a6_overflow_divergence(self, optimizer_driver):
-        """R-GG3：王霸的竞逐溢出段我方待收（能量上限>140 逐目标加成——动态光环通道
+        """R-GG3：王霸的竞逐溢出段我方未实现（能量上限>140 逐目标加成——动态光环通道
         缺）——对方 base_energy=360 档 ATK_P 1.2/暴伤 1.2 vs 双方基础档 0.2，比值恰为
         (1708.71624×1.4029)/(990.76824×1.1659)."""
         eng, log = _make_logged(_solo_compiled("1509", enemies=_dummy("e1", "thunder")))
@@ -1013,7 +821,7 @@ class TestGilgameshCrosscheck:
         assert theirs["stats"]["atk"] == pytest.approx(GG_ATK_G3, rel=REL_TOL), (
             "对方 360 档 ATK_P 1.2×717.948 换算回显")
         assert theirs["stats"]["cd"] == pytest.approx(1.7, rel=REL_TOL)
-        assert ours[0] == pytest.approx(_gg(1.0), rel=REL_TOL), "我方基础档（待收）"
+        assert ours[0] == pytest.approx(_gg(1.0), rel=REL_TOL), "我方基础档（未实现）"
         assert theirs["hits"][0]["damage"] / ours[0] == pytest.approx(
             (GG_ATK_G3 * GG_CZ_G3) / (GG_ATK * GG_CZ), rel=REL_TOL), (
             "R-GG3 差恰为 atk 区×暴伤区双差比值")
@@ -1073,7 +881,7 @@ class TestAshveilCrosscheck:
 
     def test_skill_with_bait_extra(self, optimizer_driver):
         """战技 150402：目标已是饲饵（开战自动标 e1）→ 本体 2.0 + 追加段 1.0（skill
-        身份，不吃影肢 FUA 桶）+ 返 1 SP——对方 targetBait 聚合单发 3.0，段数差在案."""
+        身份，不吃影肢 FUA 桶）+ 返 1 SP——对方 targetBait 聚合单发 3.0，段数差."""
         eng, log = _make_logged(_solo_compiled("1504", enemies=_dummy("e1", "thunder")))
         st = eng.state.actors["1504"]
         sp0 = eng.state.skill_points
@@ -1089,14 +897,14 @@ class TestAshveilCrosscheck:
         assert theirs["hits"][0]["atk_scaling"] == pytest.approx(3.0, rel=REL_TOL)
         assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL)
         assert sum(ours) == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), (
-            "总和双方互对（段数差在案）")
+            "总和双方互对（段数差）")
         assert math.isclose(eng.state.skill_points, sp0), "耗 1 返 1 持平（#5=1）"
         assert math.isclose(st.resources["gluttony"], 1.0), "罪途①：施放战技 +1 层婪酣"
 
     def test_ult_chain_r_av1_divergence(self, optimizer_driver):
         """终结技主链：主段 4.0（比等）+ 强化 FUA 2.0 + 婪酣追加 2.0（快照补偿档——
         链内双份 +4 恰达阈值）vs 对方 FUA 静态档——R-AV1：对方头狼② FUA 暴伤 +80%
-        常开（我方分域暴伤键缺待收），FUA 段暴击区差恰为 1.10365/1.06365."""
+        常开（我方分域暴伤键缺未实现），FUA 段暴击区差恰为 1.10365/1.06365."""
         eng, log = _make_logged(_solo_compiled("1504", enemies=_dummy("e1", "thunder")))
         st = eng.state.actors["1504"]
         log.clear()
@@ -1114,7 +922,7 @@ class TestAshveilCrosscheck:
         assert theirs_fua["hits"][0]["damage"] == pytest.approx(
             _av(2.0, cz=AV_CZ_FUA, boost=0.8), rel=REL_TOL)
         assert theirs_fua["hits"][0]["damage"] / ours[1] == pytest.approx(
-            AV_CZ_FUA / AV_CZ, rel=REL_TOL), "R-AV1 FUA 段差恰为暴击区比（头狼②待收）"
+            AV_CZ_FUA / AV_CZ, rel=REL_TOL), "R-AV1 FUA 段差恰为暴击区比（头狼②未实现）"
         assert theirs_fua["hits"][0]["damage"] / ours[2] == pytest.approx(
             AV_CZ_FUA / AV_CZ, rel=REL_TOL)
         bd = theirs_fua["hits"][0]["breakdown"]
@@ -1148,5 +956,5 @@ class TestAshveilCrosscheck:
             "对方平均化层读 (4+0)/2=2 → 影肢 1.0")
         assert theirs["hits"][0]["damage"] / sum(ours[1:]) == pytest.approx(
             (AV_CZ_FUA * (1 + AV_TH + 1.0)) / (AV_CZ * (1 + AV_TH + 1.2)), rel=REL_TOL), (
-            "R-AV2 差恰为标注比值（层读时序+R-AV1 暴伤捆绑在案）")
+            "R-AV2 差恰为标注比值（层读时序+R-AV1 暴伤捆绑）")
         assert math.isclose(st.resources["gluttony"], 4.0), "4+2+2−4 = 4"

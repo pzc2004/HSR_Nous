@@ -1,119 +1,6 @@
-"""L4 组队级对拍（扩展④）：欢愉队三主力（火花 1501 输出 + 爻光 1502 buff 源
-+ 银狼LV.999 1506 副 C，开拓者 8009 备选）——欢愉跨角色协同首验：大吉大利跨 actor 传导
-（teammate actionModifiers 镜像挂点）/择优/耗点双触/面板归属四结构差组队层逐条核销
-（单人波 R-YG1/2/3/4 是坐实还是翻案）/三 buff 源叠一主 C 多源进池加算口径/额外阿哈时刻
-代放链逐段（火花 21 段/银狼 6 段在大吉大利场）。逐段伤害 == hsr-optimizer 组队链整链伤害
-（rel_tol 1e-4；双锚=对方+手算，对不上的按惯例钉结构差数值自证）。
+"""L4 组队级对拍（扩展④）：欢愉队三主力（火花 1501 输出 + 爻光 1502 buff 源 + 银狼LV.999 1506 副 C…。
 
-裁判路径：`scripts/crosscheck/crosscheck.mts` kind="character" + teammates 块（驱动头注
-有链路口径）——爻光 teammate 链：precomputeMutual（抗穿/凶星易伤 FullTeam 折叠进主 C
-容器）+ precomputeTeammateEffects（结界共享 teammateElationValue×0.2 ELATION 件）+
-actionModifiers（大吉大利向 directHit 行动附欢愉段：元素=攻击者、笑点=teammateCertified
-BangerStacks、择优=minElationOverride、耗点双触=consumesSkillPoints×spUsed）；火花
-teammate 链：mutual 调色盘 min(0.8, punchlineStacks×0.08) FullTeam 暴伤。我方路径：真模板
-三角色队 → 编译 → CombatEngine 钉资源（笑点队伍账直写/统发、好活当赏条目、Hidden MMR
-直写——笑点联动 MMR 经 gain 会污染，银狼场一律直写）→ _cast/_fire_ultimate → bus
-on_hp_decrease 逐段记录仪（setup 前订阅，L2 先例；大吉大利段=爻光 source+钩默认 follow_up
-类别，150220/150120/150621 段族标 elation_skill——链上按 (source, action_type) 分流）。
-
-统一口径（两侧一致，沿用单人波）：星魂钉死 E0、行迹满级、无光锥无遗器、假人 lvl80
-def 1000（防御区 0.5）、匹配弱点（抗性区 1.0——链上场按段元素源并集配多弱点）、未击破
-（0.9）、期望暴击。**三人场笑点进战=3**（每欢愉角色 +1）→ 调色盘 0.24 双方同；palette
-经 on_resource_gain 重烘件刷新（B-EL④ 后任何来源获得笑点都重烘——stat_effects 系
-应用时烘焙非懒求值，重烘钩是唯一刷新通道），池变动即时生效——银狼战技 +5 笑点场
-本体段读池 3（palette 0.24）/追加段读池 8（palette 0.64），对方双场钉法（115/120
-先例）同构。
-好活当赏：火花 60 / 爻光 90 / 银狼 60（大吉大利笑点=触发者合并值，链上=进战 20）。
-
-===========================================================================
-火花 1501 主 C 场映射表（对方 content 开关 ↔ 我方模板触发；teammates=[爻光, 银狼999]）
-===========================================================================
-对方 content id（默认）        我方模板对应                                   对拍处置
-punchlineStacks（30→3/8/11/30）阿哈笑点队伍账（调色盘 min(10)×0.08 双方同式） 按场钉池实时值
-certifiedBangerStacks（60）    好活当赏合并值（st.banger_entries）             钉 60
-enhancedBasic（false）         直播态换技能（150101↔150108 available_if 互斥）  普通普攻钉 false；
-                                                                            强化普攻钉 true（直施绕过闸，
-                                                                            e2e 先例）
-certifiedBanger（true）        好活当赏持有门（天赋附伤段）                     钉 true
-atkToElation（true）           1501101 ATK 转化（ATK 640<2000 → +0）           钉 true（两侧同灭）
-punchlineCritDmg（true）       1501103 每笑点全队暴伤 8% 上限 80%（palette      钉 true（池 3→0.24
-                               重烘 replace——懒求值读活池）                   双方同值）
-engagementFarmingStacks（0）   150109 #4/#5 倍率提高——待收（R-SP1 在案）        钉 0（不触双触歧义）
-爻光 teammate 链（_tm_yaoguang 映射见单人波，teammateElationValue 钉 0.1=     结界钉 false（1a/1b/1c）；
-  爻光无条件件面板/teammateCertifiedBangerStacks=触发者 CB）                    true 见组合场 3a
-银狼999 teammate 链（e1Vulnerability/e6ResPen） 星魂门控（E0 同灭）              teammateDefaults 原样
-
-===========================================================================
-银狼LV.999 1506 主 C 场映射表（teammates=[爻光, 火花]）
-===========================================================================
-对方 content id（默认）        我方模板对应                                   对拍处置
-godmodePlayer（false）         Godmode Player 状态（150603 进状态——MMR 60     常态钉 false；godmode 场
-                               扣空+1506103 +20）                            实打进入后钉 true
-hiddenMmr 0-300（120）         Hidden MMR（CR 转模 stat_exprs——笑点联动       钉 120 直写；战技场
-                               经 gain 会污染，一律直写）                     钉 115（#2=5 联动后
-                                                                            =120 对轴——双场钉法）
-certifiedBangerStacks（60）    好活当赏合并值（天赋追加/大吉大利笑点）           钉 60
-punchlineStacks（30→3/8/30）   阿哈笑点队伍账（150621 段=池实时值）             按场钉池实时值（直写）
-spdToElation（true）           1506101 SPD 转化（spd 119<160 → +0）            钉 true（两侧同灭）
-e1Vulnerability/e4PunchlineBoost/e6Merrymake/e6ResPen  星魂（E0 门控同灭）     E0 钉 true 无害
-火花 teammate 链（punchlineStacks/e1PunchlineResPen/punchlineCritDmg）         调色盘钉池实时值（3/8）
-
-===========================================================================
-开拓者 8009 备选场映射表（teammates=[爻光, 火花]）
-===========================================================================
-ultCdBuff（true，teammate 链） 800903 指定队友暴伤 +50%·3 回合（ally_single   3b：指定火花双方
-                               目标=$event.target；对方 SingleTarget 落主 C）  比等（CD 池 +0.5）；
-                                                                            5：战技耗点双触核销
-certifiedBangerStacks（60→80） 好活当赏合并值（战技 #2=+20 发放后钩序——      钉 60（天赋追加）/
-                               大吉大利读发放后 80，单人波先例）               80（大吉大利）
-
-===========================================================================
-结构差清单（数值自证见各 divergence 断言——差值恰为标注值，任一侧改动触红）
-===========================================================================
-单人波 R-YG 族组队层核销（本波逐条复钉——结论：**R-YG1/3/4 坐实，R-YG2 翻案**）：
-R-YG1 ~~大吉大利欢愉度择优半件~~ **已收官（2026-10-11——`elation_of` 宿主 + hook
-   `elation` 覆写槽落地：我方 max(elation_of(触发者), 爻光) 与对方 minElationOverride
-   同语义同值）→ 火花场（0.28>0.1）双方同取 0.28（1a/1b/1c 复钉）；银狼场（0.1=0.1）
-   择优无差不变；组合场结界共享后（0.30 双方同取——3a 复钉）；链上火花触发场（4a 复钉）；
-   残差只剩 R-YG4 面板归属差（暴击面板仍归伤害源爻光）
-R-YG2 大吉大利对欢愉技触发——**翻案（单人波误诊）**：对方 elationHitSchema 默认
-   directHit=true（hitDefinitionBuilder.ts:63），大吉大利对欢愉技/强化普攻/链上代放
-   双方均触发，触发面同构（对方=行动含 directHit 段即附；我方=目标为敌 on_action 即
-   触——自伤/自体技（150620）双方同不触发）。单人波「对方 directHit 门不触发」系误诊：
-   该波断言只剥我方段比对方 hits[0]，未察对方 hits[1] 同有大吉大利（本波 1c/2c/2d/
-   4a/4b 五处实证：对方 [聚合段, 大吉大利] 双段全建）。撤销后大吉大利残差只剩
-   R-YG1 择优 × R-YG4 面板 × ~~R-YG3 双触~~（R-YG3 已收官，2026-09-23）两因子
-~~R-YG3 大吉大利耗战技点额外触发~~ **已收官（2026-09-23——on_action 载荷
-   sp_consumed 槽落地，第二钩 `$event.sp_consumed > 0` 双触两段独立结算；对方
-   倍率 ×2 聚合——段数差 D6 族总和一致）→ 残差只剩 R-YG4 面板比**（银狼 150602
-   战技 2b 复钉、8009 战技三人场 5 复钉——palette 随天赋 +3 笑点池 3/6 双场钉法）
-R-YG4 大吉大利面板归属（我方 hook 源恒爻光=爻光暴击面板；对方段附在主 C 行动=主 C
-   暴击面板——官方择优子句蕴含默认攻击者面板，对方建模更贴字面）→ 逐场比值钉死
-   （1a/1b/2a/2b/2c/2d/3a/3b/4a/4b/5；palette 辐射两侧同落——爻光盘同样吃火花调色盘，
-   双人波在案）；唯一双方全等实例=爻光自触（对方段附自己行动=自己面板——4a 钉）
-组合场多源进池（3a）：结界共享（ELATION +0.02）/终结技抗穿（RES_PEN +0.2）/凶星低语
-   （VULN +0.16）/调色盘（CD +0.8）四源各进各池全加算——普攻段双方全等（无 D7 族
-   加算/乘算近似显形；E0 场 final_dmg_boost 池空，R-SW1 已收官见 2c/2d）
-链上段序（4a/4b）：代放序=参演编号升序（爻光 116→火花 144→银狼 999——凶星低语由爻光
-   代放先挂，其后各段全吃 1.16）；大吉大利非 Godmode 链 2 段（150620 自体目标双方同
-   不触发）/Godmode 链 3 段（4b）
-R-SW1 ~~银狼 150608 增伤档/E6 增笑域偏差~~ **已收官（2026-10-11——行动域隔离落地：
-   hit_condition 件读 decl_action_type 字段，本体「basic」声明段才命中、追加/150621/
-   盲盒出集；官方「强化普攻期间」域与对方 mmrDmgMultiplier 建模对齐）→ 2c/2d/4b
-   追加/150621 双方互对（旧 ×1.3 域偏差核销）
-
-已修真病两件（本波钓出——小修笔误级，单列）：
-B-EL④ 火花调色盘重烘 actor 过滤窄（模板级）：1501103 on_resource_gain 钩旧条件
-   `$event.actor=='1501'`——笑点=队伍账（21.3），任何来源获得都应重烘（银狼 150604
-   MMR 联动「不判 actor」同先例）；旧过滤在组队层漏烘（爻光战技 +3/终结技 +5 进池
-   后 palette 停更在旧值——3a 场 palette 0.24 vs 对方 0.8 钓出）。fixture 条件删
-   actor 过滤（单人场行为不变——单人池增益全来自 1501 自身）。
-B-EL⑤ 额外阿哈覆写锚只认字面 "res_punchline"（引擎级）：hooks.py 特判字符串等值，
-   复合表达式（150621 punchline_source "res_punchline*(1+res__e4_pl_mult)" 族）与
-   钩条件（1506102 阈值判定）在额外阿哈时刻读活池而非锚定 20——1506 模板在案㈡
-   「引擎侧待修已上报」兑现：engine._res_ns 的 res_punchline 改读
-   _aha_pool_override（「覆写的是池本身，凡读池处同锚」——4b 链上 150621 读 20
-   对拍锚；常规阿哈/非代放场行为不变——override None 走原路）。
+三方比对口径见 `tests/_crosscheck_kit.py` 与 `scripts/crosscheck/crosscheck.mts`。
 """
 from __future__ import annotations
 
@@ -121,19 +8,8 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-# 同前几波：driver fixture（缺 node/依赖整模块 skip）+ node 调用 + 引擎件复用
-from tests.crosscheck.test_crosscheck_optimizer import REL_TOL, optimizer_driver, run_optimizer  # noqa: F401
-from tests.crosscheck.test_crosscheck_characters import (  # noqa: F401
-    _POLICY, _cast, _hit_amounts, _make_logged, _stage,
-)
-from tests.crosscheck.test_crosscheck_elation import (  # noqa: F401
-    SP_ATK, SP_CR, SP_CD, SP_EL, SW_ATK, SW_CR, SW_CD, SW_EL,
-    TB_ATK, TB_CR, TB_CD, YG_CR, YG_CD, YG_EL,
-    _el, _fire_ult, _opt_silver_wolf, _opt_sparxie, _opt_tb, _opt_yaoguang,
-    _pin_banger, _pin_pool_gain, _sw_cr, _tm_yaoguang,
-)
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
+from tests._crosscheck_kit import (REL_TOL, SP_ATK, SP_CD, SP_CR, SP_EL, SW_ATK, SW_CD, SW_EL, TB_ATK, TB_CD, TB_CR, YG_CD, YG_CR, YG_EL, _POLICY, _cast, _el, _fire_ult_elation, _hit_amounts, _make_logged, _opt_silver_wolf, _opt_sparxie, _opt_tb, _opt_yaoguang, _pin_banger, _pin_pool_gain, _stage, _sw_cr, _tm_yaoguang, optimizer_driver, run_optimizer)
+from tests._kit import cast, compile_build, stats
 
 # ---------------------------------------------------------------------------
 # 口径常数（两侧钉死；fixture 终审值同单人波——三人场唯一变量=调色盘随池）
@@ -195,8 +71,7 @@ def _trio_build(main: str):
 
 def _trio_compiled(main: str, *, weaknesses=None):
     w = weaknesses or [_MAIN_ELEM[main]]
-    return compile_encounter(_trio_build(main), _stage(_team_dummy(*w)),
-                             template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_trio_build(main), _stage(_team_dummy(*w)))
 
 
 def _mixed_compiled(main: str, others: list, *, weaknesses=None):
@@ -204,8 +79,7 @@ def _mixed_compiled(main: str, others: list, *, weaknesses=None):
     team = [{"character_template": main, "level": 80}]
     team += [{"character_template": cid, "level": 80} for cid in others]
     w = weaknesses or [_MAIN_ELEM[main]]
-    return compile_encounter({"build": {"team": team, "policy": _POLICY}},
-                             _stage(_team_dummy(*w)), template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build({"build": {"team": team, "policy": _POLICY}}, _stage(_team_dummy(*w)))
 
 
 def _pin_trio_banger(eng):
@@ -219,7 +93,7 @@ def _enter_godmode(eng, mmr_after: float):
     """实打进入 Godmode（MMR 60 扣空 + 1506103 +20）后直写 MMR 定档（单人波 helper 同形）."""
     st = eng.state.actors["1506"]
     eng._gain_resource(st, "hidden_mmr", 60.0)
-    _fire_ult(eng, "1506", "150603", resource=("hidden_mmr", 60.0))
+    _fire_ult_elation(eng, "1506", "150603", resource=("hidden_mmr", 60.0))
     assert math.isclose(st.resources["_godmode"], 1.0)
     st.resources["hidden_mmr"] = mmr_after
     return st
@@ -239,7 +113,7 @@ def _skill_hits(log, source: str):
 
 
 # ---------------------------------------------------------------------------
-# 对方侧场景模子（teammates 块；映射表见模块 docstring）
+# 对方侧场景模子（teammates 块；见模块 docstring）
 # ---------------------------------------------------------------------------
 
 def _tm_sparxie(**cond):
@@ -382,7 +256,7 @@ class TestYaoguangToSparxie:
         assert theirs["hits"][0]["punchline_stacks"] == 30
         assert theirs["hits"][0]["damage"] == pytest.approx(hand21, rel=REL_TOL)
         assert sum(ours) == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), (
-            "21 段总和双方互对（段数差在案）")
+            "21 段总和双方互对（段数差）")
         hand_boon_mine = _el(0.2, 60, _cz_yg(30), el=SP_EL)
         assert boon == pytest.approx([hand_boon_mine], rel=REL_TOL), (
             "我方大吉大利（择优取火花 0.28——R-YG1 收官；palette 0.8 辐射爻光盘）vs 手算")
@@ -444,7 +318,7 @@ class TestYaoguangToSilverWolf:
 
     def test_skill_double_proc_ryg3(self, optimizer_driver):
         """银狼战技 150602（耗 1 点）：R-YG3——对方 consumesSkillPoints+spUsed=1 →
-        大吉大利 ×2（0.4 聚合）；我方待收④单触 0.2 → 恰为 2.0 × R-YG4 面板比。
+        大吉大利 ×2（0.4 聚合）；我方未实现④单触 0.2 → 恰为 2.0 × R-YG4 面板比。
         钩序=笑点发放（#2=5 → MMR 115→120、池 3→8 palette 0.64）在先追加在后——
         本体段读 115/池 3、追加段读 120/池 8，对方双场钉法（140709 先例）."""
         eng, log = _make_logged(_trio_compiled("1506"))
@@ -580,7 +454,7 @@ class TestTripleBuffCombo:
         显形）；大吉大利 R-YG1 收官（择优双方同取 0.30）后 R-YG4' 单因子钉."""
         eng, log = _make_logged(_trio_compiled("1501"))
         _cast(eng, "1502", "150202")          # 结界（池 +3 → 6）
-        _fire_ult(eng, "1502", "150203", energy=180.0)
+        _fire_ult_elation(eng, "1502", "150203", energy=180.0)
         # 终结技链：抗穿先挂 → 额外阿哈代放（凶星低语经链上 150220 挂上；池 +5 → 11）
         _pin_trio_banger(eng)
         eng.state.actors["1506"].resources["hidden_mmr"] = 120.0
@@ -640,9 +514,8 @@ class TestTripleBuffCombo:
             {"character_template": "8009", "level": 80},
             {"character_template": "1502", "level": 80},
         ], "policy": _POLICY}}
-        eng, log = _make_logged(compile_encounter(
-            build, _stage(_team_dummy("fire")), template_roots=TEST_TEMPLATE_ROOTS))
-        _fire_ult(eng, "8009", "800903", energy=160.0, target="1501")
+        eng, log = _make_logged(compile_build(build, _stage(_team_dummy("fire"))))
+        _fire_ult_elation(eng, "8009", "800903", energy=160.0, target="1501")
         # 终结技链：暴伤先挂（指定火花）+ 分支 A 代放 800920（日志清后不进比对）+ 池 +5 → 8
         _pin_banger(eng, "1501", 60.0)
         _pin_banger(eng, "1502", 90.0)
@@ -703,7 +576,7 @@ class TestAhaExtraChain:
         _pin_banger(eng, "1502", 90.0)        # 爻光持好活当赏（大吉大利门）
         assert math.isclose(eng.state.punchline, 3.0)
         log.clear()
-        _fire_ult(eng, "1502", "150203", energy=180.0)
+        _fire_ult_elation(eng, "1502", "150203", energy=180.0)
 
         ours_yg = _skill_hits(log, "1502")
         ours_sp = _skill_hits(log, "1501")
@@ -743,7 +616,7 @@ class TestAhaExtraChain:
             "火花代放 21 段（覆写 20——段段读 _aha_pool_override）vs 手算")
         assert theirs_sp["hits"][0]["damage"] == pytest.approx(hand_sp, rel=REL_TOL)
         assert sum(ours_sp) == pytest.approx(theirs_sp["hits"][0]["damage"], rel=REL_TOL), (
-            "火花代放 21 段总和双方互对（段数差在案）")
+            "火花代放 21 段总和双方互对（段数差）")
         assert theirs_sp["hits"][0]["punchline_stacks"] == 20, (
             "对方覆写 20（getYaoguangAhaPunchlineValue 读爻光 teammate 链开关）")
 
@@ -768,7 +641,7 @@ class TestAhaExtraChain:
             _cz_sp(8) / _cz_yg(8), rel=REL_TOL), (
             "火花触发大吉大利差=R-YG4 暴击区比（R-YG1 收官择优因子消去——链上场复钉）")
         assert math.isclose(eng.state.punchline, 8.0), (
-            "额外时刻固定 20 不耗池（3+5=8——官方文本在案）")
+            "额外时刻固定 20 不耗池（3+5=8——官方文本）")
         for cid, want in (("1501", 40.0), ("1502", 110.0), ("1506", 40.0)):
             assert math.isclose(
                 eng._resource_value(eng.state.actors[cid], "certified_banger"), want), (
@@ -785,7 +658,7 @@ class TestAhaExtraChain:
         _enter_godmode(eng, 120.0)
         _pin_banger(eng, "1502", 90.0)
         log.clear()
-        _fire_ult(eng, "1502", "150203", energy=180.0)
+        _fire_ult_elation(eng, "1502", "150203", energy=180.0)
 
         ours_sw = _skill_hits(log, "1506")
         boon = _boon_hits(log)

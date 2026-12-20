@@ -1,21 +1,10 @@
-"""对拍：hsr-optimizer TS 伤害计算器 vs 我方 SettlementPipeline.
+"""对拍：hsr-optimizer TS 伤害计算器 vs 我方 SettlementPipeline. 裁判：`external/hsr-optimizer` 的 CritDamageFunction / BreakDa…。
 
-裁判：`external/hsr-optimizer` 的 CritDamageFunction / BreakDamageFunction /
-SuperBreakDamageFunction / ElationDamageFunction / DotDamageFunction，
-经 `scripts/crosscheck/crosscheck.mts` 驱动（rolldown 打包成 dist/crosscheck.mjs 后 node 执行）。
-同一场景两边各算一次，rel_tol=1e-4 比对；各伤害类别乘区同步做节点级比对。
-真实结构差（击破韧性除数已结案为单位差；超击破增伤池/欢愉增伤池/对方 DoT tick 专槽等
-单边槽位）不测相等——钉"差值恰为记录值"的 divergence 测试，任一侧改动触红。
-
-环境兜底：缺 node 或缺 optimizer 依赖时整模块 skip（不判红）。
+三方比对口径见 `tests/_crosscheck_kit.py` 与 `scripts/crosscheck/crosscheck.mts`。
 """
 from __future__ import annotations
 
-import json
 import math
-import shutil
-import subprocess
-from pathlib import Path
 from typing import Any, Dict
 
 import pytest
@@ -25,38 +14,8 @@ from hsr_nous.sim.state import ActorState, Modifier
 from hsr_nous.sim_schema.action import Action
 from hsr_nous.sim_schema.actor import Actor, StatBlock
 
-REL_TOL = 1e-4
 
 
-def _require_optimizer_driver() -> Path:
-    """确保驱动 bundle 存在（源码更新则重打）；仅缺环境才 skip，构建失败上抛.
-
-    单一来源：构建逻辑=oracle_report.ensure_driver（Windows 可执行入口解析在
-    其 rolldown_cmd——.bin 无扩展名 shim 是 POSIX 脚本，Windows 直 exec 即
-    OSError，2026-10-17 全量回归 660 errors 根因）。
-    """
-    from hsr_nous.ops.annotator.oracle_report import ensure_driver
-    if shutil.which("node") is None:
-        pytest.skip("node 不可用，跳过 optimizer 对拍")
-    driver = ensure_driver()
-    if driver is None:
-        pytest.skip("external/hsr-optimizer 依赖未安装（无 rolldown），跳过对拍")
-    return driver
-
-
-@pytest.fixture(scope="session")
-def optimizer_driver() -> Path:
-    return _require_optimizer_driver()
-
-
-def run_optimizer(driver: Path, scenario: Dict[str, Any]) -> Dict[str, Any]:
-    """node 子进程跑驱动，拿 {damage, breakdown}."""
-    proc = subprocess.run(
-        ["node", str(driver)],
-        input=json.dumps(scenario), capture_output=True, text=True, check=True,
-        encoding="utf-8", errors="replace",
-    )
-    return json.loads(proc.stdout)
 
 
 # ---------------------------------------------------------------------------
@@ -552,26 +511,8 @@ class TestDotKnownDivergence:
 # 多目标/多段（v0.9 扩展）：我方引擎结算路径 vs optimizer 逐发之和
 # ---------------------------------------------------------------------------
 
-from hsr_nous.sim.engine import CombatEngine  # noqa: E402
-from hsr_nous.sim.policy_api import ScriptedPolicy  # noqa: E402
-from hsr_nous.sim_schema.encounter import Encounter, TerminationConfig  # noqa: E402
 
-
-def _engine_damage(action: Action, n_enemies: int = 2) -> float:
-    """我方引擎层：atk=2000 crit(0.5,1.0) spd=150 打 n 个默认假人，一动总伤."""
-    attacker = Actor(actor_id="atk", name="攻", level=80,
-                     stats=StatBlock(atk=2000, spd=150, hp=3000, max_energy=100,
-                                     crit_rate=0.5, crit_dmg=1.0))
-    dummies = [Actor(actor_id=f"e{i}", name=f"敌{i}", actor_type="monster", level=80,
-                     stats=StatBlock(hp=1e9, spd=100, max_toughness=9999, weakness=["thunder"]))
-               for i in range(n_enemies)]
-    enc = Encounter(encounter_id="t", name="t", actors=[attacker] + dummies,
-                    termination=TerminationConfig(mode="fixed_av", max_action_value=70.0))
-    eng = CombatEngine(enc, actions_by_actor={"atk": [action]},
-                       policy=ScriptedPolicy(rotation=["basic"]), mode=MODE_EXPECTED,
-                       initial_sp=10, initial_energy_ratio=0.0)
-    eng.setup()
-    return eng.run().total_damage
+from tests._crosscheck_kit import REL_TOL, _engine_damage, optimizer_driver, run_optimizer
 
 
 class TestMultiTargetCrosscheck:

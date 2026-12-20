@@ -1,105 +1,13 @@
-"""L3 装备级对拍·遗器词条波（2026-09-23，扩展④）：driver 场景扩
-equipment.relics 词条块（主词条满级值 + 副词条 roll 数 × 高档值，两侧同构——对方
-c.a 直喂同值，镜像 calculateRelicStats；我方 build_compiler apply_relics 汇总词条池
-→ RELIC_{actor} 初始 modifier 通道，与行迹/套装同通道）后，三个代表性 build 试点：
+"""L3 装备级对拍·遗器词条波（2026-09-23，扩展④）：driver 场景扩 equipment.relics 词条块（主词条满级值 + 副词条 roll 数 × 高档值，两侧同构——对方 c.a 直喂同值…。
 
-① 记忆 HP 队（昔涟 1415 带 HP% 遗器——「遗器 HP% 进忆灵生命」链路灯：德谬歌生命
-   随遗器 HP% 涨，双方一致；遐蝶 1407 带 HP% 遗器——本人生命倍率段对拍 + 死龙
-   34000 常量对照（遗器不动死龙，双方同））；
-② 标准输出 build（真理医生 1305 双暴/攻击遗器——面板+伤害双方一致）；
-③ 击破 build（流萤 1310 击破特攻遗器——BE 进击破/超击破链）。
-
-统一口径（两侧一致，沿用前几波）：星魂钉死 E0、行迹满级、无光锥、假人 lvl80
-def 1000（防御区 0.5）、匹配弱点（抗性区 1.0）、未击破（0.9）、期望暴击。
-**词条口径**：attacker.* 钉死面板 = 白值+行迹——**不含套装件/词条**（套装走
-relic_sets 原生通道、词条走 equipment.relics → c.a，与我方「词条池经 RELIC 初始
-modifier 通道」同构）；面板断言 = 对方 stats/entity_stats 回显 vs 我方
-effective_stats，伤害断言 = 逐段 rel_tol 1e-4（双锚=对方+手算）。
-
-===========================================================================
-遗器词条 harness 映射表（场景槽 ↔ 两侧通道）
-===========================================================================
-场景 equipment.relics   对方通道                                  我方通道
-{slot}: {main, subs}    calculateRelicStats 镜像——c.a[BasicKey]  build_compiler.apply_relics
-  main=词条 id（满级值）  直加（optimizerWorker.ts:251 原序：套装   汇总词条池（flat/pct/dmg_
-  subs={id: roll 数}      基础件后、setBasic 前，同容器加算）；     全键）→ RELIC_{actor}
-                        pct 键落 *_P 经 c→x 差额镜像按白值换算     初始 modifier（与行迹/套装
-                        （差额捕获 caAtk/caHp/... 与 entity 0     同通道，引擎按白值口径
-                        共用——忆灵/pet 镜像基数同读）             结算——不烘焙防双重计）
-值表 RELIC_AFFIX_MAIN/SUB rulebook relic_affixes 同值镜像            rulebook relic_affixes
-（driver 头注「遗器词条口径」） （5★ 满级主词条+高档副词条）        （pipeline StarRailRes 镜像，
-                                                                    doc_lint 词条镜像闸看守）
-忆灵生命链              忆灵白值 = scaling×(钉死+c.a 差额) + flat  德谬歌 = 白值×(1+HP_P 池)
-                        （≡ c.a 终值——transferBaseStats 与         活同步（池 = 行迹+套装+词条
-                        calculateMemospriteBaseStats 同读 c.a）     modifier 全源——B-RL① 修复）
-
-===========================================================================
-各 build 装备映射表（对方条件开关 ↔ 我方模板 hooks；词条两侧同槽同值）
-===========================================================================
-① 昔涟 1415（冰，记忆）5 件 pct-only（head flat HP 由 R-RL1 另钉）：
-  113 莳者×2（hands+body）  2pc 生命+12%（双方 p2c/套装初始 modifier 同通道）；
-                            4pc 受击叠 CR 不装（无受击场双方同 0——valueLongevousDisciple 钉 0）
-  302 仙舟×2（sphere+rope） 2pc 生命+12% + spd≥120 全队攻+8%（双方 dyn 件同档——
-                            词条 spd 110+25.032=135.032 过线，atk 面板回显互对）
-  119 铁骑×1（feet）        单件无套（inert 对照——套装计数两侧各自通道）
-  涟漪态（141503 首开）     双方 HP+24%/CR+50%/结界真伤 24%——对方 memoTalent/TRUE_DMG
-                            乘区 vs 我方 modifier/追加段（总和比等，R-CY1 收口口径）
-①b 遐蝶 1407（量子，记忆）：113×2 + 119/302/303 单件——2pc 生命+12% 唯一套效；
-  spdBuff（倒置的火炬 HP≥50% → spd_pct 0.4，满血场双方同挂）对面板无伤害消费。
-② 真理医生 1305（虚数，巡猎）：116×2 + 102×2 + 301×2——攻+36% 三 2pc
-  （301 spd≥120 档双方同灭：spd 103）；116 4pc dot 穿透不装（valuePrisonerInDeepConfinement
-  钉 0 无害——pieces=2 本就不调 p4x）。
-③ 流萤 1310（火，毁灭）：119×2 + 118×2（BE+32%）+ 303/304 单件；
-  完全燃烧（state_config：spd+60/α BE+0.25）双方同档；BE≥150% 转化 100% 双方同档。
-
-===========================================================================
-结构差清单（数值自证见各 divergence 测试——差值恰为标注值，任一侧改动触红）
-===========================================================================
-R-RL1 德谬歌 flat HP 词条——对方忆灵白值 = scaling×钉死面板（含 flat）vs 我方
-   白值×(1+HP_P 池)（flat 无镜像通道——「忆灵白值=忆师白值」KQM 口径不含 flat，
-   flat 是否随迁无实测/社区定论，待实测）→ 钉 head flat HP 705.6：
-   对方/我方 恰为 1 + 705.6/DEM_HP（昔涟本人面板两侧同含 flat——只差忆灵）。
-R-FF1（沿用 test_crosscheck_legacy_1300 在案）：流萤击破场超击破——对方击破易伤
-   1.2（我方终结技易伤窗口待收）→ 对方/我方 恰为 1.2。
-
-已修真病两件（本波钓出——单列）：
-B-RL① 遗器词条烘焙污染 L1.5 白值基数 + pct 池不可见——apply_relics 旧把词条按
-   白值×val/flat 直接烘焙进 stats：① flat 烘焙使引擎 Layer 1.5 的基数
-   getattr(st, base_stat) 含 flat → flat × pct cross 项双重计（实证：真理医生
-   hands flat 352.8 + atk_pct 池 1.6768——白值+flat 后 ×(1+池) 得 3022.0 vs
-   正确 2430.4，虚高 24.4%）；② pct 烘焙同理，且 modifier 池是 pct 池暴露
-   （stat_of 读口）唯一通道——烘焙使遗器 HP% 对德谬歌镜像不可见（HEAD 1a1fe5c
-   声称已修的「遗器 HP% 进忆灵生命」实证从未真过：昔涟 +43.2% HP% → 德谬歌
-   1872.10 纹丝不动）。修复：词条全键（flat/pct/dmg_）改 RELIC_{actor} 初始
-   modifier 通道（与行迹/套装同通道，引擎按白值口径结算——单一 pct 源时与烘焙式
-   等价，多源时唯一正确）；连带修复 _merge_relic_sets 的
-   modifiers_by_actor[actor_id] = mods 赋值抹列（RELIC 词条件先于套装件入列被
-   整体覆盖——成套时词条件静默消失，单件时幸存）。
-B-RL② driver 忆灵/pet 面板镜像基数只读钉死面板——真实管线 scaling×c.a 终值
-   （含套装件/词条），driver 忆灵扩拍时无装备先例写成 scaling×钉死值 → 遗器
-   HP% 进忆灵生命对方侧断路（本波试点才会踩到）。修复：镜像挪 c→x 差额后，
-   基数 = 钉死+c.a 差额（pet 同改——transferBaseStats SelfAndPet 段同读 c.a 终值）；
-   无装备存量场景零行为差（c.a 全 0 时基数=钉死值，逐字节一致）。
-B-RL③ 召唤继承读白值漏词条 + 面板视角双计——summon_actor 继承直读
-   actor.stats 白值：词条 modifier 通道化后白值不含词条 → 德谬歌 crit 漏遗器
-   副词条（0.55/0.873 vs 应 0.6148/1.0026）； naive 改 effective 又双计
-   （昔涟天赋 all_dmg 0.2 天赋经 aura 辐射+继承双计成 0.4、长夜 E2 暴伤
-   +0.4 经忆灵侧件+继承双计——行迹/星魂件在忆灵侧有专门通道，本就不走继承）。
-   修复：_gear_panel = 白值 + 遗器归并件（source_kind="relic" 的 RELIC 词条件+
-   套装初始件，剔除 team_scope 光环，_skip_aura），行迹/星魂件不进面板；
-   无遗器件时回退白值直读（存量零行为差）。
+三方比对口径见 `tests/_crosscheck_kit.py` 与 `scripts/crosscheck/crosscheck.mts`。
 """
 from __future__ import annotations
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-# 同前几波：driver fixture（缺 node/依赖整模块 skip）+ node 调用 + 引擎件复用
-from tests.crosscheck.test_crosscheck_optimizer import REL_TOL, optimizer_driver, run_optimizer  # noqa: F401
-from tests.crosscheck.test_crosscheck_characters import (  # noqa: F401
-    _POLICY, _cast, _dummy, _hit_amounts, _make_logged, _stage,
-)
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
+from tests._crosscheck_kit import (CA_CR, CA_HP, CA_Q, CY_ATK, REL_TOL, RT_ATK, RT_CD, RT_CR, RT_DEF, RT_HP, RT_SPD, RT_TRACE_ATK_PCT, _POLICY, _cast, _compiled, _dummy, _fire_ult, _hit_amounts, _make_logged, _member_build, _opt, _opt_castorice, _stage, optimizer_driver, run_optimizer)
+from tests._kit import compile_build, stats
 
 # ---------------------------------------------------------------------------
 # 词条值（rulebook relic_affixes——driver RELIC_AFFIX_MAIN/SUB 同值镜像；对拍数值闸看守）
@@ -123,8 +31,7 @@ def _member_build(template: str, relics: dict):
 
 
 def _compiled(build, element: str, enemies=None):
-    return compile_encounter(build, _stage(enemies or _dummy("e1", element)),
-                             template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(build, _stage(enemies or _dummy("e1", element)))
 
 
 def _fire_ult(eng, owner, aid, *, energy=None, resource=None):
@@ -281,7 +188,7 @@ class TestCyreneHpBuild:
         assert theirs["hits"][0]["hp_scaling"] == pytest.approx(1.2, rel=REL_TOL), (
             "对方聚合 0.6×(1+1)（odeToEgoExtraBounces=1）")
         assert sum(ice) + sum(true) == pytest.approx(
-            theirs["hits"][0]["damage"], rel=REL_TOL), "总和双方互对（段数差在案）"
+            theirs["hits"][0]["damage"], rel=REL_TOL), "总和双方互对（段数差）"
 
 
 class TestRelicFlatHpDivergence:
@@ -538,7 +445,7 @@ class TestFireflyBreakBuild:
 
     def test_combustion_skill_be_conversion(self, optimizer_driver):
         """完全燃烧强化战技：主 2.0 + BE 转换段 0.2×min(BE,3.6)=0.42188 双段 vs 对方
-        折叠 2.42188 单发（段数差在案总和互对）；BE 2.1094/spd 169 面板双方同值."""
+        折叠 2.42188 单发（段数差总和互对）；BE 2.1094/spd 169 面板双方同值."""
         eng, log = _make_logged(_compiled(_member_build("1310", FF_RELICS), "fire"))
         _enter_combustion(eng)
         log.clear()
@@ -553,7 +460,7 @@ class TestFireflyBreakBuild:
         z = 0.5 * 0.9 * FF_CZ * (1 + FF_ELE)
         assert ours == pytest.approx(
             [2.0 * FF_ATK * z, 0.2 * FF_BE_COMB * FF_ATK * z], rel=REL_TOL), (
-            "我方主段+BE 转换段（对方折叠单发——段数差在案）vs 手算")
+            "我方主段+BE 转换段（对方折叠单发——段数差）vs 手算")
         assert sum(ours) == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), (
             "总和双方互对")
 
@@ -570,7 +477,7 @@ class TestFireflyBreakBuild:
         e1.toughness = 15.0
         log.clear()
         _cast(eng, "1310", "1131009")                # 植弱+45 削韧首发即破
-        assert e1.broken, "强战 30×1.5=45 ≥15 首发即破（B-FF③ 削韧勘正）"
+        assert e1.broken, "强战 30×1.5=45 ≥15 首发即破（B-FF③ 削韧修正）"
         _cast(eng, "1310", "1131009")                # 已击破 → 超击破
         hits = [e["amount"] for e in log
                 if e.get("reason") == "hit" and e.get("source") == "1310"]
@@ -597,6 +504,6 @@ class TestFireflyBreakBuild:
             (2.0 + 0.2 * FF_BE_COMB) * FF_ATK * z1, rel=REL_TOL), "对方折叠直伤 vs 手算"
         sb_theirs = theirs["hits"][1]
         assert sb_theirs["breakdown"]["vulnMulti"] == pytest.approx(1.2, rel=REL_TOL), (
-            "对方击破易伤 1.2（我方终结技易伤窗口待收——R-FF1 在案）")
+            "对方击破易伤 1.2（我方终结技易伤窗口未实现——R-FF1 ）")
         assert sb_theirs["damage"] / breaks[1] == pytest.approx(1.2, rel=REL_TOL), (
             "R-FF1 结构差恰为 1.2")

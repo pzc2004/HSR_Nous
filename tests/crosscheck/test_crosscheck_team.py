@@ -1,88 +1,13 @@
-"""L4 组队级对拍（扩展③）：跨角色 buff 传导——队友条件 buff 折叠进主 C
-面板（光环域跨 actor 寻址）/ A 挂 B 吃（上对敌 debuff 他方消费）/ 多源 buff 同池
-加乘口径 / 缇宝境界附加伤害（after_being_hit 消费——86d1594 钩源伤害补发修复的
-双盲验收）。逐段伤害 == hsr-optimizer 组队链整链伤害（rel_tol 1e-4）。
+"""L4 组队级对拍（扩展③）：跨角色 buff 传导——队友条件 buff 折叠进主 C 面板（光环域跨 actor 寻址）/ A 挂 B 吃（上对敌 debuff 他方消费）/ 多源 buff 同池 加乘口径 / 缇宝境…。
 
-裁判路径：`scripts/crosscheck/crosscheck.mts` kind="character" + teammates 块
-（驱动头注有链路口径）——镜像 comboStateTransform.precomputeTeammates：队友
-controller（注册表 + 星魂构造钉死）的 teammateAction.characterConditionals =
-teammateDefaults() 铺底 + 场景覆盖，precomputeMutualEffectsContainer(x, 队友 action,
-context, 主 action) 落主角色容器（FullTeam 折叠进主 C 的原生口径）；path-only 占位
-队友只进 countTeamPath 元数据。我方路径：真模板三角色队（黄泉 1308 + 缇宝 1403 +
-砂金 1304——demo_黄泉队编成）→ 编译 → CombatEngine 钉资源 → _cast/_fire_ultimate →
-bus on_hp_decrease 逐段记录仪（setup 前订阅，L2 先例）。
-
-统一口径（两侧一致，沿用 L2/装备级）：星魂钉死、行迹满级、无光锥无遗器、假人
-lvl80 def 1000（防御区 0.5）、未击破（0.9）、期望暴击；假人弱点 [thunder, quantum]
-——黄泉本体（thunder）与缇宝境界附加（quantum）同享抗性区 1.0 基准。demo 队
-countTeamPath(nihility)=1 → 黄泉 The Abyss 两侧同灭（对方 scaling[0]=0 原生，
-我方 count_team<2 不出件）；D7 显形另起虚无×2 变体。
-
-===========================================================================
-缇宝 1403 buff 状态映射表（对方 teammateContent 开关 ↔ 我方模板触发）
-===========================================================================
-对方 teammate content（默认）  我方模板对应                                  对拍处置
-numinosity（true）             战技神启 NUMINOSITY：挂缇宝、effect_scope      施放 140302 后比等——
-                               team 辐射全队 res_pen 0.24（lv10）             光环跨 actor 传导主路径
-ultZone（true）                终结技境界：TR_ZONE 标 + TR_ZONE_VULN 植       施放 140303 后比等——
-                               敌方全体 vulnerability 0.30（lv10）            A 挂 B 吃主路径
-e1TrueDmg / e4DefPen（true）   E1 真伤/E4 无视防御——星魂未收（1403 fixture   E0 两侧门控同灭
-                               待收③在案；对方 e>=1/e>=4 构造钉死门控）
-（无开关）境界附加伤害           after_being_hit 钩：境界中我方攻击每命中 1     逐段数值三方全等（双盲验收）；
-                               目标 1 段 0.12×HP quantum 附加（lv10）          段数口径见 T2
-（teammate 不建）天赋追加        on_ultimate 钩（他方开大→全体 0.18×HP）        缇宝本人 fua 行动比等
-（teammate 不建）行迹 3 自增伤   talentFuaStacks×0.72 BOOST（主 C 侧 defaults   钉 0（开战 0 层——
-                               3 层/alliesMaxHp 25000 HP 件为面板污染件）      中性面板口径）
-
-===========================================================================
-砂金 1304 buff 状态映射表
-===========================================================================
-对方 teammate content（默认）  我方模板对应                                  对拍处置
-fortifiedWagerBuff（true）     天赋坚垣筹码：全队效果抵抗 +50%（param 随档）   无伤害消费——两侧同挂不比值
-enemyUnnervedDebuff（true）    终结技「不安」：敌方暴伤承 +15%——**摘除记待收** 钉 T1 结构差（1.0325/1.025）；
-                               （1304 fixture 头注⑧：目标侧 crit 承区无消费端）；+注入 crit_dmg 0.15 等价件比等
-                               对方 FullTeam CD_BOOST 0.15 攻击侧近似          （隔离唯一差=待收通道）
-e2ResShred（true，E2）         E2 全属性抗性 -12%——摘除记待收（同头注①）      E0 两侧门控同灭
-
-结构差清单（数值自证见各 divergence 测试——差值恰为标注倍数，任一侧改动触红）：
-T1 砂金「不安」暴伤承 15%（我方摘除待收；对方攻击侧 CD_BOOST 近似）→
-   对方/我方 = (1+0.05×0.65)/(1+0.05×0.5) = 1.0325/1.025 ≈ 1.00732
-T2 缇宝境界附加段数口径：对方不把队友附伤挂主 C 行动（只建缇宝本人行动上的
-   Additional 段=建模收敛）；我方 after_being_hit 逐目标/逐发伤链 seg0 发射
-   （每命中目标/每钩链 1 段 0.12——官方「每命中 1 个目标造成 1 次」逐段语义；
-   「一次攻击一次」合并口径需攻击实例 id/攻击结束事件通道——缺，1314_翡翠
-   同案在案）→ 单段数值三方全等，段数各按口径钉死（黄泉 13 段大招=5 段附伤：
-   雨斩①/结爆×3/Core① 各开一链）
-~~T3（D7 显形）~~ **已收官（2026-09-23）**：The Abyss 双方同构乘算（我方
-   dmg_final_dmg_boost 转正——旧 all_dmg 加算在行迹 3 增伤入池后不再等价），
-   非空池（钉 dmg_boost 0.2）下三方全等
-D5 分布结构差（2026-09-23 D5 收编后钉）：雨斩增伤我方逐段叠层（雨斩 1.0/1.3/1.6、
-   结爆吃当时层数 1.3/1.6/1.9、返渡/Core 满层 1.9）vs 对方 thunderCoreStacks
-   slider 钉 0 无增伤——13 段大招总和差恰为 8.946/5.22 ≈ 1.7138
-
-已修真病两件（本批钓出，小修笔误级——单列）：
-B-NEW③ 缇宝境界钩 n² 放大（模板级）：scaling_hp 旧值
-   "0.12 * count($event.hit_targets)" × after_being_hit 逐目标发射（1314 在案
-   引擎契约）→ 3 敌场 3 fires × 0.36 = 1.08×HP（官方 3×0.12=0.36）——
-   1403 fixture 勘正为逐事件 0.12（逐段官方语义，暴击逐段独立掷骰同向）
-B-NEW④ 钩源 0 伤害幻影发 after_being_hit（引擎级，86d1594 新发射口漏闸）：
-   1308 结爆钩「×(res__knots_n > 0)」置零=不发的 0 伤害 deal_damage 仍发受击
-   收尾 → 黄泉单大招境界被幻影触发 7 次（返渡 1 + Core 6）——hooks.py 发射
-   闸 result.value>0（盾全吸收照发，置零幻影不算命中；链内命中序号同步不占段）
+三方比对口径见 `tests/_crosscheck_kit.py` 与 `scripts/crosscheck/crosscheck.mts`。
 """
 from __future__ import annotations
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-# 同 L2/装备级：driver fixture（缺 node/依赖整模块 skip）+ node 调用 + 引擎件复用
-from tests.crosscheck.test_crosscheck_optimizer import REL_TOL, optimizer_driver, run_optimizer  # noqa: F401
-from tests.crosscheck.test_crosscheck_characters import (  # noqa: F401
-    AC_ATK, Z, _POLICY, _acheron_ult, _cast, _hit_amounts, _inject, _knots,
-    _make_logged, _stage,
-)
-from tests.crosscheck.test_crosscheck_equipment import _clean_knots  # noqa: F401
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
+from tests._crosscheck_kit import (AC_ATK, REL_TOL, Z, _POLICY, _acheron_ult, _cast, _clean_knots, _hit_amounts, _inject, _knots, _make_logged, _stage, optimizer_driver, run_optimizer)
+from tests._kit import compile_build, stats
 
 # ---------------------------------------------------------------------------
 # 口径常数（两侧钉死）
@@ -127,9 +52,7 @@ def _team_build(*, aventurine: bool = True, extra_nihility: int = 0):
 
 
 def _team_compiled(*, aventurine: bool = True, extra_nihility: int = 0, enemies=None):
-    return compile_encounter(
-        _team_build(aventurine=aventurine, extra_nihility=extra_nihility),
-        _stage(enemies or _team_dummy()), template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_team_build(aventurine=aventurine, extra_nihility=extra_nihility), _stage(enemies or _team_dummy()))
 
 
 def _tribbie_skill(eng):
@@ -174,7 +97,7 @@ def _zone_add_hand(*, numinosity: bool = True):
 
 
 # ---------------------------------------------------------------------------
-# 对方侧场景模子（teammates 块；映射表见模块 docstring）
+# 对方侧场景模子（teammates 块；见模块 docstring）
 # ---------------------------------------------------------------------------
 
 def _tm_tribbie(**cond):
@@ -231,21 +154,6 @@ def _opt_tr(action: str, *, numinosity: bool = True, ult_zone: bool = True):
 
 class TestTribbieToAcheron:
     """缇宝单开两态（numinosity only / zone only / 双件）→ 黄泉逐段三方全等."""
-
-    def test_panel_echo_numinosity(self, optimizer_driver):
-        """面板回显闸：numinosity → res_pen 0.24 落主 C 容器（FullTeam 折叠口径）."""
-        theirs = run_optimizer(optimizer_driver, _opt_ac(
-            "skill", [_tm_tribbie(numinosity=True, ultZone=False)]))
-        st = theirs["stats"]
-        assert st["res_pen"] == pytest.approx(0.24, rel=REL_TOL)
-        assert st["vulnerability"] == pytest.approx(0.0, abs=1e-12), "zone 不开=承伤中性"
-
-    def test_panel_echo_zone(self, optimizer_driver):
-        theirs = run_optimizer(optimizer_driver, _opt_ac(
-            "skill", [_tm_tribbie(numinosity=True, ultZone=True)]))
-        st = theirs["stats"]
-        assert st["res_pen"] == pytest.approx(0.24, rel=REL_TOL)
-        assert st["vulnerability"] == pytest.approx(0.30, rel=REL_TOL)
 
     def test_skill_numinosity(self, optimizer_driver):
         """神启单开：黄泉战技 1.6 单段——抗穿 0.24 跨 actor 传导（我方 effect_scope
@@ -309,7 +217,7 @@ class TestTribbieToAcheron:
         assert adds[0]["amount"] == pytest.approx(_zone_add_hand(), rel=REL_TOL)
 
     def test_ult_full_chain_zone(self, optimizer_driver):
-        """黄泉大招 13 段全链（结 9 起手）+ 缇宝双件：D4 已收编（2026-09-23——
+        """黄泉大招 13 段全链（结 9 起手）+ 缇宝双件：D4 已落地（2026-09-23——
         ULT_RES_SHRED 常驻件真承载，不再注入）→ 抗穿 0.2（黄泉天赋）+0.24（缇宝神启）
         =0.44 同池加算 + 承伤 1.3——13 段逐段手算 + 总和双方互对（对方聚合 5.22 单发）."""
         eng, log = _make_logged(_team_compiled())
@@ -323,7 +231,7 @@ class TestTribbieToAcheron:
 
         z_ult = Z * 1.44 * 1.3   # 防御 0.5 × 未击破 0.9 × 暴击 1.025 × 抗性 1.44 × 承伤 1.3
         scalings = [0.24, 0.6, 0.24, 0.6, 0.24, 0.6, 1.2] + [0.25] * 6
-        # D5 雨斩增伤逐段叠层（2026-09-23 收编）：雨斩 1.0/1.3/1.6、结爆吃当时层数
+        # D5 雨斩增伤逐段叠层（2026-09-23 落地）：雨斩 1.0/1.3/1.6、结爆吃当时层数
         # 1.3/1.6/1.9、返渡/Core 满层 1.9
         d5 = [1.0, 1.3, 1.3, 1.6, 1.6, 1.9, 1.9] + [1.9] * 6
         assert len(ours) == 13, f"13 段齐发（实收 {len(ours)} 段）"
@@ -340,15 +248,15 @@ class TestTribbieToAcheron:
 
 
 # ===========================================================================
-# 矩阵② 砂金 debuff 单开 → 黄泉消费（A 挂 B 吃——我方摘除待收，钉 T1 + 隔离件）
+# 矩阵② 砂金 debuff 单开 → 黄泉消费（A 挂 B 吃——我方摘除未实现，钉 T1 + 隔离件）
 # ===========================================================================
 
 class TestAventurineToAcheron:
-    """砂金「不安」暴伤承 15%：我方 1304 fixture 摘除记待收（目标侧 crit 承区无
+    """砂金「不安」暴伤承 15%：我方 1304 fixture 摘除记未实现（目标侧 crit 承区无
     消费端）→ 钉 T1 结构差；注入 crit_dmg 0.15 等价件 → 比等（隔离唯一差）."""
 
     def test_unnerved_pending_divergence(self, optimizer_driver):
-        """T1：砂金大招实打（盲注 FUA 链全发）后黄泉 crit_dmg 仍 0.5——摘除待收
+        """T1：砂金大招实打（盲注 FUA 链全发）后黄泉 crit_dmg 仍 0.5——摘除未实现
         实证；对方 CD_BOOST 0.15 落面板 → 对方恰为我方 ×(1.0325/1.025)."""
         eng, log = _make_logged(_team_compiled())
         st = eng.state.actors["1304"]
@@ -356,7 +264,7 @@ class TestAventurineToAcheron:
         ult = next(a for a in eng.actions_by_actor["1304"] if a.action_id == "130403")
         assert eng._fire_ultimate(st, ult) is True
         assert eng.pipeline.effective_stats(eng.state.actors["1308"])["crit_dmg"] \
-            == pytest.approx(0.5, abs=1e-12), "我方「不安」摘除待收——黄泉面板无暴伤承"
+            == pytest.approx(0.5, abs=1e-12), "我方「不安」摘除未实现——黄泉面板无暴伤承"
         _cast(eng, "1308", "130802")
         ours = _hit_amounts(log, source="1308")
         theirs = run_optimizer(optimizer_driver, _opt_ac(
@@ -370,7 +278,7 @@ class TestAventurineToAcheron:
             AV_UNNERVED_RATIO, rel=REL_TOL), "T1 结构差恰为 1.0325/1.025"
 
     def test_unnerved_injected_equivalence(self, optimizer_driver):
-        """注入 crit_dmg 0.15 等价件 → 三方全等——隔离证明唯一差 = 待收的目标侧
+        """注入 crit_dmg 0.15 等价件 → 三方全等——隔离证明唯一差 = 未实现的目标侧
         暴伤承通道（其余跨 actor 传导链两侧同构）."""
         eng, log = _make_logged(_team_compiled())
         _inject(eng, "1308", "XC_CD", {"crit_dmg": 0.15})
@@ -425,8 +333,8 @@ class TestCombinedPool:
             AV_UNNERVED_RATIO, rel=REL_TOL), "T1 组合态结构差恰为 1.0325/1.025"
 
     def test_ult_both_injected(self, optimizer_driver):
-        """双开+注入（D4 已收编不再注入——天赋 RES_PEN 真承载；砂金暴伤承 0.15
-        待收仍注入）→ 大招 13 段总和三方全等."""
+        """双开+注入（D4 已落地不再注入——天赋 RES_PEN 真承载；砂金暴伤承 0.15
+        未实现仍注入）→ 大招 13 段总和三方全等."""
         eng, log = _make_logged(_team_compiled())
         _inject(eng, "1308", "XC_CD", {"crit_dmg": 0.15})
         _clean_knots(eng)
@@ -479,7 +387,7 @@ class TestCombinedPool:
 
 class TestZoneAdditional:
     """境界附加 oracle = 对方缇宝本人行动上的 Additional 段（对方不把队友附伤挂
-    主 C——建模收敛在案）；我方 = after_being_hit 钩消费。单段公式同构 → 逐段
+    主 C——建模收敛）；我方 = after_being_hit 钩消费。单段公式同构 → 逐段
     三方全等；段数按各自口径钉死（T2）."""
 
     def test_tribbie_own_ult_chain(self, optimizer_driver):

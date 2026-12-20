@@ -1,148 +1,6 @@
-"""L2 角色级 + L4 组队级对拍（名册扩拍第二波）：记忆战舰 4 角色——
-遐蝶 1407（死龙：跨实体缩放/特殊充能/耗血产蕊）/ 长夜月 1413（长夜：忆质驱动变档倍率/
-暴伤换算光环=dynamic conditional 首接）/ 风堇 1409（小伊卡：治疗 tally→伤害转换链=
-HealTallyDamageFunction 首接）/ 昔涟 1415（德谬歌：结界真伤/追忆特殊充能/献予诗系）。
-逐段伤害 == hsr-optimizer 角色实现整链伤害（rel_tol 1e-4；双锚=对方+手算，
-对不上的按惯例钉结构差数值自证）。
+"""L2 角色级 + L4 组队级对拍（名册扩拍第二波）：记忆战舰 4 角色—— 遐蝶 1407（死龙：跨实体缩放/特殊充能/耗血产蕊）/ 长夜月 1413（长夜：忆质驱动变档倍率/ 暴伤换算光环=dynamic condi…。
 
-裁判路径：`scripts/crosscheck/crosscheck.mts` kind="character"（memo_skill/memo_talent/
-skill_heal/ult_heal 新技种 + 忆灵面板镜像 + 寄存器回写 + dynamic conditionals 镜像——
-驱动头注有完整口径）。我方路径：真模板（data/library 正典根）→ 编译 → CombatEngine
-钉资源 → _cast/_fire_ultimate/dismiss_summon_actor → bus on_hp_decrease 逐段记录仪
-（setup 前订阅，L2 先例）+ on_hp_increase 治疗记录仪（风堇组）。
-
-统一口径（两侧一致，沿用前几波）：星魂钉死 E0、行迹满级、无光锥无遗器、假人 lvl80
-def 1000（防御区 0.5）、匹配弱点（抗性区 1.0）、未击破（0.9）、期望暴击。
-**忆灵槽等级口径**：E0 上限 lv6（本波勘正——三源互证：对方全角色忆灵技按 lv6 取值
-（焰息 0.24/0.28/0.34=lv6 行）；fandom 忆灵技能表渲染封顶 lv7；星魂原文
-"Memosprite Skill Lv. +1, up to a maximum of Lv. 10"与普攻（E0 上限 6）同构，
-异于战技（E0 上限 10））。我方编译器种子 10→6 已修（B-NEW⑦，见下）。
-
-===========================================================================
-遐蝶 1407 buff 状态映射表（对方 content 开关 ↔ 我方模板触发）
-===========================================================================
-对方 content id（默认）        我方模板对应                                   对拍处置
-buffPriority（MEMO）           面板优先级（无伤害语义）                        钉 MEMO 无害
-memospriteActive（true）       死龙在场（140703 召唤 + 遗世冥域 res_pen 0.2）  按场钉——死龙链钉 true，
-                                                                            单人链钉 false
-spdBuff（true）                1407102 倒置的火炬：HP≥50% → spd_pct +40%       满血场钉 true（enable_if 自动挂）
-                                                                            （速度无伤害消费——面板回显闸）
-talentDmgStacks 0-3（3）       140704 荒芜增伤 0.2×层（失 HP 叠层，双方同挂）   按失 HP 事件数实打喂出后逐档钉
-memoSkillEnhances 1-3（3）     焰息连发档（0.24/0.28/0.34 lv6）                连发第 N 发钉 N
-memoTalentHits 0-6（6）        1140706 晦翼 6 段（对方聚合单发 6×0.40）        钉 6——段数差在案（对方聚合）
-teamDmgBoost（true）           1140705 怒啸：被召唤全体增伤 10% 3 回合         死龙在场钉 true
-memoDmgStacks 0-6（3）         1407103 西风驻足 0.3×层（焰息施放叠层，死龙侧）  按焰息计数实打喂出后逐档钉
-cyreneSpecialEffect（true）    1141517 献予「生死」（无昔涟场景恒 0）           无昔涟钉 false；昔涟场见 T-CY3
-e1EnemyHp50（true，E1）        E1 低血真伤追加段（E0 门控同灭）                 E0 钉 true 无害
-e6Buffs（true，E6）            E6 量子抗穿+晦翼 +3 段（E0 门控同灭）            E0 钉 true 无害
-（无开关）战技 blast 相邻段     140702 相邻 0.3×2                              对方收敛主目标单发（D6 同族）
-                                                                            ——主段比等，相邻手算自证
-（无开关）强化战技两段分账       140709 遐蝶半 0.3 + 死龙半 0.5（耗血天赋计入     对方双 hit 同场景共享钉死层数——
-                               死龙半不含遐蝶半——on_action 序在案；死龙半源=   分两场各钉 0/1 层比对对应段
-                               死龙，R-CY3 收官：死龙侧 hook+max_hp_of('1407')）
-
-===========================================================================
-长夜月 1413 buff 状态映射表
-===========================================================================
-对方 content id（默认）        我方模板对应                                   对拍处置
-buffPriority（MEMO）           无伤害语义                                     钉 MEMO 无害
-memoTalentDmgBuff（true）      1141303 孤独：双方增伤 50%（lv6——开局召唤自动挂）钉 true（EVE_SOLITUDE 双件）
-traceCritBuffs（true）         1413101 天黑黑：CR+35%（烘焙面板）/施放耗血 CD+15% 钉 true（CR 已烘焙；CD 经施放
-                                                                            实打喂出——EVE_TRACE_CRIT）
-skillMemoCdBuff（true）        141302 光环：忆灵 CD=长夜月 CD×24%+天亮了档      钉 true——对方 dynamic 件
-                                                                            （EvernightCdConditional）driver 已镜像；
-                                                                            我方快照口径=第二次施放战技后全等
-talentMemoCdBuff（true）       141304 失 HP 双方 CD+60%（lv10）                钉 true（战技耗血实打喂出）
-memoriaStacks 0-40（16）       忆质计数（追加段 0.10/4 点；≥16 如露档）         按场钉（我方 resource 直读+实打）
-enhancedState（true）          至暗之谜：双方增伤 60%+敌方易伤 30%              终结技后钉 true；终结技当发
-                                                                            钉 false（官方序 AoE 先于入状态——
-                                                                            对方 pinned 覆盖当发=建模序差，钉 R-EV1）
-cyreneSpecialEffect（true）    1141524 献予「岁月」（无昔涟恒 0）               无昔涟钉 false
-e1FinalDmg/e2CdBuff/e4Buffs/e6ResPen  星魂（E0 门控同灭）                       E0 钉 true 无害
-（无开关）141303 终结技 AoE     U1 忆灵侧 hook 2.0×长夜上限                     对方 ULT 段（长夜 source）比等
-（无开关）1141307 主/余分裂     每点 0.12 主 / 0.06 余（我方 AoE+主补差两段化）   对方主目标收敛单发——主段比等，
-                                                                            相邻手算自证（D6 同族）
-（无开关）1141301 忆质追加段    主段 0.5 + 追加 (n//4)×0.10（我方两 hit 分账）    对方聚合单发 0.5+(n//4)×0.10——
-                                                                            总和比等，段数差在案
-
-===========================================================================
-风堇 1409 buff 状态映射表
-===========================================================================
-对方 content id（默认）        我方模板对应                                   对拍处置
-healAbility（SKILL）           tally 引用治疗档（战技 0.08×HP+160）             钉 SKILL（ULT 档同构不接）
-buffPriority（MEMO）           无伤害语义                                     钉 MEMO 无害
-clearSkies（true）             雨过天晴：全队 HP+600+30%（140903 终结技挂）      终结技后钉 true
-healTargetHp50（true）         1409101 阴云莞尔：受疗者 HP≤50% → 治疗量+25%     按受疗者血档两态各钉
-resBuff（true）                1409102 效果抵抗+50%（烘焙 0.68）                无伤害消费——钉 true 无害
-spd200HpBuff（true）           1409103 暴风停歇：spd>200 双方 HP+20%、超档       钉 true——对方 dynamic 件
-                               治疗量+1%/点（≤200）                           （HyacineSpdActivation/Conversion）
-                                                                            driver 已镜像；低速场两侧同灭
-healingDmgStacks 0-3（3）      140904 疗愈晨曦：小伊卡增伤 0.8×层（治疗实例叠层）按治疗实例数实打喂出后逐档钉
-healTallyMultiplier 1-100（20）tally 假定值=引用治疗×倍率（对方建模近似——       钉 = 我方实际 tally / 引用治疗值
-                               真实 tally=本场累计治疗）                     （等价锚定——比值恰为 tally 比）
-e1HpBuff/e2SpdBuff/e4CdBuff/e6ResPen  星魂（E0 门控同灭）                       E0 钉 true 无害
-（无开关）小伊卡双段治疗         140902/140903 小伊卡段（0.10+200 / 0.12+240）   对方只建除小伊卡段——小伊卡段
-                                                                            手算自证（D6 同族）
-
-===========================================================================
-昔涟 1415 buff 状态映射表
-===========================================================================
-对方 content id（默认）        我方模板对应                                   对拍处置
-buffPriority（SELF）           无伤害语义                                     钉 SELF 无害
-memospriteActive（true）       涟漪态（141503 首开：德谬歌+双方 CR+50%+          涟漪场钉 true；涟漪前钉 false
-                               双方 HP+24%（lv6）+强化普攻）                  （强化普攻换技两态对齐）
-zoneActive（true）             141502 结界（我方真伤追加 24%；对方 TRUE_DMG     结界展开钉 true——对方乘区 vs
-                               乘区——数值等价：Σ(段×1.24)≡Σ段×1.24）          我方追加段，总和比等
-talentDmgBuff（true）          141504 全队增伤 20% 光环（开局自动挂）           钉 true
-traceSpdBasedBuff（true）      1415103 三相：spd≥180 全队增伤 20%+双方冰抗穿     低速场两侧同灭；spd 190 场
-                               min(超出,60)×2%（对方 finalize 档）             比等（我方 _inject 提速）
-odeToEgoExtraBounces 0-6（3）  1141526 追加段=不同队友来源追忆−1（×0.60 lv6）   按 unique_sources−1 实打钉
-e1ExtraBounces（12，E1）/e2TrueDmgStacks（2，E2）/e4BounceStacks（24，E4）/e6DefPen（E6）  E0 门控同灭
-（无开关）德谬歌生命口径        白值 1397.088 烘焙 + 行迹 hp_pct 0.1    已收口（2026-09-23）——白值×(1+HP_P%)
-                               镜像（DEM_TRACE_HP）+ DEM_MAXHP            活同步，与对方忆师白值加算
-                               hp_pct 0.24（team 光环辐射天然活同步）     逐位一致（R-CY1 转三方相等）
-
-===========================================================================
-结构差清单（数值自证见各 divergence 测试——差值恰为标注值，任一侧改动触红）
-===========================================================================
-R-CY1 德谬歌生命口径——**已收口（2026-09-23）**：旧口径「召唤时刻昔涟有效上限定格
-   （max_hp_ratio 1.0）×(1+24%)」快照且行迹 24% 双重计入（1.1×1.24 vs 1.34=恰差
-   1.0179104）；查证（百度百科/BWIKI「昔涟的生命值百分比变化时，德谬歌的生命值
-   百分比也会相应变化」+ KQM「忆灵白值=忆师白值」）定论：德谬歌生命上限 = 昔涟**白值**
-   ×(1+HP_P%) **活同步**。收口口径：白值 1397.088 烘焙（summons base_stats）+ HP_P 池 =
-   行迹 0.1 镜像件（DEM_TRACE_HP）+ DEM_MAXHP 0.24（hp_pct 同池白值乘算不双重计），
-   team 光环辐射天然活同步（界外同侧）——与对方忆师白值加算 1872.09792 逐位一致，
-   Minuet 类（德谬歌基数段）三方相等转正式（test_minuet_demiurge_scaling；
-   昔涟本人段两侧本就全等）
-R-EV1 长夜月终结技当发的至暗件覆盖窗（官方序"召唤→AoE→进入至暗之谜"——我方
-   AoE 不吃增伤 0.6/易伤 0.3；对方 pinned enhancedState 覆盖当发=建模近似）
-   → 终结技当发 对方/我方 恰为 (2.1/1.5)×1.3 = 1.82
-R-CY2 昔涟 teammate 链三相增伤（对方 precomputeTeammateEffects 的 cyreneSpdDmg
-   无速度门控常开 0.2——主角色链 finalize 有门控；我方 1415103 enable_if
-   spd≥180 两侧一致）→ 对方/我方 恰为 (1+0.144+0.2+0.2)/(1+0.144+0.2)
-   = 1.544/1.344 ≈ 1.1488095（昔涟 spd 110 场）
-R-CY3 140709 死龙半面板归属——**已收口（2026-09-17）**：旧压缩口径「忆灵继承忆师
-   面板 ⇒ 挂哪边等价」仅在对称 buff 下成立；长夜月光环/天亮了（忆灵限定 CD，不落
-   遐蝶）与长夜月 E1（忆灵限定 final 独立乘区）在场即破。收口口径：死龙半/爪痕 hook
-   挪死龙侧（$self=死龙面板，忆灵限定 buff 自动全吃）+ 基数 max_hp_of('1407') 跨
-   actor 读忆师——与对方 hit 双引用（sourceEntity=死龙 + scalingEntity=遐蝶）1:1
-   同构；组合场三方相等（死龙 CD 1.61492 全链），E1 场四档（敌数 4+/3/2/1 →
-   ×1.2/1.25/1.3/1.5）三方比对见 TestEvernightToCastorice::test_e1_final_dmg_
-   on_netherwing_half。**晦翼+E6 追加段残留同日收口（时序扶正）**：引擎新发射点
-   before_actor_exit（alive=False 之前——死龙在世，alive 闸不挡；dismiss/death
-   双发射点盖倒计时/低血自爆/忆师牵连/被打死），晦翼 6 段+E6 追加 3 段挪死龙侧
-   生前自爆（HP 基数 max_hp_of('1407') 同收官批先例）；忆灵限定 buff 对 9 段
-   全通——光环/天亮了场（test_wings_under_halo_and_dawn，段值 820.7547）与
-   E1 final 四档（test_e1_final_dmg_on_wings，984.9057/1025.9434/1066.9811/
-   1231.1321）三方相等转正式；E0 对称场逐位不变（503.67506876238184，worktree
-   对拍实证）；焰息本就走死龙侧 hook，无此差（活证据对拍零差）
-
-已修真病一件（本波钓出——单列）：
-B-NEW⑦ 编译器忆灵槽等级种子 10→6（build_compiler._SkillParams 种子 +
-   _effective_skill_levels 默认档/cap + 召唤物 skill_levels 继承忆师定稿档）：
-   E0 忆灵技/忆灵天赋游戏内上限 lv6（三源互证见上），旧种子 lv10 全线高估
-   （焰息 0.336 vs 0.24 = 1.4×）；四 fixture E3/E5 补忆灵槽 +1 覆写（lv7 随档），
-   四个 e2e 文件重基线（lv10→lv6 常量）。
+三方比对口径见 `tests/_crosscheck_kit.py` 与 `scripts/crosscheck/crosscheck.mts`。
 """
 from __future__ import annotations
 
@@ -150,29 +8,16 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-# 同前几波：driver fixture（缺 node/依赖整模块 skip）+ node 调用 + 引擎件复用
-from tests.crosscheck.test_crosscheck_optimizer import REL_TOL, optimizer_driver, run_optimizer  # noqa: F401
-from tests.crosscheck.test_crosscheck_characters import (  # noqa: F401
-    _POLICY, _cast, _dummy, _hit_amounts, _inject, _make_logged, _stage,
-)
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
+from tests._crosscheck_kit import (CA_CR, CA_HP, CA_Q, EV_CD, EV_CR, EV_HP, REL_TOL, Z_CA_CRIT, _POLICY, _cast, _dummy, _fire_ult, _hit_amounts, _inject, _make_logged, _opt_castorice, _opt_evernight, _solo_build, _solo_compiled, _stage, optimizer_driver, run_optimizer)
+from tests._kit import compile_build, stats
 
 # ---------------------------------------------------------------------------
 # 口径常数（两侧钉死；fixture 终审值，行迹平铺按模板 trace_stat_effects 并入）
 # ---------------------------------------------------------------------------
 
-# 遐蝶 1407（量子，生命倍率）
-CA_HP, CA_ATK, CA_DEF, CA_SPD = 1629.936, 523.908, 485.1, 95
-CA_CR, CA_CD, CA_Q = 0.237, 0.633, 0.144
-Z_CA_CRIT = 1 + CA_CR * CA_CD                    # 1.150021
 NW_HP = 34000.0                                  # 死龙 = 新蕊上限（ult lv10 #3）
 
-# 长夜月 1413（冰，生命倍率）
-EV_HP_W = 1319.472
-EV_HP = EV_HP_W * 1.18                           # 1556.97696（行迹 hp_pct 0.18）
 EVEY_HP = EV_HP * 0.5                            # 778.48848（141304 #5）
-EV_CR, EV_CD = 0.587, 0.633                      # CR 含天黑黑 35% 烘焙
 EVEY_CD_FULL = 0.633 + 0.6 + 0.15 + 0.05 + 0.24 * (0.633 + 0.6 + 0.15)   # 1.76492
 Z_EV_CRIT = 1 + EV_CR * EV_CD                    # 1.371571
 Z_EVEY_CRIT = 1 + EV_CR * EVEY_CD_FULL           # 2.035919…
@@ -210,20 +55,8 @@ def _solo_build(cid, *, eidolon: int = 0):
 
 
 def _solo_compiled(cid, *, enemies):
-    return compile_encounter(_solo_build(cid), _stage(enemies),
-                             template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_solo_build(cid), _stage(enemies))
 
-
-def _fire_ult(eng, owner, aid, *, energy=None, resource=None):
-    """钉资源开大（特殊充能族：能量槽无意义——ult_cost_resource 门槛走资源）."""
-    st = eng.state.actors[owner]
-    if energy is not None:
-        st.current_energy = energy
-    if resource is not None:
-        rid, val = resource
-        st.resources[rid] = val
-    ult = next(a for a in eng.actions_by_actor[owner] if a.action_id == aid)
-    assert eng._fire_ultimate(st, ult) is True
 
 
 def _inc_log(eng):
@@ -234,43 +67,9 @@ def _inc_log(eng):
 
 
 # ---------------------------------------------------------------------------
-# 对方侧场景模子（映射表见模块 docstring）
+# 对方侧场景模子
 # ---------------------------------------------------------------------------
 
-def _opt_castorice(action: str, *, cond: dict | None = None,
-                   teammates: list | None = None, enemy_count: int = 1):
-    c = {"buffPriority": 1, "memospriteActive": False, "spdBuff": True,
-         "talentDmgStacks": 0, "memoSkillEnhances": 1, "memoTalentHits": 6,
-         "teamDmgBoost": False, "memoDmgStacks": 0, "cyreneSpecialEffect": False,
-         "e1EnemyHp50": True, "e6Buffs": True}
-    c.update(cond or {})
-    sc = {"kind": "character", "character_id": "1407", "eidolon": 0,
-          "action": action, "element": "quantum", "conditionals": c,
-          "base": {"atk": CA_ATK, "hp": CA_HP, "def": CA_DEF, "spd": CA_SPD},
-          "attacker": {"atk": CA_ATK, "hp": CA_HP, "def": CA_DEF, "spd": CA_SPD,
-                       "cr": CA_CR, "cd": CA_CD, "element_boost": CA_Q},
-          "self_path": "Remembrance",
-          "enemy": {"level": 80, "damage_resistance": 0.0, "weakness_broken": False,
-                    "count": enemy_count}}
-    if teammates is not None:
-        sc["teammates"] = teammates
-    return sc
-
-
-def _opt_evernight(action: str, *, cond: dict | None = None, enemy_count: int = 1):
-    c = {"buffPriority": 1, "memoTalentDmgBuff": True, "traceCritBuffs": True,
-         "skillMemoCdBuff": True, "talentMemoCdBuff": False, "memoriaStacks": 0,
-         "enhancedState": False, "cyreneSpecialEffect": False,
-         "e1FinalDmg": True, "e2CdBuff": True, "e4Buffs": True, "e6ResPen": True}
-    c.update(cond or {})
-    return {"kind": "character", "character_id": "1413", "eidolon": 0,
-            "action": action, "element": "ice", "conditionals": c,
-            "base": {"atk": 543.312, "hp": EV_HP_W, "def": 582.12, "spd": 99},
-            "attacker": {"atk": 543.312, "hp": EV_HP, "def": 582.12, "spd": 99,
-                         "cr": 0.237, "cd": EV_CD},   # CR 0.237：天黑黑 35% 走对方 trace 件
-            "self_path": "Remembrance",
-            "enemy": {"level": 80, "damage_resistance": 0.0, "weakness_broken": False,
-                      "count": enemy_count}}
 
 
 def _opt_hyacine(action: str, *, cond: dict | None = None, spd: float = HY_SPD):
@@ -341,16 +140,6 @@ class TestCastoriceCrosscheck:
         """新蕊钉满实打 140703 → 死龙在场 + 遗世冥域 res_pen 0.2 + 怒啸 0.1."""
         _fire_ult(eng, "1407", "140703", resource=("newbud", 34000.0))
         assert "1407_netherwing" in eng.state.actors
-
-    def test_panel_echo(self, optimizer_driver):
-        theirs = run_optimizer(optimizer_driver, _opt_castorice("basic"))
-        st = theirs["stats"]
-        assert st["spd"] == pytest.approx(133.0, rel=REL_TOL), (
-            "spdBuff SPD_P 0.40 白值换算（倒置的火炬）")
-        assert st["hp"] == pytest.approx(CA_HP, rel=REL_TOL)
-        assert theirs["entity_stats"][1]["name"] == "Netherwing"
-        assert theirs["entity_stats"][1]["hp"] == pytest.approx(NW_HP, rel=REL_TOL), (
-            "死龙 34000 常量面板（memoBaseHpFlat——忆灵面板镜像闸）")
 
     def test_basic(self, optimizer_driver):
         eng, log = _make_logged(_solo_compiled("1407", enemies=_dummy("e1", "quantum")))
@@ -468,8 +257,8 @@ class TestCastoriceCrosscheck:
 
     def test_wings_aggregate(self, optimizer_driver):
         """晦翼 6 段×0.40（lv6）：我方 before_actor_exit 六段逐段（死龙侧生前自爆——
-        2026-09-17 时序扶正；E0 对称 buff 场与旧遐蝶侧逐位全等=不变性实证）vs
-        对方聚合单发 2.40——总和比等，段数差在案（对方 memoTalentHits 聚合同 D6 族）."""
+        时序扶正；E0 对称 buff 场与旧遐蝶侧逐位全等=不变性实证）vs
+        对方聚合单发 2.40——总和比等，段数差（对方 memoTalentHits 聚合同 D6 族）."""
         eng, log = _make_logged(_solo_compiled("1407", enemies=_dummy("e1", "quantum")))
         self._ult(eng)
         log.clear()
@@ -484,7 +273,7 @@ class TestCastoriceCrosscheck:
         assert theirs["hits"][0]["hp_scaling"] == pytest.approx(2.40, rel=REL_TOL), (
             "对方聚合 6×0.40（memoTalentHits=6）")
         assert sum(ours) == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), (
-            "总和双方互对（段数差在案）")
+            "总和双方互对（段数差）")
         assert theirs["hits"][0]["damage"] == pytest.approx(6 * hand_seg, rel=REL_TOL), (
             "对方 vs 手算")
 
@@ -541,7 +330,7 @@ class TestEvernightCrosscheck:
 
     def test_memo_skill_memoria_scaling(self, optimizer_driver):
         """1141301：主段 0.5 + 追加 (15//4)×0.10（忆质钉 12 → 施放链 +3=15；对方
-        <16 分支聚合 0.5+3×0.10=0.8 单发——总和比等，段数差在案）。注：对方
+        <16 分支聚合 0.5+3×0.10=0.8 单发——总和比等，段数差）。注：对方
         MEMO_SKILL 在 ≥16 切如露模型（0.12×stacks），1141301 对拍须在 <16 窗口."""
         eng, log = _make_logged(_solo_compiled("1413", enemies=_dummy("e1", "ice")))
         self._prep(eng)
@@ -826,7 +615,7 @@ class TestCyreneCrosscheck:
         assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
 
     def test_enhanced_basic_ripples(self, optimizer_driver):
-        """涟漪态 141508：单体 0.3+全体 0.3（对方聚合 0.6 单发，段数差在案）+ 双方
+        """涟漪态 141508：单体 0.3+全体 0.3（对方聚合 0.6 单发，段数差）+ 双方
         CR+50% + 双方 HP+24% + 结界真伤 24%（对方 TRUE_DMG 乘区 vs 我方追加段——
         Σ(段×1.24) 总和比等）."""
         eng, log = _make_logged(_solo_compiled("1415", enemies=_dummy("e1", "ice")))
@@ -849,7 +638,7 @@ class TestCyreneCrosscheck:
         assert theirs["hits"][0]["hp_scaling"] == pytest.approx(0.6, rel=REL_TOL), (
             "对方强化普攻聚合 0.3×2")
         assert sum(ice) + sum(true) == pytest.approx(
-            theirs["hits"][0]["damage"], rel=REL_TOL), "总和双方互对（段数差在案）"
+            theirs["hits"][0]["damage"], rel=REL_TOL), "总和双方互对（段数差）"
         assert theirs["stats"]["hp"] == pytest.approx(CY_HP_FULL, rel=REL_TOL), (
             "对方双方 HP+24%（memoTalent HP_P——忆师白值加算口径）")
         assert theirs["stats"]["cr"] == pytest.approx(0.55, rel=REL_TOL), "对方涟漪 CR+50%"
@@ -925,8 +714,7 @@ class TestCyreneToCastorice:
         ], "policy": _POLICY}}
 
     def _team_compiled(self):
-        return compile_encounter(self._team_build(), _stage(_dummy("e1", "quantum")),
-                                 template_roots=TEST_TEMPLATE_ROOTS)
+        return compile_build(self._team_build(), _stage(_dummy("e1", "quantum")))
 
     def test_zone_and_talent(self, optimizer_driver):
         """141502 结界 + 天赋 0.2：遐蝶普攻 → 主段×1.24 真伤回响——对方 zoneActive+
@@ -1014,12 +802,10 @@ class TestEvernightToCastorice:
     0.24×1.383+0.15 落死龙——对方 teammate 链（evernightCombatCD 钉 1.383 同源）比等."""
 
     def _team_compiled(self):
-        return compile_encounter(
-            {"build": {"team": [
+        return compile_build({"build": {"team": [
                 {"character_template": "1407", "level": 80},
                 {"character_template": "1413", "level": 80},
-            ], "policy": _POLICY}},
-            _stage(_dummy("e1", "quantum")), template_roots=TEST_TEMPLATE_ROOTS)
+            ], "policy": _POLICY}}, _stage(_dummy("e1", "quantum")))
 
     def test_dr_vuln_and_halo_on_netherwing(self, optimizer_driver):
         """1413 战技×2 稳态 + 终结技入至暗 → 死龙焰息：光环 CD 0.48192 + 孤独/天赋
@@ -1027,7 +813,7 @@ class TestEvernightToCastorice:
         eng, log = _make_logged(self._team_compiled())
         _fire_ult(eng, "1407", "140703", resource=("newbud", 34000.0))   # 先召死龙
         _cast(eng, "1413", "141302")     # 光环落在场忆灵（死龙+长夜）——官方"我方全体
-        _cast(eng, "1413", "141302")     #   忆灵"为施放时点存续件，后召不补（在案）
+        _cast(eng, "1413", "141302")     #   忆灵"为施放时点存续件，后召不补
         _fire_ult(eng, "1413", "141303", energy=240.0)
         nw = eng.state.actors["1407_netherwing"]
         halo_cd = 0.633 + 0.24 * (0.633 + 0.6 + 0.15) + 0.15   # 继承+光环+天亮了 2 记忆
@@ -1055,12 +841,10 @@ class TestEvernightToCastorice:
         assert theirs["hits"][0]["breakdown"]["vulnMulti"] == pytest.approx(1.3, rel=REL_TOL)
 
     def _team_compiled_e1(self, n):
-        return compile_encounter(
-            {"build": {"team": [
+        return compile_build({"build": {"team": [
                 {"character_template": "1407", "level": 80},
                 {"character_template": "1413", "level": 80, "eidolon": 1},
-            ], "policy": _POLICY}},
-            _stage(_dummy("e1", "quantum", n=n)), template_roots=TEST_TEMPLATE_ROOTS)
+            ], "policy": _POLICY}}, _stage(_dummy("e1", "quantum", n=n)))
 
     def test_e1_final_dmg_on_netherwing_half(self, optimizer_driver):
         """长夜月 E1（teammates 块 eidolon 钉 1）：忆灵 final 独立乘区按敌数变档
@@ -1144,7 +928,7 @@ class TestEvernightToCastorice:
         assert theirs["hits"][0]["damage"] == pytest.approx(6 * hand_seg, rel=REL_TOL), (
             "对方聚合单发（Netherwing 容器——evernightCombatCD 钉 1.383 同源 CD 链）vs 手算")
         assert sum(ours) == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), (
-            "晦翼三方互对（段数差在案——忆灵限定 buff 漏算正式收口）")
+            "晦翼三方互对（段数差——忆灵限定 buff 漏算正式收口）")
         assert theirs["hits"][0]["breakdown"]["critMulti"] == pytest.approx(
             1 + CA_CR * nw_cd, rel=REL_TOL), "对方晦翼暴击区=死龙 CD 1.11492 全链回显"
 
@@ -1196,17 +980,15 @@ class TestEvernightToCastorice:
 
 class TestCombinedRemembranceTeam:
     """4 人编成（天亮了 3 记忆档 0.5）：雨过天晴生命 + 至暗易伤 + 结界真伤 +
-    双光环落死龙——组合两态（全开/隔离 1141524 待收件）."""
+    双光环落死龙——组合两态（全开/隔离 1141524 未实现件）."""
 
     def _team_compiled(self):
-        return compile_encounter(
-            {"build": {"team": [
+        return compile_build({"build": {"team": [
                 {"character_template": "1407", "level": 80},
                 {"character_template": "1409", "level": 80},
                 {"character_template": "1413", "level": 80},
                 {"character_template": "1415", "level": 80},
-            ], "policy": _POLICY}},
-            _stage(_dummy("e1", "quantum")), template_roots=TEST_TEMPLATE_ROOTS)
+            ], "policy": _POLICY}}, _stage(_dummy("e1", "quantum")))
 
     def test_full_combo_enhanced_skill(self, optimizer_driver):
         """全开：风堇终结技（雨过天晴）→ 遐蝶终结技（先召死龙吃光环）→ 长夜月

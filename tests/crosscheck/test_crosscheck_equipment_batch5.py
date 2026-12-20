@@ -1,254 +1,13 @@
-"""L3 装备级对拍·残部收官②波（扩展②续五）：首批 6+4（equipment.py）、
-批量波 25+14（equipment_batch.py）、专光扫荡 22（equipment_batch2.py）、残部续波
-37+6（equipment_batch3.py）、收官波 33+9（equipment_batch4.py）之后的收官②波——
-本批 11 光锥（同谐专光 teammates 镜像链 10 件 + 23023 砂金载体件）+ 位面饰品
-（301-328 有伤害机制件），目标=「能拍的」全拍完。每件等式场景三方比对（我方引擎
-vs 对方 vs 手算，rel_tol 1e-4）+ 结构差钉倍数。
+"""L3 装备级对拍·残部收官②波（扩展②续五）：首批 6+4（equipment.py）、 批量波 25+14（equipment_batch.py）、专光扫荡 22（equipment_batch2.py）、残部续波 3…。
 
-前置 driver 通道（本波硬指标，crosscheck.mts 头注有完整口径）：
-- 队友光锥链（teammates 块 light_cone 子块——镜像 precomputeTeammates LC 槽
-  comboStateTransform.ts:193-197：resolver 门控 lc.path≠队友 path→空控制器 +
-  teammateDefaults 开关表 + mutual/teammateEffects **三参**调用（原生无第四参））。
-- 位面饰品链（equipment.relic_sets 同口收 3xx——setsArray[4]=[5]=位面 index；
-  p2c 原生分支 / p2x 同块 / **p2t 终端件接入**（evaluateTerminalSetConditionals
-  镜像补全）+ 位面 dyn 件（evaluateDynamicSetConditionals 镜像）+ set_threshold_cd
-  场景槽（305 读 x.c.a[CD] 档））。
-
-载体（映射表现成，见各源文件；主 C=刻律德菈 1412·风（普攻 1.0×ATK，行迹 atk18%/
-风伤 22.4%，CR 1.05 封顶 1.0 → 期望 1.5）/真理医生 1305（普攻 1.0/战技 1.5/追击
-2.7×ATK，行迹 atk28%）/黑塔 1013（普攻 1.0/大招 2.0×ATK）/桑博 1108（风化 DoT）/
-砂金 1304（普攻 1.0×DEF——fixture 过堂勘正⑪ DEF 倍率收编）/遐蝶 1407（普攻
-0.5×HP）/长夜月 1413（普攻 0.5×HP）/杰帕德 1104（Grit 防转攻 0.35×DEF））。队友
-载体=星期日 1313（同谐——战技 131302 指友/终结技 131303 指友，污染件随摘先例）/
-遐蝶 1407（记忆——忆灵技 1140702 触发器）/佩拉 1106（虚无——终结技挂负面触发器）/
-杰帕德 1104（存护——终结技触发器）。
-
-===========================================================================
-光锥 buff 状态映射表（对方条件开关 ↔ 我方模板 hooks；属性段=对方钉面板）
-===========================================================================
---- 同谐专光 teammates 镜像链（对方 teammate LC conditionals 挂载点逐件 recon；
-    我方 fixture=验收版全 hooks；队友=星期日 1313（开关全钉 off 回空白 slate），
-    对方 teammate 角色污染件同摘（Sunday 全 off / Castorice memospriteActive+
-    teamDmgBoost off / Pela 三开关 off / Gepard E4 闸天然灭）---
-23003 但战斗还未结束 S1（星期日）
-postSkillDmgBuff（true）  precomputeTeammateEffects：SingleTarget BOOST 30%    普攻比等（战技→下
-                            （官方=战技后下一行动队友增伤——对方开关恒开=近似；     一行动我方挂
-                            我方 on_action 挂标→on_turn_start 非装备者友方        30% 1回合）
-                            消费=事件序等价）
-23019 镜中故我 S1（星期日）——BE+60% 属性段（挂星期日面板无主 C 读出，随挂不测）
-postUltDmgBuff（true）    precomputeMutual：FullTeam BOOST 24%（大招后全队增伤       普攻比等（星期日
-                            3回合——对方恒开；我方 on_ultimate 钩 all_allies         大→全队 24%）
-                            24% 3回合）
-23021 游戏尘寰 S1（星期日）——自身 CD+32% 属性段（挂星期日面板无读出，随挂不测）
-maskActive（true）        precomputeTeammateEffects：FullTeam CR 10%+CD 28%      普攻比等（进战假面
-                            （假面持有期队友双暴——对方恒开；我方 on_battle_start    →队友双爆）
-                            假面标记+other_allies 光环 enable_if 懒求值）
-23034 回到大地的飞行 S1（星期日）——回能/产点半无伤害读出随挂不测
-dmgBuffStacks 0-3（3）   precomputeMutual：BOOST 15%×N（wearer=Sunday →            普攻 @1/@3 层
-                            SelfAndMemosprite deferrable 落主 C；我方战技/大招        比等（星期日
-                            指友→目标【圣咏】叠层 all_dmg 15%×N——refresh 自动叠层）  战技×N）
-23038 如果时间是一朵花 S1（星期日）——自身 CD+36% 属性段（无读出随挂不测）+
-                            进战回能/追加回能（无伤害读出随挂不测）
-presage（true）           precomputeMutual：FullTeam CD 48%（谕示持有期全队暴伤     普攻比等（进战
-                            ——对方恒开；我方 on_battle_start 谕示 team 光环）       谕示→全队 CD）
-23042 愿虹光永驻天空 S1（遐蝶 1407——记忆）——spd+18% 属性段（无伤害读出随挂不测）
-vulnerability（true）     precomputeMutual：FullTeam VULNERABILITY 18%（忆灵技后     普攻比等（死龙
-                            敌方承伤——对方恒开；我方忆灵技钩 all_enemies 18% 2回合）  忆灵技→承伤）
-23047 海洋为何而歌 S1（佩拉 1106——虚无）——EHR+40% 属性段（挂佩拉面版无读出）
-dotVulnStacks 0-N（4）   precomputeMutual：FullTeam DOT 标签 VULNERABILITY 5%×N     风化跳钉 S1
-                        ——**②已收编**（2026-10-12，116 族层叠六件；①来源过滤挂账
-                        =我方全口径计数近似，场景 2 层 vs 对方旋钮钉层）
-spdBuff（false）          +SPD_P 10%（魂迷 DoT 易伤叠层——**我方待收**（装备者施加     （DoT 易伤
-                            负面计数无来源过滤通道在案）+加速（无伤害读出）；        我方待收在案）
-                            我方魂迷标记/加速无伤害段 → 对方/我方 = 1+0.05×N）
-23048 金血铭刻的时代 S1（星期日）——atk+64% 属性段（挂星期日面板无读出）+回点
-                            （无伤害读出随挂不测）
-skillDmgBoost（true）     precomputeTeammateEffects：SKILL 标签 BOOST 54%（默认      战技比等（真理
-                            SelfAndPet 落主 C；我方战技指友→目标 dmg_skill 54%        战技）
-                            3回合）
-23051 纵然山河万程 S1（杰帕德 1104——存护）——atk+64% 属性段（无读出随挂不测）+
-                            大招全队回血（治疗读出端未开随挂不测）
-dmgBoost（true）          precomputeMutual：FullTeam BOOST 24%（+hasSummons 时       普攻比等（杰帕德
-                            另 12%——我方场无召唤物双灭；卫戍 3回合对方恒开=近似；     大→全队 24%）
-                            我方 on_ultimate 钩 all_allies 24% 3回合+召唤物 12%
-                            enable_if has_summon（杰帕德无召唤物灭））
-23052 爱如此刻永恒 S1（遐蝶 1407——记忆）——spd+18% 属性段（无伤害读出随挂不测）
-vulnerability（false）    precomputeMutual：FullTeam VULNERABILITY 10%×(1+60%)        普攻比等（死龙
-cdBoost（true）             （双持增强）+CD 16%×(1+60%)——诗行（忆灵技对敌）→全队      忆灵技→诗行
-                            CD 双方同挂比等；空白（忆灵技对友）→敌方承伤——在册忆灵    →全队 CD 16%）
-                            技无 ally 指向载体（21050 案）我方不可达 → 钉 false 双方
-                            同灭（列注）
---- 存护（砂金 1304 载体——盲注护盾暴击链；主 LC 链，非 teammates 链）---
-23023 命运从未公平 S1——DEF+40% 属性段（双方同挂——对方 LC properties 无控制器
-                            承载钉进 attacker；我方 on_battle_start 常驻 def_pct）
-shieldCdBuff（true）      precomputeEffects：自身 CD 40%（官方=供盾时暴伤 2 回合        基线比等（双方
-                            ——对方无条件=建模近似；我方「提供护盾」无发射点待收         普攻全 DEF
-                            在案）；杠杆 trace 双方同值（DEF 2303.67 档 floor/round      倍率同构+
-                            同档 7 → CR+14%——fixture 过堂勘正⑪ DEF 倍率收编在案）       杠杆同档）；
-                                                                                    钉 S2（对方
-                                                                                    CD 40% vs
-                                                                                    我方无段）
-targetVulnerability       precomputeMutual：FullTeam VULNERABILITY 10%（追加命中          钉 S3（对方
-（true）                    易伤——对方无条件；我方 after_being_hit follow_up 钩在         易伤 10% vs
-                            ——盲注满 7 触发天赋追击链可直达，本波不拍列注）              我方无段）
-
-===========================================================================
-位面饰品 buff 状态映射表（基础件 p2c 两侧各自原生通道，不钉面板；对方 p2x/p2t/dyn
-读口逐件 recon——p2t=终端件（CR/SPD 阈值读**终值面板**）、dyn=阈值动态件（读终值
-面板）、305 p2x 读 x.c.a[CD]（c 只含套装件——set_threshold_cd 场景槽直钉同 124 先例）
-===========================================================================
-301 太空封印站（黑塔） p2c atk 12%（双方 stat 同值）+SPD≥120 → atk+12%（对方 dyn
-                   读终值 SPD 面板 buffDynamic 平值；我方 enable_if 懒求值 atk_pct）→
-                   spd 注入 120 档普攻比等
-302 不老者的仙舟（黑塔） p2c hp 12%（无伤害读出）+SPD≥120 → 攻击+8%（对方 dyn  wearer
-                   +8%×baseAtk 平值 SelfAndMemosprite + outputBuff(ATK) 惰性件；我方
-                   team 光环 atk_pct 8% enable_if—— wearer 读出口径同值，team 语义差
-                   在案）→ spd 注入 120 档普攻比等
-303 泛银河商业公司（桑博） p2c EHR+10%（无直伤消费=面板锚）+攻击=当前 EHR×25%
-                   （上限 25%）（双方同式连续口径——对方 dyn CONTINUOUS min(0.25,
-                   0.25×EHR)×baseAtk；我方 stat_exprs clamp(EHR×0.25,0,0.25)）→
-                   EHR 0.9 档普攻比等
-304 筑城者的贝洛伯格（杰帕德） p2c def 15%（无注入比等——Grit 防转攻 0.35×DEF
-                   双方同读）+EHR≥50% → def+15%（对方 dyn 读终值 EHR 面板
-                   buffDynamic 0.15×baseDef；我方 enable_if def_pct）→ dyn 半钉 S6
-                   （条件件互观察口径差：对方 grit 读全面板 vs 我方 §4.16 无条件面板）
-305 星体差分机（真理） p2c CD 16%+CD≥120% → CR+60% 至首次攻击（对方 p2x 读
-                   x.c.a[CD]（c 只含套装件——set_threshold_cd 槽直钉 1.25 镜像「遗器
-                   暴伤」读数域）；我方 on_battle_start 快照条件 crit_dmg≥1.2（setup
-                   前注入）——**首攻前比等；摘除窗口对方无概念（恒开）→ 第 2 击钉 S4**
-306 停转的萨尔索图（黑塔） p2c CR 8%+当前 CR≥50% → 终结技/追击+15%（对方 p2t 读
-                   终值 CR 面板 ULT|FUA BOOST；我方 enable_if dmg_ultimate/follow_up）
-                   → CR 注入档大招比等（**p2t 通道首证**）
-307 盗贼公国塔利亚（白厄） p2c BE 16%+SPD≥145 → BE+20%（对方 dyn 读终值 SPD 面板；
-                   我方 enable_if——BE 面板互对+击破段 ×1.2 vs 手算（对方 kind=
-                   character 无击破段不可见，119 先例）→ spd 注入 145 档
-309 繁星竞技场（真理） p2c CR 8%+当前 CR≥70% → 普攻/战技+20%（对方 p2t BASIC|
-                   SKILL BOOST；我方 dmg_basic/skill）→ CR 注入档普攻比等（p2t 证②）
-310 折断的龙骨（黑塔） p2c 效果抵抗 10%+RES≥30% → 全队 CD+10%（对方 dyn 读终值
-                   RES 面板 FullTeam buffDynamic 0.10；我方 team 光环 crit_dmg 0.1
-                   enable_if）→ RES 注入档大招比等
-311 苍穹战线格拉默（真理） p2c atk 12%+SPD≥135/160 → 增伤 12%/18%（对方 p2t 读
-                   终值 SPD 面板分档 BOOST；我方 stat_exprs 三元分档）→ 两档普攻
-                   比等（p2t 证③）
-313 无主荒星茨冈尼亚（黑塔） p2c CR 4%+击杀叠 CD 4%×N（钳 10）（对方 value 滑条
-                   0-10=层数；我方 on_kill 钩 stat_exprs 活读层）→ 杀 3 后普攻比等
-314 出云显世与高天神国（真理） p2c atk 12%+同命途队友≥1 → CR+12%（对方 p2x 开关
-                   （countTeamPath 闸在 UI overrideConditional 层——p2x 直读开关；
-                   我方 count_team(path)≥2 闸——双人队两侧同开）→ 普攻比等
-315 奔狼的都蓝王朝（真理） 功勋叠层：追击+5%×N/满 5 层 CD+25%（对方 value 滑条
-                   0-5；我方 after_being_hit follow_up 钩叠层（315 勘正④改道——
-                   on_action 对 hook FUA 死钩）——**段时序：叠层在追击伤害
-                   结算后=当次不吃**→第 6 发追击 @5 层比等；第 5 发钉 S5）
-318 奇想蕉乐园（遐蝶） p2c CD 16%+召唤物在场 → CD+32%（对方 p2x 开关；我方
-                   enable_if has_summon）→ 召死龙后普攻比等
-319 谧宁拾骨地（遐蝶） p2c hp 12%+HP≥5000 → CD+28%（对方 dyn 读终值 HP 面板
-                   buffDynamic 0.28 SelfAndMemosprite；我方 enable_if——忆灵侧同挂
-                   不重复钉）→ HP 注入 5523 档普攻比等
-321 妖精织梦的乐园（黑塔） 队伍数≠4 → 每差 1 名增伤 12%/9%（对方 value 滑条=队伍
-                   数（arcadiaSetIndexToDmg 表）；我方 count($team.actor_id) 活读）→
-                   单人队（count=1 → +36%）普攻比等
-324 天国@直播间（真理） p2c CD 16%+单回合耗点≥3 → CD+32% 3回合（对方 p2x 开关
-                   恒开=建模近似；我方 before_consume 计数≥3 挂——同事件快照第 4 耗
-                   触发）→ 耗 4 点击后普攻比等
-325 零号关卡朋克洛德（火花） p2c 欢愉度 8%+欢愉度≥40%/80% → CD 20%/32%（对方
-                   dyn 读终值 ELATION 面板两档；我方 stat_exprs 三元分档）→ 两档
-                   欢愉技比等
-326 千星荟萃之城（黑塔） 追击→atk+24% 2回合+击杀→全队 CD+12%（对方 value 滑条
-                   0-3（1=追击攻/2=击杀 CD/3=双件）；我方 after_being_hit follow_up 钩
-                   （326 勘正④——on_action 对 hook FUA 死钩改道 115 先例）+on_kill 钩——
-                   黑塔击杀跨线追击天紧张追击半，value=3 双件同挂）→ 杀 1 后普攻比等
-328 寰宇生研院（长夜月） 能量上限≥200 → 每超 1 点增伤 0.2%（上限 32%）（对方 p2x
-                   读 context.baseEnergy 场景槽同式；我方 on_battle_start max_energy
-                   活读——长夜月 240 → 8%）→ 普攻比等
-
-===========================================================================
-结构差清单（数值自证见各 divergence 测试——差值恰为标注倍数，任一侧改动触红）
-===========================================================================
-S1  23047 魂迷 DoT 易伤叠层（②已收编 2026-10-12——116 族层叠六件；①「装备者
-    施加的」来源过滤挂账——我方全口径计数近似：场景 2 层=魂迷+风化）
-    → 对方钉 4 层：对方/我方 = 1.20/1.10 ≈ 1.090909
-S2  23023 供盾暴伤（我方待收在案——提供护盾无发射点；对方无条件 CD 40%）→
-    钉 true（targetVulnerability false 隔离）：对方/我方 = (1+0.19×0.9)/1.095
-    ≈ 1.068950（杠杆 CR+14% 双方同档）
-S3  23023 追加命中易伤（对方无条件 VULNERABILITY 10%；我方钩在 FUA 触发链本波
-    不拍）→ 钉 true 复合：对方/我方 = (1+0.19×0.9)×1.10/1.095 ≈ 1.175845
-S4  305 星体差分机摘除窗口（官方「持续到施放首次攻击后结束」——我方 on_action
-    摘除；对方 p2x 恒开无窗口概念）→ 第 2 击：对方/我方 = (1+0.77×1.41)/
-    (1+0.17×1.41) = 2.0857/1.2397 ≈ 1.682459
-S5  315 功勋叠层段时序（我方叠层在追击伤害结算后=当次不吃；对方滑条恒满档）
-    → 第 5 发追击：对方/我方 = (1.25×1.336)/(1.20×1.22125) ≈ 1.139542
-S6  304 dyn 防御的条件件互观察口径（对方 grit 转化读全面板 DEF 933.21 vs
-    我方 §4.16 条件件彼此不可互观察——grit 读无条件面板 DEF 834.98）→
-    对方/我方 = (543.312+0.35×933.21)/(543.312+0.35×834.98) ≈ 1.041148
-
-真病清单（本波新发现——单列；对方侧/external 只读报回，我方侧已修）：
-- B5-F①（我方 fixture 钩通道病，已修）：315 奔狼/326 千星追击触发钩挂 on_action
-  ——hook deal_damage 系 FUA（真理/托帕天赋族）不发 on_action=死钩（115 大公
-  after_being_hit 先例为正解）→ 两件改道 after_being_hit × follow_up ×
-  seg_index==0（315 任意我方源 + actor_type 过滤承原意；326 装备者源）——
-  315 对拍钓出（真理 6 连战技功勋 0 层实证），326 同案顺手同修
-- 对方侧（external 只读报回，不修）：无新发现
-
-跳过清单（缺读出端/载体未立，不硬造）：
-- 23052 空白半（忆灵技对友→敌方承伤 10%×(1+60%)）：在册忆灵技无 ally 指向
-  载体（21050 案列注）——双方同灭不拍
-- 位面饰品：308 生命的翁瓦克（回能无伤害读出）/312 梦想之地匹诺康尼（同元素
-  队友增伤走对方 teammate 套装槽 getTeammateOption——未接入；穿戴侧对方 p2x=
-  Memosprite BOOST 近似与我方口径差大不取）/316 劫火莲灯（我方 fixture hooks 空
-  ——生成器未收编）/317 沉陆海域露莎卡（对方穿戴侧 outputBuff(ATK) 惰性未建模+
-  teammate 槽未接入）/320 渊思寂虑的巨树（治疗量无伤害读出）/322 沉欢醉饮的海隅
-  （我方 fixture hooks 空）/323 永恒之地翁法罗斯（全队速度 8% 无伤害读出）/
-  327 坠星启航地（开拓同行组名册未立——in_group 无载体，不硬造）
-- 队友遗器/位面套装槽（118 钟表匠 FullTeam BE、312/317 teammate 选项等）：
-  getTeammateOption 链未接入（本波硬指标不含——后续波次）
+三方比对口径见 `tests/_crosscheck_kit.py` 与 `scripts/crosscheck/crosscheck.mts`。
 """
 from __future__ import annotations
 
-import math
 
 import pytest
 
-# 同前几波：driver fixture（缺 node/依赖整模块 skip）+ node 调用 + 引擎件复用
-from tests.crosscheck.test_crosscheck_optimizer import REL_TOL, optimizer_driver, run_optimizer  # noqa: F401
-from tests.crosscheck.test_crosscheck_characters import (  # noqa: F401
-    AC_ATK, HT_ATK, Z, _POLICY, _cast, _dummy, _hit_amounts, _inject, _make_logged,
-    _stage,
-)
-from tests.crosscheck.test_crosscheck_equipment import (  # noqa: F401
-    RT_ATK, RT_CD, RT_CR, RT_DEF, RT_HP, RT_SPD, ZR, _acheron_opt, _clean_knots,
-    _compiled, _herta_opt, _inject_debuffs, _member_build, _ratio_opt, _rt_panel, _ult,
-)
-from tests.crosscheck.test_crosscheck_equipment import _opt  # noqa: F401
-from tests.crosscheck.test_crosscheck_equipment_batch import (  # noqa: F401
-    _eff, _fragile_toughness, _kill_enemies, _lc, _low_hp_enemy, _pha_opt, _relic,
-)
-from tests.crosscheck.test_crosscheck_equipment_batch2 import (  # noqa: F401
-    _break_amounts, _emit, _hits_of, _member_build2,
-)
-from tests.crosscheck.test_crosscheck_equipment_batch3 import (  # noqa: F401
-    BREAK_BASE_10, BREAK_BASE_10_PHY, BREAK_BASE_10_WIND,
-    _ca_opt, _cy_opt, _gp_opt, _lc55_opt, _summon_nw, _sunday_skill,
-)
-from tests.crosscheck.test_crosscheck_team_phainon import (  # noqa: F401
-    CY_ATK, CY_ATK_W, CY_WIND, PH_ATK, PH_CR, PH_CD, PH_HP, Z_CY, Z_PH,
-    _opt_cerydra, _ult_at,
-)
-from tests.crosscheck.test_crosscheck_team_remembrance import (  # noqa: F401
-    CA_ATK, CA_CD, CA_CR, CA_DEF, CA_HP, CA_Q, CA_SPD, Z_CA_CRIT, _fire_ult,
-    _opt_castorice, _opt_evernight,
-)
-from tests.crosscheck.test_crosscheck_team_remembrance import (  # noqa: F401
-    EV_CD, EV_CR, EV_HP,
-)
-from tests.crosscheck.test_crosscheck_legacy_1000 import (  # noqa: F401
-    GP_ATK_W, GP_CZ, GP_DEF, GP_DEF_W, GP_HP, GP_ICE, GP_SPD, SA_ATK, SA_ATK_W,
-    SA_CZ, SA_DEF, SA_HP, SA_SPD, _opt_gepard, _opt_sampo,
-)
-from tests.crosscheck.test_crosscheck_elation import (  # noqa: F401
-    LV_COEF, SP_ATK, SP_CD, SP_CD_P30, SP_CR, SP_EL, _el, _opt_sparxie,
-    _pin_banger, _pin_pool_gain,
-)
-
+from tests._crosscheck_kit import (BREAK_BASE_10_PHY, CA_CD, CA_CR, CA_HP, CA_Q, CY_ATK, CY_WIND, EV_CD, EV_CR, EV_HP, GP_ATK_W, GP_CZ, GP_DEF_W, GP_ICE, HT_ATK, PH_ATK, REL_TOL, RT_ATK, RT_CD, RT_CR, RT_DEF, RT_HP, RT_SPD, SA_ATK_W, SA_CZ, SA_DEF, SA_HP, SA_SPD, SP_CD_P30, SP_CR, SP_EL, Z, Z_PH, _POLICY, _break_amounts, _ca_opt, _cast, _compiled, _cy_opt, _dummy, _eff, _el, _emit, _fragile_toughness, _gp_opt, _herta_opt, _hit_amounts, _hits_of, _inject, _kill_enemies, _lc, _make_logged, _member_build, _opt, _opt_evernight, _opt_sparxie, _pha_opt, _pin_banger, _pin_pool_gain, _ratio_opt, _relic, _rt_panel, _summon_nw, _ult, optimizer_driver, run_optimizer)
 # ---------------------------------------------------------------------------
 # 口径常数（本批新增；载体既有常数从各波文件复用）
 # ---------------------------------------------------------------------------
@@ -268,7 +27,7 @@ LC23023_ATK = 423.36
 LC23023_DEF = 661.5
 
 # 砂金 1304 载体常量（fixture 终审值：白值三围 + 行迹 def_pct 0.35——普攻/终结技/
-# 天赋全 DEF 倍率（过堂勘正⑪ 在案），与对方 defScaling 同构）
+# 天赋全 DEF 倍率（复核修正⑪ ），与对方 defScaling 同构）
 AV_ATK_W = 446.29200000000003
 AV_DEF_W = 654.885
 AV_HP_W = 1203.0479999999998
@@ -376,7 +135,7 @@ def _sampo_tm_opt(action: str, *, teammates, lc_atk: float = 0.0,
 
 def _av_opt(action: str, *, equipment=None, cond=None, extra_attacker=None):
     """砂金对方场景（1304 载体常量首立——fixture 普攻/终结技/天赋全 DEF 倍率
-    （过堂勘正⑪ 在案），与对方 defScaling 同构；杠杆 trace 双方同式（我方 round
+    （复核修正⑪ ），与对方 defScaling 同构；杠杆 trace 双方同式（我方 round
     近似 vs 对方 floor——DEF 2303.67 档 floor(7.0367)=round(7.0367)=7 双方同值）."""
     c = {"defToCrBoost": True, "fuaHitsOnTarget": 7, "fortifiedWagerBuff": False,
          "enemyUnnervedDebuff": False, "e2ResShred": False, "e4DefBuff": False,
@@ -572,12 +331,12 @@ class TestLC23042MayRainbows:
 
 
 class TestLC23047WhyDoesTheOceanSing:
-    """海洋为何而歌 S1（佩拉→桑博）：魂迷 DoT 易伤 5%×N【①②均已收编 2026-10-12——
+    """海洋为何而歌 S1（佩拉→桑博）：魂迷 DoT 易伤 5%×N【①②均已落地 2026-10-12——
     批 1 层叠六件 + 批 2 来源过滤收口（debuff_count source 参），全口径近似核销】；
     EHR+40% 属性段/加速半无伤害读出随挂不测."""
 
     def test_dot_vuln_divergence(self, optimizer_driver):
-        """S1：②批 2 来源过滤收编后我方 = 官方「装备者施加」口径——魂迷（佩拉源）
+        """S1：②批 2 来源过滤落地后我方 = 官方「装备者施加」口径——魂迷（佩拉源）
         1 层 → 易伤 5%（桑博风化他源不计；批 1 全口径近似 2 层 10% 已核销）；
         对方旋钮钉 4 层 → 对方/我方 = 1.20/1.05."""
         eng, log = _make_logged(_compiled(
@@ -599,7 +358,7 @@ class TestLC23047WhyDoesTheOceanSing:
         assert ours == pytest.approx([hand], rel=REL_TOL), (
             "我方风化跳（批 2 收口：只魂迷计 1 层 → 易伤 5%）vs 手算")
         assert theirs["hits"][0]["damage"] / ours[0] == pytest.approx(1.20 / 1.05, rel=REL_TOL), (
-            "S1：对方 DoT 标签易伤 4 层 20% vs 我方官方口径 1 层 5%（旋钮档差在案）")
+            "S1：对方 DoT 标签易伤 4 层 20% vs 我方官方口径 1 层 5%（旋钮档差）")
 
 
 class TestLC23048EpochEtchedInGoldenBlood:
@@ -676,16 +435,16 @@ class TestLC23052ThisLoveForever:
 
 
 # ===========================================================================
-# 光锥对拍——存护载体（砂金 1304；主 LC 链——盲注护盾暴击链，scaling 基差在案）
+# 光锥对拍——存护载体（砂金 1304；主 LC 链——盲注护盾暴击链，scaling 基差）
 # ===========================================================================
 
 class TestLC23023InherentlyUnjustDestiny:
     """命运从未公平 S1（砂金）：DEF+40% 属性段（双方同挂——对方 LC properties
     无控制器承载钉进 attacker；我方 on_battle_start 常驻 def_pct）+【供盾暴伤 40%】
-    （我方待收——提供护盾无发射点在案；对方无条件=建模近似）+【追加命中易伤
+    （我方未实现——提供护盾无发射点；对方无条件=建模近似）+【追加命中易伤
     10%】（对方无条件；我方 after_being_hit follow_up 钩在——盲注满 7 触发天赋
-    追击链可直达，本波不拍列注）——双方普攻全 DEF 倍率同构（fixture 过堂勘正⑪
-    在案）；杠杆 trace 双方同值（DEF 2303.67 档 floor/round 同档 7）."""
+    追击链可直达，本波不拍列注）——双方普攻全 DEF 倍率同构（fixture 复核修正⑪
+    ）；杠杆 trace 双方同值（DEF 2303.67 档 floor/round 同档 7）."""
 
     def test_def_property_panel(self, optimizer_driver):
         """DEF+40% 属性段面板锚（我方 on_battle_start 常驻 vs 对方钉面板——
@@ -716,7 +475,7 @@ class TestLC23023InherentlyUnjustDestiny:
         assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL)
 
     def test_shield_cd_divergence(self, optimizer_driver):
-        """S2 结构差：供盾暴伤（我方待收在案）→ 钉 shieldCdBuff=true
+        """S2 结构差：供盾暴伤（我方未实现）→ 钉 shieldCdBuff=true
         （targetVulnerability=false 隔离）：对方/我方 = (1+0.19×0.9)/1.095."""
         eng, log = _make_logged(_compiled(_member_build("1304", lc="23023"),
                                           "imaginary"))
@@ -744,7 +503,7 @@ class TestLC23023InherentlyUnjustDestiny:
 
         assert theirs["hits"][0]["damage"] / ours == pytest.approx(
             (1 + 0.19 * 0.9) * 1.10 / 1.095, rel=REL_TOL), (
-            "S3 复合：对方无条件 CD 40%+易伤 10% vs 我方双段缺（待收/不拍在案）")
+            "S3 复合：对方无条件 CD 40%+易伤 10% vs 我方双段缺（未实现/不拍）")
 
 
 # ===========================================================================
@@ -777,7 +536,7 @@ class TestOrnament301SpaceSealing:
 class TestOrnament302FleetOfAgeless:
     """不老者的仙舟（黑塔）：hp+12%（无伤害读出）+SPD≥120 → 攻击+8%（对方 dyn
     wearer +8%×baseAtk 平值；我方 team 光环 atk_pct 8% enable_if——wearer 读出
-    口径同值，team 语义差在案）."""
+    口径同值，team 语义差）."""
 
     def test_spd120_team_atk(self, optimizer_driver):
         eng, log = _make_logged(_compiled(
@@ -1086,7 +845,7 @@ class TestOrnament314Izumo:
 
 class TestOrnament315Duran:
     """奔狼的都蓝王朝（真理）：功勋叠层——追击+5%×N/满 5 层 CD+25%（对方
-    value 滑条恒满档；我方 after_being_hit follow_up 钩叠层（315 勘正④改道）——
+    value 滑条恒满档；我方 after_being_hit follow_up 钩叠层（315 修正④改道）——
     段时序：叠层在追击伤害结算后=当次不吃）→ 第 6 发 @5 层比等；第 5 发钉 S5."""
 
     def test_merit_fifth_fua(self, optimizer_driver):

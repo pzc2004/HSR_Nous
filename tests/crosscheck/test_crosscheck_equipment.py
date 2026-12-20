@@ -1,94 +1,6 @@
-"""L3 装备级对拍（扩展②）：同角色、同面板、装备同一光锥/遗器（两侧都装上）、
-装备条件开关逐个钉死——逐段伤害 == hsr-optimizer 装备条件控制器整链伤害（rel_tol 1e-4）。
+"""L3 装备级对拍（扩展②）：同角色、同面板、装备同一光锥/遗器（两侧都装上）、 装备条件开关逐个钉死——逐段伤害 == hsr-optimizer 装备条件控制器整链伤害（rel_tol 1e-4）。
 
-裁判路径：`scripts/crosscheck/crosscheck.mts` kind="character" + equipment 块（驱动头注有
-完整链路口径）——对方 LC 控制器（本地注册表 + 命途门控镜像 resolver）precompute/finalize
-并入角色链；套装经 calculateBasicSetEffects 真调用 + p2x/p4x 按套分派镜像 + p4t 终端镜像。
-我方路径：真模板 YAML（data/library 正典根优先）→ build 装备 light_cone_template/relics →
-编译（白值并入 + 叠影绑定 + hooks/套装初始 modifier）→ CombatEngine。
-
-统一口径（两侧一致，沿用 L2）：星魂钉死、行迹满级、假人 lvl80 def 1000（防御区 0.5）、
-匹配弱点（抗性区 1.0）、未击破（0.9）、期望暴击（1+cr·cd）；面板 = 角色+光锥白值 +
-行迹/套装各自原生通道——**套装基础件（p2c/p4c）与 LC 机制件两侧都不钉面板，各自通道**；
-**LC 属性段**（暴击/命中类 properties，对方控制器不承载）对方侧钉进 attacker.* 终值面板。
-Ratio 行迹 atk_pct 0.28/def_pct 0.125（fixture trace_stat_effects）→ 面板 atk = 白值×1.28。
-
-===========================================================================
-载体③ 真理医生 1305 buff 状态映射表（E0 钉死）
-===========================================================================
-对方 content id（默认）      我方模板对应                                  对拍处置
-enemyDebuffStacks 0-5（5）    行迹「推理」≥3 负面 +10%/层 至多 50%——**待收**  钉 0 比等；钉 5 钉 ×1.5
-                            （fixture 在案：debuff 通道缺时按未收编）        结构差（对方通用 BOOST 池）
-summationStacks 0-6（6）      大行迹「归纳」战技每层 CR+2.5%/CD+5%（1层/次    逐场钉层数=我方现场层数
-                            基线，stat_exprs 活读层）                        （战技后 FUA 钉 1）
-（无开关）天赋追击 2.7×ATK    on_action 战技钩 deal_damage（确定性全触发=    FUA 段比等（单发 1 敌）
-                            概率上界收录，在案）
-（无开关）终结技 2.4 + 短见   on_ultimate 钩挂 WISEMANS_FOLLY（自身伤害无    大招比等；短见=敌方 1 件
-                            贡献；队友触发愚行——单人队不出）               负面（计入 scoped 计数）
-
-===========================================================================
-光锥 buff 状态映射表（对方条件开关 ↔ 我方模板 hooks；属性段=对方钉面板）
-===========================================================================
-23007 雨一直下 S1（黄泉）——属性段 EHR+24%（对方钉 effect_hit，无伤害消费）
-enemy3DebuffsCrBoost（true） LC_23007_CRIT_RATE：debuff_count($event.target)≥3  钉 true+3 负面比等
-                            → scoped crit_rate +12%（④-2 通道）
-targetCodeDebuff（true）    LC_23007_AETHER_CODE：on_action 随机 1 敌挂【以太    施放 1 次挂码后第 2 次比等
-                            编码】vulnerability 12%（对方=FullTeam VULN 件）
-21001 晚安与睡颜（黄泉）     三层 scoped all_dmg（debuff_count≥1/2/3 各 12%）   钉 0/3 层比等；S5 叠影抽查
-                            （对方 debuffStacksDmgIncrease 全局 BOOST 近似）
-23000 银河铁道之夜 S1（黑塔）敌数攻击 atk_pct 9%×min(enemies_alive(),5)        3 敌场钉 enemyCount=3 比等
-（enemyCountAtkBuff true）  （对方 ATK_P×context.enemyCount）
-击破增伤 30%/1回合          on_break 钩（当次击破段不吃=钩在结算后）          击破后行动比等；
-（enemyWeaknessBreakDmgBuff）                                              当次击破段钉 ×1.3 结构差
-21027 早餐的仪式感 S1（黑塔）常驻 all_dmg 12%（**对方控制器未承载**——        对方钉 dmg_boost 0.12 面板比等
-                            对方侧走钉死面板）；击杀叠层 atk_pct 4%×层         杀 1 后钉 defeatedEnemyAtkStacks=1
-（defeatedEnemyAtkStacks 0-3）on_kill 钩（stat_exprs 活读层）                比等
-23020 纯粹思维的洗礼 S1（真理医生）——属性段 CD+20%（对方钉 cd）
-debuffCdStacks 0-3（3）     三层 scoped crit_dmg（debuff_count≥1/2/3 各 8%）  钉 3+3 负面比等
-postUltBuff（true）         论辩：on_ultimate 钩 all_dmg 36%/2回合            大招后行动比等（负面计数
-                            （对方 BOOST 36% 全局+FUA 限定 DEF_PEN 24%）       按事件时刻：战技段=短见 1
-                                                                            件/追击段=短见+演绎 2 件，
-                                                                            两侧同钉）；当次大招钉
-                                                                            ×1.36 结构差；FUA 段钉
-                                                                            25/22 结构差（scoped def_pen
-                                                                            待收②在案）
-23001 于夜色中 S1（真理医生）——属性段 CR+18%（对方钉 cr）
-spdScalingBuffs（true）     LC_23001_NIGHT_SPD_STACKS：stat_exprs 活读速度     SPD 钉 160 → 6 层比等；
-                            min(max(spd-100,0)/10,6)×6% 普攻/战技类型桶        SPD 155 钉 1.30/1.33 结构差
-                            （**连续档** vs 对方 floor 阶梯——口径差在案）；    （我方连续近似，fixture 待实测）；
-                            终结技 CD 档 **已收编**（2026-10-12——scoped           大招比等 1.427
-                            crit_dmg + hit_stat_exprs 速度档 per-hit 现值）
-
-===========================================================================
-遗器 buff 状态映射表（套装基础件 p2c/p4c 两侧各自原生通道，不钉面板）
-===========================================================================
-116 系囚（黄泉）  2pc atk_pct 12%（对方 p2c↔我方套装初始 modifier——同白值基数）；
-                 4pc dot_count≥1/2/3 scoped def_pen 6%×3（对方 value 钉层）
-117 先驱（黄泉）  2pc has_debuff scoped all_dmg 12%（对方 value≥0 全局 BOOST）；
-                 4pc 面板 CR 4% + debuff_count≥2/3 scoped CD 8%+4%（对方 CD_BOOST 档表
-                 +p4c CR）；翻倍=施减益钩 +CR4%/CD 8%+4% 1回合（对方 value 3/4 档）
-115 大公（黑塔）  2pc dmg_follow_up_dmg_boost 20%（对方 FUA 标签 BOOST）；
-                 4pc 追击命中逐段叠 atk_pct 6%/层（段后挂层，新追击首段先摘）——
-                 对方=p4x ATK_P×钉层 + finalizer 期望叠层曲线（ashblazingCompute）
-109 乐队（黄泉）  2pc dmg_thunder 10%（对方 p2c 元素门控 LIGHTNING_DMG_BOOST）；
-                 4pc 战技后 atk_pct 20%（on_action 结算后挂=当次不吃）——
-                 对方 enabled 开关=无条件 precompute（当次即吃）
-
-结构差清单（数值自证见各 divergence 测试——差值恰为标注倍数，任一侧改动触红）：
-E1 真理医生行迹「推理」（我方待收在案）→ 钉 5 层：对方/我方 = 1.5
-E2 23020 论辩覆盖窗口（对方 precompute 含当次大招=建模近似，我方 on_ultimate
-   结算后挂）→ 当次大招 1.36
-E3 23020 论辩 FUA 无视防御 24%（我方待收②在案——scoped def_pen 通道已在，
-   本件未收编）→ FUA 段 25/22 ≈ 1.13636（防御区 0.5 → 100/176）
-E4 23001 速度档连续 vs 阶梯（我方连续近似在案 vs 对方 floor）→ SPD 155：
-   对方/我方 = 1.30/1.33
-E5 23001 终结技 CD 档——**已核销**（2026-10-12 我方收编 scoped crit_dmg +
-   hit_stat_exprs 速度档 per-hit 现值）→ SPD 160 大招：双方 1.427 比等
-E6 大公 4pc 叠层模型差（对方期望曲线当段即吃 vs 我方段后挂层当段不吃）→
-   单发追击（1 敌钉 0 层）：对方/我方 = 1.06
-E7 109 乐队 4pc 覆盖窗口（对方开关无条件当次即吃 vs 我方结算后挂）→
-   当次战技 1.2
-E8 23000 击破增伤覆盖窗口（同 E2/E7 族）→ 当次击破段 1.3
+三方比对口径见 `tests/_crosscheck_kit.py` 与 `scripts/crosscheck/crosscheck.mts`。
 """
 from __future__ import annotations
 
@@ -96,149 +8,33 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.state import Modifier
-# 同 L2：driver fixture（缺 node/依赖整模块 skip）+ node 调用 + 引擎件复用
-from tests.crosscheck.test_crosscheck_optimizer import REL_TOL, optimizer_driver, run_optimizer  # noqa: F401
-from tests.crosscheck.test_crosscheck_characters import (  # noqa: F401
-    AC_ATK, HT_ATK, Z, _POLICY, _cast, _dummy, _hit_amounts, _inject, _make_logged,
-    _stage,
-)
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
+from tests._crosscheck_kit import (AC_ATK, HT_ATK, LC21001_ATK, LC23007_ATK, REL_TOL, RT_CD, RT_CR, RT_SPD, Z, ZR, _acheron_opt, _cast, _clean_knots, _compiled, _dummy, _herta_opt, _hit_amounts, _inject, _inject_debuffs, _make_logged, _member_build, _ratio_opt, _rt_panel, _ult, optimizer_driver, run_optimizer)
 # ---------------------------------------------------------------------------
 # 口径常数（两侧钉死）
 # ---------------------------------------------------------------------------
 
-RT_ATK = 776.16            # 真理医生白值（fixture 终审值）
-RT_HP, RT_DEF, RT_SPD = 1047.816, 460.845, 103
-RT_CR, RT_CD = 0.17, 0.5   # cr 含行迹 flat 0.12（勘正①）
-RT_TRACE_ATK_PCT = 0.28    # 行迹攻击力节点（trace_stat_effects）
-ZR = 0.5 * 0.9 * (1 + RT_CR * RT_CD)   # 真理医生基准防御×未击破×期望暴击
-
 # 光锥白值（fixture base_stats 终审值；hp/def 本测试不进伤害式，仅 atk 进手算锚）
-LC23007_ATK, LC21001_ATK = 582.12, 476.28
 LC23000_ATK, LC21027_ATK = 582.12, 476.28
 LC23001_ATK, LC23020_ATK = 582.12, 582.12
 
-
-def _rt_panel(lc_atk: float = 0.0) -> float:
-    """真理医生终值面板 atk = (角色+光锥白值) × (1 + 行迹 28%)."""
-    return (RT_ATK + lc_atk) * (1 + RT_TRACE_ATK_PCT)
 
 
 # ---------------------------------------------------------------------------
 # 我方侧 build 模子（装备块并入 member；e2e 先例同形 test_debuff_primitives.py）
 # ---------------------------------------------------------------------------
 
-def _member_build(template: str, *, lc: str | None = None, sup: int = 1,
-                  set_id: str | None = None, pieces: int = 0):
-    member = {"character_template": template, "level": 80}
-    if lc:
-        member["light_cone_template"] = lc
-        member["light_cone"] = {"superimposition": sup}
-    if set_id:
-        member["relics"] = {f"slot{i}": {"set_id": set_id} for i in range(pieces)}
-    return {"build": {"team": [member], "policy": _POLICY}}
 
 
-def _compiled(build, element: str, enemies=None):
-    return compile_encounter(build, _stage(enemies or _dummy("e1", element)),
-                             template_roots=TEST_TEMPLATE_ROOTS)
 
-
-def _inject_debuffs(eng, target: str, n: int, *, mtype: str = "debuff",
-                    source: str = "", via_engine: bool = False):
-    """对拍注入负面件：直写（不触发钩——隔离翻倍族对照）或经引擎（触发
-    after_apply_modifier——117 翻倍钩的正规激发口，source_id 指装备者）."""
-    for i in range(n):
-        mod = Modifier(
-            modifier_id=f"XC_{mtype.upper()}_{i}", name=f"对拍负面{i}",
-            modifier_type=mtype, duration=0, dispellable=False, source_id=source)
-        if via_engine:
-            eng._apply_modifier(eng.state.actors[target], mod)
-        else:
-            eng.state.actors[target].modifiers[mod.modifier_id] = mod
-
-
-def _clean_knots(eng, wearer: str | None = None):
-    """黄泉行迹 1 开局结（+5 残梦 + 随机敌 5 结——官方机制）隔离：负面计数类装备
-    对拍要求负面件数 = 注入数，开局结摘除（连带的 117 翻倍三件——开局结经引擎
-    施加会正规触发翻倍钩——同步摘除回空白 slate；叠加/翻倍由测试自重演）."""
-    for st in eng.state.actors.values():
-        st.modifiers.pop("CRIMSON_KNOT", None)
-    if wearer:
-        for mid in [m for m in eng.state.actors[wearer].modifiers if "DOUBLE" in m]:
-            eng.state.actors[wearer].modifiers.pop(mid)
-
-
-def _ult(eng, owner: str, action_id: str, energy: float):
-    st = eng.state.actors[owner]
-    st.current_energy = energy
-    ult = next(a for a in eng.actions_by_actor[owner] if a.action_id == action_id)
-    assert eng._fire_ultimate(st, ult) is True
 
 
 # ---------------------------------------------------------------------------
 # 对方侧场景模子（条件开关默认中性钉死；装备块按需并）
 # ---------------------------------------------------------------------------
 
-def _opt(character_id: str, action: str, element: str, self_path: str, *,
-         eidolon: int = 0, conditionals: dict | None = None,
-         base: dict, attacker: dict, equipment: dict | None = None,
-         enemy: dict | None = None, teammate_paths: list | None = None):
-    sc = {
-        "kind": "character", "character_id": character_id, "eidolon": eidolon,
-        "action": action, "element": element, "conditionals": conditionals or {},
-        "base": base, "attacker": attacker, "self_path": self_path,
-        "enemy": enemy or {"level": 80, "damage_resistance": 0.0,
-                           "weakness_broken": False, "count": 1},
-    }
-    if teammate_paths:
-        sc["teammate_paths"] = teammate_paths
-    if equipment:
-        sc["equipment"] = equipment
-    return sc
 
 
-def _acheron_opt(action: str, *, equipment=None, atk=AC_ATK, enemy=None,
-                 conditionals=None, extra_attacker=None):
-    cond = {"crimsonKnotStacks": 9, "nihilityTeammatesBuff": False,
-            "e1EnemyDebuffed": False, "thunderCoreStacks": 0,
-            "stygianResurgeHitsOnTarget": 6, "e4UltVulnerability": True,
-            "e6UltBuffs": True}
-    cond.update(conditionals or {})
-    return _opt("1308", action, "thunder", "Nihility", conditionals=cond,
-                base={"atk": atk, "hp": 1125.432, "def": 436.59, "spd": 101},
-                attacker={**{"atk": atk, "hp": 1125.432, "def": 436.59, "spd": 101,
-                             "cr": 0.05, "cd": 0.5}, **(extra_attacker or {})},
-                equipment=equipment, enemy=enemy)
-
-
-def _herta_opt(action: str, *, equipment=None, atk=HT_ATK, enemy=None,
-               conditionals=None, extra_attacker=None):
-    cond = {"fuaStacks": 1, "techniqueBuff": False, "targetFrozen": False,
-            "enemyHpGte50": False, "enemyHpLte50": False,
-            "e2TalentCritStacks": 0, "e6UltAtkBuff": True}
-    cond.update(conditionals or {})
-    return _opt("1013", action, "ice", "Erudition", conditionals=cond,
-                base={"atk": atk, "hp": 952.56, "def": 396.9, "spd": 100},
-                attacker={**{"atk": atk, "hp": 952.56, "def": 396.9, "spd": 100,
-                             "cr": 0.05, "cd": 0.5}, **(extra_attacker or {})},
-                equipment=equipment, enemy=enemy)
-
-
-def _ratio_opt(action: str, *, equipment=None, lc_atk=0.0, cr=RT_CR, cd=RT_CD,
-               spd=RT_SPD, enemy=None, conditionals=None, extra_attacker=None):
-    """真理医生对方场景：E0 双开关钉 0（映射表见模块 docstring）；面板 atk 含行迹 28%."""
-    cond = {"enemyDebuffStacks": 0, "summationStacks": 0}
-    cond.update(conditionals or {})
-    white = RT_ATK + lc_atk
-    atk = {**{"atk": _rt_panel(lc_atk), "hp": RT_HP, "def": RT_DEF, "spd": spd,
-              "cr": cr, "cd": cd}, **(extra_attacker or {})}
-    return _opt("1305", action, "imaginary", "Hunt", conditionals=cond,
-                base={"atk": white, "hp": RT_HP, "def": RT_DEF, "spd": RT_SPD},
-                attacker=atk, equipment=equipment, enemy=enemy)
 
 
 # ===========================================================================
@@ -288,7 +84,7 @@ class TestRatioBaseline:
 
 
 class TestRatioKnownDivergence:
-    """E1：行迹「推理」≥3 负面 +10%/层 至多 50%——我方待收（fixture 在案）."""
+    """E1：行迹「推理」≥3 负面 +10%/层 至多 50%——我方未实现（fixture ）."""
 
     def test_deduction_trace(self, optimizer_driver):
         eng, log = _make_logged(_compiled(_member_build("1305"), "imaginary"))
@@ -482,7 +278,7 @@ class TestLC21027Breakfast:
             _member_build("1013", lc="21027"), "ice"))
         _cast(eng, "1013", "101301")
         ours = _hit_amounts(log, source="1013")
-        # 映射表：对方控制器只承载击杀叠层——常驻 12% 钉进 dmg_boost 面板
+        # ：对方控制器只承载击杀叠层——常驻 12% 钉进 dmg_boost 面板
         theirs = run_optimizer(optimizer_driver, _herta_opt(
             "basic", atk=HT_ATK + LC21027_ATK,
             extra_attacker={"dmg_boost": 0.12},
@@ -581,8 +377,8 @@ class TestLC23020Baptism:
         assert theirs["hits"][0]["damage"] / ours == pytest.approx(1.36, rel=REL_TOL)
 
     def test_disputation_fua_def_pen(self, optimizer_driver):
-        """E3 结构差：论辩「追加攻击无视 24% 防御」——我方待收②（scoped def_pen
-        通道已在，本件未收编在案）。大招后战技→追击段：双方其余乘区钉全等
+        """E3 结构差：论辩「追加攻击无视 24% 防御」——我方未实现②（scoped def_pen
+        通道已在，本件未落地）。大招后战技→追击段：双方其余乘区钉全等
         （追击时刻敌方 2 件负面=短见+演绎——hook 序⑬演绎先挂，两侧各钉 2 层
         scoped CD），对方防御区 100/176 vs 我方 0.5 → 恰为 25/22."""
         eng, log = _make_logged(_compiled(
@@ -623,8 +419,8 @@ class TestLC23020Baptism:
 
 
 class TestLC23001InTheNight:
-    """于夜色中 S1（真理医生）：速度档增伤（连续 vs 阶梯）+ 终结技 CD 档【已收编
-    2026-10-12；E5 核销】."""
+    """于夜色中 S1（真理医生）：速度档增伤（连续 vs 阶梯）+ 终结技 CD 档【已落地
+    E5 核销】."""
 
     def test_spd160_full_stacks_basic(self, optimizer_driver):
         eng, log = _make_logged(_compiled(
@@ -645,7 +441,7 @@ class TestLC23001InTheNight:
         assert theirs["hits"][0]["breakdown"]["dmgBoostMulti"] == pytest.approx(1.36, rel=REL_TOL)
 
     def test_spd155_continuous_vs_floor(self, optimizer_driver):
-        """E4 结构差：速度档——我方连续口径（(spd-100)/10 不去尾，fixture 待实测在案）
+        """E4 结构差：速度档——我方连续口径（(spd-100)/10 不去尾，fixture 待实测）
         vs 对方 floor 阶梯：SPD 155 → 我方 5.5 档 +33% / 对方 5 档 +30% → 1.30/1.33."""
         eng, log = _make_logged(_compiled(
             _member_build("1305", lc="23001"), "imaginary"))
@@ -665,7 +461,7 @@ class TestLC23001InTheNight:
         assert theirs["hits"][0]["damage"] / ours == pytest.approx(1.30 / 1.33, rel=REL_TOL)
 
     def test_ult_cd_tier(self, optimizer_driver):
-        """E5 核销：终结技 CD 档（6 层 +72%）我方已收编（2026-10-12——scoped crit_dmg
+        """E5 核销：终结技 CD 档（6 层 +72%）我方已落地（2026-10-12——scoped crit_dmg
         + hit_stat_exprs 速度档 per-hit 现值）→ SPD 160 大招：双方 critMulti 1.427 比等."""
         eng, log = _make_logged(_compiled(
             _member_build("1305", lc="23001"), "imaginary"))
@@ -680,7 +476,7 @@ class TestLC23001InTheNight:
 
         hand_ours = 2.4 * _rt_panel(LC23001_ATK) * 0.5 * 0.9 * 1.427
         assert ours == pytest.approx(hand_ours, rel=REL_TOL), (
-            "我方大招（6 层 CD 档收编后——连续口径整 10 倍数与阶梯同值）vs 手算")
+            "我方大招（6 层 CD 档落地后——连续口径整 10 倍数与阶梯同值）vs 手算")
         assert theirs["hits"][0]["breakdown"]["critMulti"] == pytest.approx(1.427, rel=REL_TOL)
         assert theirs["hits"][0]["damage"] / ours == pytest.approx(1.0, rel=REL_TOL)
 

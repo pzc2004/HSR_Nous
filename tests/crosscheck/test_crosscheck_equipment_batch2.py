@@ -1,205 +1,12 @@
-"""L3 装备级对拍·残部扫荡波（扩展②续二）：首批 6+4（equipment.py）与批量波
-25+14（equipment_batch.py）之后的专光扫荡——本批 22 光锥（全 5star 专光，按载体摊开：
-毁灭·白厄 8 / 虚无·黄泉 5 / 巡猎·真理 4 / 智识·黑塔 3 / 丰饶·罗刹 1 / 存护·杰帕德 1），
-每件等式场景三方比对（我方引擎 vs 对方 vs 手算，rel_tol 1e-4）+ 结构差钉倍数。
+"""L3 装备级对拍·残部扫荡波（扩展②续二）：首批 6+4（equipment.py）与批量波 25+14（equipment_batch.py）之后的专光扫荡——本批 22 光锥（全 5star 专光…。
 
-载体（映射表现成，见各源文件）：白厄 1408（毁灭）/黄泉 1308（虚无）/真理医生 1305（巡猎）
-/黑塔 1013（智识）/罗刹 1203（丰饶——终结技 2.0 虚数，常量自 legacy_1300 复用）/杰帕德
-1104（存护——Grit 防转攻，常量自 legacy_1000 复用）。裁判链路与统一口径同前两批
-（driver 头注 + 首批 docstring）；本文件只增映射表与场景。对方侧光锥属性段（对方控制器
-不承载的 properties）一律钉进 attacker.*
-
-===========================================================================
-光锥 buff 状态映射表（对方条件开关 ↔ 我方模板 hooks；属性段=对方钉面板）
-===========================================================================
---- 毁灭（白厄 1408；面板 = 白值×1.5 行迹 atkBuffStacks=1 走对方角色条件件）---
-23002 无可取代的东西 S1——属性段 ATK+24%（对方钉 atk 面板，ATK_P×白值口径）
-（无开关）常驻 atk_pct 24%    on_battle_start 常驻 modifier               普攻比等
-dmgBuff（true）             on_kill/受击 钩【增伤 24% 1回合+触发锁】+治疗   杀 1 后普攻比等；
-                            （治疗=atk×8% 官方攻击口径——我方状态锚单钉）  当次击杀段钉 S1
-23009 到不了的彼岸 S1——属性段 CR+18%/HP+18%（对方钉 cr/hp 面板）
-dmgBuff（true）             受击/on_hp_decrease(drain/set_hp) 钩【增伤     手发耗血事件后
-                            24%】+攻击后解除（on_action 段后摘=当次自吃）  普攻比等
-23014 此身为剑 S1——属性段 CD+20%（对方钉 cd）
-eclipseStacks 0-3（3）      队友受击/耗血叠层 stat_exprs all_dmg 14%×N     手发队友受击 @1/@3
-maxStackDefPen（true）      满层 enable_if def_pen 12%（面板读取即重估）    层比等；@3 带穿透
-23015 比阳光更明亮的 S1——属性段 CR+18%（对方钉 cr）
-dragonsCallStacks 0-2（2）  on_action 普攻叠层 stat_exprs atk_pct 18%×N     第 2/3 发普攻 @1/@2
-                            （+energy_regen 6%×N 无伤害读出随挂不测）    层比等
-23025 梦应归于何处 S1——属性段 BE+60%（对方钉 be 面板）
-routedVulnerability（true） on_break 钩目标【击破易伤 24%】hit_condition   当次击破段自吃
-                            break（先于结算——当次自吃）+溃败减速 20%        vs 手算；击破后
-                            （无伤害读出）                                 直伤钉 S3
-23039 血火啊，燃烧前路 S1——属性段 HP+18%（对方钉 hp 面板）
-skillUltDmgBoost（true）    常驻 scoped 件 all_dmg 30%（skill/ult）+      战技比等；耗血
-                            on_action 耗血 6% 上限（floor 1）——阈值快照   6% 锚；额外 30%
-                            >500 未达（白厄 HP 不够）DMG_BONUS 未挂        段双方同未挂列注
-23044 黎明恰如此燃烧 S1——属性段 SPD+12（对方钉 spd 面板）
-defPen（true）              常驻面板 def_pen 18%（=对方 DEF_PEN 开关）      普攻比等（穿透区）
-dmgBuff（true）             on_ultimate 钩【烈阳 60% 1回合】               合成大招事件后
-                            （tick owner_turn_start）                       普攻比等；当次前钉 S4
-23045 没有回报的加冕 S1——属性段 CD+36%（对方钉 cd）
-ultAtkBoost（true）         on_ultimate 钩【攻击 40% 2回合】               合成大招事件后
-energyAtkBuff（true）       同钩第二件：max_energy≥300 闸——白厄 max_energy  普攻比等；能量闸
-                            =0 两侧同灭（对方读 context.baseEnergy=0）     两侧同灭列注
---- 虚无（黄泉 1308）---
-23022 重塑时光之忆 S1——属性段 EHR+40%（对方钉 effect_hit，无直伤消费=面板锚）
-prophetStacks 0-4（4）      先知叠层——**整段待收**（fixture 仅挂 EHR 面板件，         基线比等；
-                            ATK_P 5%/层+DoT 无视防御 7.2%/层未收编在案）  钉 4 层钉 S5
-23024 行于流逝的岸 S1——属性段 CD+36%（对方钉 cd）
-emptyBubblesDebuff（true）  after_being_hit 首段挂【泡影】→ on_hp_decrease   第 2 击直伤+
-                            钩真伤段 24%×命中额（DoT 不暴击同族真伤直写）  真伤合计比等；
-                            （对方=BOOST 24% 全局+ULT 24% 近似——合计等价）  首击钉 S6
-23035 长路终有归途 S1——属性段 BE+60%（对方钉 be 面板）
-breakVulnerabilityStacks    on_break 钩目标【焚灼】击破易伤 18%×N（钳 2；   BE 面板锚+击破段
-0-2（2）                    hit_condition break，先于结算=当次自吃）——@2 层  vs 手算（当次自
-                            不可达（二次击破韧性不回填）在案               吃 18%）；直伤钉
-                                                            S7（对方 BREAK
-                                                            scoped VULN 对直伤不可见两侧同）
-23043 谎言在风中飘扬 S1——属性段 SPD+18%（对方钉 spd 面板=白值×1.18）
-defPen（true）              after_being_hit 首段全体【茫然】def-16% 2回合   第 2 次命中比等；
-additionalDefPen（true）    同钩 SPD≥170 追加【失窃】def-8%（$self.spd      首击钉 S8；高速
-                            活读面板）                                   档注入比等 100/176
-23050 勿忘她的火焰 S1——属性段 BE+60%（对方钉 be 面板）
-breakDmgBuff（true）        常驻 dmg_break_dmg_boost 32%（击破池；自身+     击破段 vs 手算
-                            最高 BE 队友——单人队幂等）——对方 BREAK 标签     ×1.32；直伤
-                            BOOST 对直伤不可见（kind=character 无击破段）   比等列注
---- 巡猎（真理医生 1305；面板 = 白值×1.28 行迹）---
-23012 如泥酣眠 S1——属性段 CD+30%（对方钉 cd）
-missedCritCrBuff（false）   after_being_hit（非暴击，期望模式 is_critical    第 2 发普攻比等
-                            恒 false——口径在案非病）钩【梦醒】CR+36%       （@梦醒）
-23016 烦恼着，幸福着 S1——属性段 CR+18%（对方钉 cr）
-（无开关）追击增伤 30%      常驻 dmg_follow_up_dmg_boost（=对方 FUA 标签     追击首段比等
-                            BOOST 无条件件）                                （targetTameStacks=0）
-targetTameStacks 0-2（2）   on_action 追击钩目标【温驯】叠层（hook 追击无     手发等价事件补发
-                            on_action 事件——通道缺口在案，wave-1 合成先例）  on_action 后第 3 次
-                            → after_being_hit 挂【温驯·暴伤】CD 12%×N        追击 @1 层比等
-23031 我将，巡征追猎 S1——属性段 CR+15%（对方钉 cr）
-luminfluxUltStacks 0-2（2） on_action 追击叠【流光】（on_turn_end -1）——     基线比等；
-                            **增伤段已收编**（2026-10-12，hit_stat_exprs 按层   手发追击事件
-                            现值 ULT 无视防御 27%/层——载体追击=hook            叠 2 层比等
-                            deal_damage 无 on_action，手发等价事件先例）
-23046 理想燃烧的地狱 S1——属性段 CR+16%（对方钉 cr）
-spAtkBuff（true）           消耗战技点攻击 40%——**待收**（param_3 绑定未挂，  钉 true 钉 S10
-                            fixture 注释在案）
-atkBuffStacks 0-4（4）      on_action 战技叠层 stat_exprs atk_pct 10%×N      第 5 发战技 @4 层
-                            （钳 4）                                      比等
---- 智识（黑塔 1013）---
-23018 片刻，留在眼底 S1——属性段 CD+36%（对方钉 cd）
-maxEnergyDmgBoost（true）   常驻 dmg_ultimate_dmg_boost=min(能量上限,180)×    大招比等
-                            0.36%/点（黑塔上限 110 → 39.6%——对方 ULT BOOST
-                            同式读 context.baseEnergy 场景槽）
-23028 偏偏希望无价 S1——属性段 CR+16%（对方钉 cr）
-fuaDmgBoost（true）         常驻 stat_exprs 追击增伤=min(max((CD-1.2)        自然 CD 双方 0 层
-                            //0.2,0),4)×12%（面板读取即重估）——对方同式      ——对方 floor 未
-                            但 **floor 未钳零下界（对方病 B-NEW1）**：CD<120%  钳零 -48%（病钉
-                            时对方给负增伤（CD 0.5 → -48%），我方钳零正确    S11）；CD 2.0 档
-                                                            双方 4 层 48% 比等
-ultFuaDefShred（true）      追击/终结技无视防御 20%——**已收编**（2026-10-12，  钉 true 比等
-                            scoped def_pen 双类析取 + 进战/普攻双钩挂窗）
-23041 生命当付之一炬 S1（properties 全空——无属性段）
-（无开关）回合开始回能 10   on_turn_start 钩 gain_energy（装备者过滤）        我方状态锚单钉
-defPen（true）              after_being_hit（source=装备者）目标降防 12%      第 2 次命中比等；
-                            2回合（replace——官方「同类效果无法叠加」）       首击钉 S13
-dmgBoost（true）            对「装备者添加的弱点」目标增伤 60%——**待收**       钉 true 钉 S14
-                            （has_weakness 2026-10-12 已接线，余挡=弱点来源归属
-                            检索通道缺，fixture 头注在案；对方无条件 BOOST 近似）
---- 丰饶（罗刹 1203；面板 = 白值×1.28 行迹；终结技 2.0 虚数）---
-23032 唯有香如故 S1——属性段 BE+60%（对方钉 be 面板）
-woefreeState（true）        after_being_hit（终结技命中怪物）挂【忘忧】易伤     第 2 次命中比等
-additionalVulnerability     param_2 10%；BE≥150% 追加 param_4 8%（$self.      （10% 档）；当次
-（true）                    break_effect 活读面板——注入 0.9 上 1.5 档）        大招钉 S15；
-                                                            高档 18% 分支比等
---- 存护（杰帕德 1104；Grit 防转攻 0.35×DEF 经 on_turn_start 活读）---
-23005 制胜的瞬间 S1——属性段 DEF+24%/EHR+24%（对方钉 def/ehr 面板）
-selfAttackedDefBuff         after_being_hit（自身）挂 DEF+24% 1回合             受击后普攻比等
-（true）                    （Grit 放大进 ATK=白值+0.35×DEF——双方同链）；        （DEF 1.605 档）；
-                            常驻 aggro_boost 嘲讽值（无伤害读出随挂不测）      受击前钉 S16
-
-===========================================================================
-结构差清单（数值自证见各 divergence 测试——差值恰为标注倍数，任一侧改动触红）
-===========================================================================
-S1  23002 增伤窗口（我方 on_kill 结算后挂=击杀段不吃；对方开关恒开）→ 当次击杀段 1.24
-S2  23025 击破易伤无窗口差——我方 on_break 先于击破结算（engine 主序 on_break→
-    break_damage 在案），当次击破段自吃 24% 易伤 ≡ 对方恒开档语义；唯作用域差见 S3
-S3  23025 易伤作用域（我方 hit_condition break 限定 vs 对方 VULNERABILITY 全局近似）
-    → 击破后直伤 1.24
-S4  23044 烈阳窗口（我方 on_ultimate 结算后挂=当次及之前不吃；对方恒开）→ 大招前普攻 1.6
-S5  23022 先知叠层（①按类叠层+atk 半 2026-10-12 批 2 已收编——dot_kind 分类判定；
-    本钉场景目标无 DoT 故层数恒 0 与收编无涉）→ 钉 4 层：对方/我方 = 1.2
-    （ATK_P 0.20 白值换算）
-S6  23024 泡影窗口（我方首击挂标=首击无真伤段；对方恒开）→ 首击 1.24
-S7  23035 焚灼无窗口差——同 S2（on_break 先于结算当次自吃 18% ≡ 对方 stacks=1 档）；
-    对方 kind=character 不出击破段 → 击破段我方 vs 手算单钉（×1.18 自证）
-S8  23043 茫然窗口（我方首段后挂=首击不吃；对方 DEF_PEN 恒开）→ 首击 (100/184)/0.5
-    = 100/92 ≈ 1.086957
-S9  23031 流光增伤段——**已核销**（2026-10-12 我方收编 hit_stat_exprs 按层现值；
-    手发追击事件叠 2 层，双方 def 区 100/146 比等）
-S10 23046 耗点增伤段（我方待收——param_3 绑定未挂）→ 对方/我方 = 1.68/1.28 = 1.3125
-S11 23028 对方病（B-NEW1）：floorSafe((CD-1.2)/0.2) 未钳零下界——CD<120% 负增伤
-    （自然 CD 0.5 → -48%），我方 min(max(..,0),4) 钳零正确 → 对方/我方 = 0.52
-S12 23028 追击/终结技无视防御段——**已核销**（2026-10-12 我方收编 scoped def_pen
-    双类析取 + 进战/普攻双钩挂窗；双方 def 区 100/180 比等）
-S13 23041 降防窗口（我方 after_being_hit 结算后挂=首击不吃；对方 DEF_PEN 恒开）
-    → 首击 (100/188)/0.5 = 100/94 ≈ 1.063830
-S14 23041 弱点增伤段（我方待收——has_weakness 2026-10-12 已接线，余挡=「装备者添加
-    的」弱点来源归属检索（weakness_add×source_id 谓词无通道，fixture 头注在案））→ 对方/我方 = 1.6
-S15 23032 忘忧窗口（我方 after_being_hit 结算后挂=当次大招不吃；对方 VULNERABILITY
-    恒开）→ 当次大招 1.10
-S16 23005 受击防御窗口（我方 after_being_hit 结算后挂=受击前不吃；对方 DEF_P 恒开）
-    → 受击前普攻 (w_atk+0.35×1.605×w_def)/(w_atk+0.35×1.365×w_def) ≈ 1.064950
-    （Grit 放大非整数倍——双方 ATK 面板回显自证）
-
-真病清单（本波新发现，均对方侧/external 只读报回）：
-- B-NEW1（23028）：见 S11——对方 YetHopeIsPriceless floor 未钳零下界，CD<120% 负增伤。
-
-跳过清单（缺读出端/载体未立，不硬造）：
-- 23030 落日时起舞（毁灭·追击叠层 36%/层）：需毁灭追击载体——白厄无追击读出（变身
-  pyre_counter 链路重），云璃/克拉拉反击载体常量未立——未拍
-- 23032 唯有香如故已拍（罗刹载体——见映射表丰饶节）；23008 棺的回响（丰饶·大招后
-  速度/回能——无伤害读出）/23013 时节不居（治疗量转伤害——HealTally 寄存器链重）/
-  23017 惊魂夜（妖火=受疗者外最高攻击——单人队无落点，对方滑条无条件=建模近似）/
-  23029/23042（丰饶专光）：丰饶残部未拍（治疗/护盾读出 fua_heal 先例可接，下波续）
-- 23023 命运从未公平（存护·追击挂惊惶——需砂金载体，常量未立+盲注链重）/24002 记忆的
-  质料（存护·护盾量+减伤——无伤害读出）/24006（欢愉）：存护/欢愉残部未拍（23005 已拍
-  ——见映射表存护节）
-- 23003/23019/23021/23026/23038/23048/23051（同谐专光）：团队 buff 链需 teammates
-  真队友镜像+我方队友在场——链路重，未拍
-- 23040 让告别更美一些（记忆·遐蝶专光）：忆灵多实体链重（死龙 HP 缩放），未拍
-- 遗器残部（101 过客/103 圣骑士/106 铁卫/107 火匠/118 钟表匠/119 铁骑/121 司铎/
-  124 诗人/125 女武神/126 船长/128 隐士/129 魔法少女/130 卜者）：107 需火系智识载体
-  （姬子常量未立）、119 击破族读出同 23050 受限、124/130 速度档 driver c.a 缺口在案、
-  101/103/106/118 无伤害读出、125/126/128/129/121 双方机制核对未及——本波未拍
-- 位面饰品 301-328：driver p2t 未接入（在案）——全部未拍
-- 23024 终结技额外真伤段（param_3 24%）：黄泉大招多段+结链重，基本段已拍覆盖机制——
-  列注未拍
+三方比对口径见 `tests/_crosscheck_kit.py` 与 `scripts/crosscheck/crosscheck.mts`。
 """
 from __future__ import annotations
 
 import pytest
 
-# 同前几波：driver fixture（缺 node/依赖整模块 skip）+ node 调用 + 引擎件复用
-from tests.crosscheck.test_crosscheck_optimizer import REL_TOL, optimizer_driver, run_optimizer  # noqa: F401
-from tests.crosscheck.test_crosscheck_characters import (  # noqa: F401
-    AC_ATK, HT_ATK, Z, _POLICY, _cast, _hit_amounts, _inject, _make_logged,
-)
-from tests.crosscheck.test_crosscheck_equipment import (  # noqa: F401
-    RT_ATK, RT_CD, RT_CR, _acheron_opt, _compiled, _herta_opt, _member_build,
-    _ratio_opt, _ult,
-)
-from tests.crosscheck.test_crosscheck_equipment_batch import (  # noqa: F401
-    _eff, _eff_spd, _kill_enemies, _lc, _low_hp_enemy, _fragile_toughness, _pha_opt,
-)
-from tests.crosscheck.test_crosscheck_team_phainon import (  # noqa: F401
-    PH_ATK, PH_CD, PH_CR, PH_SPD, Z_PH,
-)
-from tests.crosscheck.test_crosscheck_legacy_1300 import (  # noqa: F401
-    LC_ATK_W, LC_CZ, _opt_luocha,
-)
-from tests.crosscheck.test_crosscheck_legacy_1000 import (  # noqa: F401
-    GP_ATK_W, GP_CZ, GP_DEF_W, GP_ICE, _opt_gepard,
-)
-
+from tests._crosscheck_kit import (AC_ATK, BREAK_BASE_10, BREAK_BASE_10_PHY, GP_ATK_W, GP_CZ, GP_DEF_W, GP_ICE, HT_ATK, LC_ATK_W, LC_CZ, PH_ATK, PH_CD, PH_CR, PH_SPD, REL_TOL, RT_ATK, RT_CD, RT_CR, Z, Z_PH, _acheron_opt, _break_amounts, _cast, _compiled, _eff, _eff_spd, _emit, _fragile_toughness, _herta_opt, _hit_amounts, _hits_of, _inject, _kill_enemies, _lc, _low_hp_enemy, _make_logged, _member_build, _member_build2, _opt_gepard, _opt_luocha, _pha_opt, _ratio_opt, _ult, optimizer_driver, run_optimizer)
 # ---------------------------------------------------------------------------
 # 口径常数（本批新增；载体既有常数从各波文件复用）
 # ---------------------------------------------------------------------------
@@ -234,31 +41,8 @@ BREAK_BASE_10 = 3767.5533 * (0.5 + 10 / 40) * 0.5          # 雷/冰 scaling=1.0
 BREAK_BASE_10_PHY = BREAK_BASE_10 * 2.0                    # 物理 scaling=2.0
 
 
-def _break_amounts(log, source):
-    """击破段日志（reason='break' 域——_hit_amounts 只收 'hit' 域）."""
-    return [e["amount"] for e in log
-            if e.get("reason") == "break" and e.get("source") == source]
 
 
-def _hits_of(log, *, source, action_type):
-    """按 action_type 过滤的直伤段（'hit' 域——skill/follow_up/basic 分流）."""
-    return [e["amount"] for e in log
-            if e.get("reason") == "hit" and e.get("source") == source
-            and e.get("action_type") == action_type]
-
-
-def _emit(eng, event, payload):
-    """合成事件补发（wave-1 先例——hook 通道缺口处的等价事件手发）."""
-    eng.bus.emit(event, payload, eng.state)
-
-
-def _member_build2(lc: str, teammate: str):
-    """双成员 build（23014 月蚀需队友受击载体——队友只承事件不出手）."""
-    return {"build": {"team": [
-        {"character_template": "1408", "level": 80,
-         "light_cone_template": lc, "light_cone": {"superimposition": 1}},
-        {"character_template": teammate, "level": 80},
-    ], "policy": _POLICY}}
 
 
 # ===========================================================================
@@ -429,7 +213,7 @@ class TestLC23025WhereaboutsShouldDreamsRest:
 
     def test_break_and_follow_up(self, optimizer_driver):
         """当次击破段：我方 on_break 先于击破结算（当次自吃 24% 易伤——engine 主序
-        on_break→break_damage 在案）；对方钉 off + kind=character 不出击破段——
+        on_break→break_damage ）；对方钉 off + kind=character 不出击破段——
         击破段我方 vs 手算单钉；击破后直伤比等（韧性区 1.0 对齐，开关 off）."""
         eng, log = _make_logged(_compiled(
             _member_build("1408", lc="23025"), "physical",
@@ -584,8 +368,8 @@ class TestLC23045AThanklessCoronation:
 # ===========================================================================
 
 class TestLC23022ReforgedRemembrance:
-    """重塑时光之忆 S1（黄泉）：EHR 40%（属性段面板锚）+ 先知叠层①②已收编
-    （2026-10-12 批 2——dot_kind 按类判定；本组场景目标无 DoT 层数恒 0 与收编无涉）."""
+    """重塑时光之忆 S1（黄泉）：EHR 40%（属性段面板锚）+ 先知叠层①②已落地
+    （2026-10-12 批 2——dot_kind 按类判定；本组场景目标无 DoT 层数恒 0 与落地无涉）."""
 
     def test_ehr_panel_baseline(self, optimizer_driver):
         eng, log = _make_logged(_compiled(_member_build("1308", lc="23022"), "thunder"))
@@ -604,7 +388,7 @@ class TestLC23022ReforgedRemembrance:
         assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL)
 
     def test_prophet_stacks_divergence(self, optimizer_driver):
-        """S5 结构差：先知叠层（ATK_P 5%/层+DoT 无视防御 7.2%/层）——①②已收编
+        """S5 结构差：先知叠层（ATK_P 5%/层+DoT 无视防御 7.2%/层）——①②已落地
         （2026-10-12 批 2），本场景目标无 DoT 我方层数恒 0 → 钉 4 层：对方/我方 = 1.2."""
         eng, log = _make_logged(_compiled(_member_build("1308", lc="23022"), "thunder"))
         _cast(eng, "1308", "130801")
@@ -796,7 +580,7 @@ class TestLC23012SleepLikeTheDead:
     """如泥酣眠 S1（真理医生）：常驻 CD 36%（属性段）+ 未暴击梦醒 CR 36%."""
 
     def test_missed_crit_cr(self, optimizer_driver):
-        """期望模式 is_critical 恒 false（口径在案非病）→ 首击后梦醒挂上 → 第 2 发吃."""
+        """期望模式 is_critical 恒 false（口径非病）→ 首击后梦醒挂上 → 第 2 发吃."""
         eng, log = _make_logged(_compiled(_member_build("1305", lc="23012"), "imaginary"))
         _cast(eng, "1305", "130501")
         assert "LC_23012_CRIT_RATE_BUFF" in eng.state.actors["1305"].modifiers
@@ -827,7 +611,7 @@ class TestLC23016WorrisomeBlissful:
 
     def test_fua_boost_and_tame(self, optimizer_driver):
         """追击①（温驯未挂）比等；手发 on_action(follow_up) 补温驯（hook 追击无
-        on_action 事件——通道缺口在案）；追击③ @1 层温驯·暴伤比等.
+        on_action 事件——通道缺口）；追击③ @1 层温驯·暴伤比等.
         归纳层并行：追击①@1 层/追击③@3 层（战技后挂——对方 summationStacks 逐场钉）."""
         eng, log = _make_logged(_compiled(_member_build("1305", lc="23016"), "imaginary"))
         _cast(eng, "1305", "130502")   # 战技① → 追击①（归纳 1）
@@ -864,8 +648,8 @@ class TestLC23016WorrisomeBlissful:
 
 
 class TestLC23031IVentureForthToHunt:
-    """我将，巡征追猎 S1（真理医生）：常驻 CR 15%（属性段）+ 流光增伤段【已收编
-    2026-10-12——hit_stat_exprs 按层现值；S9 核销】."""
+    """我将，巡征追猎 S1（真理医生）：常驻 CR 15%（属性段）+ 流光增伤段【已落地
+    hit_stat_exprs 按层现值；S9 核销】."""
 
     def test_panel_baseline(self, optimizer_driver):
         eng, log = _make_logged(_compiled(_member_build("1305", lc="23031"), "imaginary"))
@@ -882,7 +666,7 @@ class TestLC23031IVentureForthToHunt:
         assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL)
 
     def test_ult_def_pen_converged(self, optimizer_driver):
-        """S9 核销：流光每层 ULT 无视防御 27% 我方已收编（2026-10-12——hit_stat_exprs
+        """S9 核销：流光每层 ULT 无视防御 27% 我方已落地（2026-10-12——hit_stat_exprs
         按层现值；真理追击=hook deal_damage 无 on_action——手发等价事件叠 2 层，
         wave-1 合成先例）→ 钉 2 层大招：双方 def 区 100/146 比等."""
         eng, log = _make_logged(_compiled(_member_build("1305", lc="23031"), "imaginary"))
@@ -900,7 +684,7 @@ class TestLC23031IVentureForthToHunt:
 
         hand = 2.4 * (white * 1.28) * (100 / 146) * 0.9 * (1 + (RT_CR + 0.15) * 0.5)
         assert ours == pytest.approx([hand], rel=REL_TOL), (
-            "我方 2 层流光大招（穿透收编后）vs 手算")
+            "我方 2 层流光大招（穿透落地后）vs 手算")
         assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL)
         assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL)
 
@@ -929,7 +713,7 @@ class TestLC23046TheHellWhereIdealsBurn:
             "对方 ATK_P 0.40 白值换算通道")
 
     def test_sp_atk_divergence(self, optimizer_driver):
-        """S10 结构差：消耗战技点攻击 40% 我方待收（param_3 绑定未挂在案）
+        """S10 结构差：消耗战技点攻击 40% 我方未实现（param_3 绑定未挂）
         → 对方/我方 = 1.68/1.28 = 1.3125."""
         eng, log = _make_logged(_compiled(_member_build("1305", lc="23046"), "imaginary"))
         _cast(eng, "1305", "130501")
@@ -998,7 +782,7 @@ class TestLC23028YetHopeIsPriceless:
 
         hand = 0.4 * white * (100 / 180) * 0.9 * (1 + 0.21 * 0.5)
         assert ours[1] == pytest.approx(hand, rel=REL_TOL), (
-            "我方追击（CD 0.5 → 0 层钳零正确 + 收编后穿透段）vs 手算")
+            "我方追击（CD 0.5 → 0 层钳零正确 + 落地后穿透段）vs 手算")
         assert theirs["hits"][0]["breakdown"]["dmgBoostMulti"] == pytest.approx(
             1.0, rel=REL_TOL), "新版对方钳零修复实证（0 层无增伤）"
         assert theirs["hits"][0]["damage"] / ours[1] == pytest.approx(1.0, rel=REL_TOL)
@@ -1023,7 +807,7 @@ class TestLC23028YetHopeIsPriceless:
         assert ours[1] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL)
 
     def test_ult_fua_def_shred_converged(self, optimizer_driver):
-        """S12 核销：追击/终结技无视防御 20% 我方已收编（2026-10-12——scoped def_pen
+        """S12 核销：追击/终结技无视防御 20% 我方已落地（2026-10-12——scoped def_pen
         双类析取 + 进战/普攻双钩挂窗）→ CD 2.0 档：双方 def 区 100/180 比等 = 1.0."""
         eng, log = self._fua_scene()
         eng.state.actors["e1"].current_hp = 520.0
@@ -1042,8 +826,8 @@ class TestLC23028YetHopeIsPriceless:
 
 
 class TestLC23041LifeShouldBeCastToFlames:
-    """生命当付之一炬 S1（黑塔）：回合回能 10 + 命中降防 12% + 弱点增伤 60% 待收
-    （2026-10-12 复核：挡因收窄为弱点来源归属——fixture 头注在案）."""
+    """生命当付之一炬 S1（黑塔）：回合回能 10 + 命中降防 12% + 弱点增伤 60% 未实现
+    （2026-10-12 复核：挡因收窄为弱点来源归属——fixture 头注）."""
 
     def test_turn_start_energy(self, optimizer_driver):
         """回合开始回能 10（我方状态锚单钉——对方控制器无能量承载）."""
@@ -1085,8 +869,8 @@ class TestLC23041LifeShouldBeCastToFlames:
         assert theirs["hits"][0]["damage"] / ours == pytest.approx(100 / 94, rel=REL_TOL)
 
     def test_dmg_boost_divergence(self, optimizer_driver):
-        """S14 结构差：对「装备者添加的弱点」目标增伤 60% 我方待收（has_weakness
-        2026-10-12 已接线，余挡=弱点来源归属检索——fixture 头注在案）→ 对方/我方 = 1.6."""
+        """S14 结构差：对「装备者添加的弱点」目标增伤 60% 我方未实现（has_weakness
+        已接线，余挡=弱点来源归属检索——fixture 头注）→ 对方/我方 = 1.6."""
         eng, log = _make_logged(_compiled(_member_build("1013", lc="23041"), "ice"))
         _cast(eng, "1013", "101301")
         ours = _hit_amounts(log, source="1013")[0]
