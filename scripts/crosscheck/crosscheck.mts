@@ -1,5 +1,5 @@
 /**
- * 对拍驱动（BACKLOG B22）：JSON 场景 → hsr-optimizer 伤害计算器 → JSON 结果。
+ * 对拍驱动：JSON 场景 → hsr-optimizer 伤害计算器 → JSON 结果。
  *
  * 职责只有"翻译 + 调用"：把 stdin 的场景 JSON 翻译成 optimizer 的
  * ComputedStatsContainer / OptimizerAction / OptimizerContext，调用

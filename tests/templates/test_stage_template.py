@@ -29,7 +29,7 @@ def test_hakushin_generate_write_and_compile_with_overrides(tmp_path):
     }, template_roots=[str(tmp_path), *DEFAULT_TEMPLATE_ROOTS])
     assert compiled.stage_id == "custom_stage"
     # 生成的 hakushin 关卡模板不带 termination（生成器未取 floor.countdown 轮次预算，
-    # 待补——见 BACKLOG），故走编译缺省。断言缺省 = 单一来源 TerminationConfig，
+    # 待补），故走编译缺省。断言缺省 = 单一来源 TerminationConfig，
     # 不硬编具体值（缺省本身是可自由选择的便利值，不是正确性关键）。
     assert compiled.termination_mode == "fixed_av" and \
         compiled.max_action_value == float(TerminationConfig.max_action_value)

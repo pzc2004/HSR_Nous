@@ -58,4 +58,4 @@ L1 裁决的来源优先级：**游戏数据（StarRailRes/fandom_meta）> fando
 
 - git commit 必须用户逐次确认
 - `agent/`（根目录）与 `src/hsr_nous/agents/` 是别人的代码，不碰
-- 被追踪文档禁止引用本地文件（工作表名、决策卡号、BACKLOG 都不行）
+- 被追踪文档禁止引用本地文件（工作表名、决策卡号、内部清单都不行）

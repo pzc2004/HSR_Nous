@@ -1,4 +1,4 @@
-// 对拍驱动打包配置（BACKLOG B22）。
+// 对拍驱动打包配置。
 // 用 external/hsr-optimizer 自带的 rolldown 把 crosscheck.mts 与其 TS 源码
 // 打成一个无依赖的 ESM 文件；tsconfigFilename 让 `lib/...`、`types/...`
 // 路径别名按 optimizer 自己的 tsconfig 解析（paths: { "*": ["./src/*"] }）。

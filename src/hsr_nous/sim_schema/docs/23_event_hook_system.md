@@ -353,7 +353,7 @@ hook effects 修改 $event
 > （sorted 稳定——同优先级保持编译序）；形状闸（order 值须 actor_id 列表）。
 > 跨 actor 编队位序（上条 3）现为**实现约定**（未实测，同注）。
 
-> **实现状态**：`trigger_order.yaml` **未落地**——`data/sim_templates/global/` 不存在该文件、无消费代码与 lint 校验；现役 hook 执行顺序 = 编译产物列表序（模板声明序 + 星魂追加序在编译期成形，见 `sim/hooks.py` `_subscribe_compiled_hooks`；跨 actor 编队位序未显式实现）。已挂本地待办台账在案。
+> **实现状态**：`trigger_order.yaml` **未落地**——`data/sim_templates/global/` 不存在该文件、无消费代码与 lint 校验；现役 hook 执行顺序 = 编译产物列表序（模板声明序 + 星魂追加序在编译期成形，见 `sim/hooks.py` `_subscribe_compiled_hooks`；跨 actor 编队位序未显式实现）。
 
 **有据锚点**（官方/社区已钉死的顺序，与本规则不冲突时以锚点为准）：符玄分摊先于护盾（官方技能文本 "before this DMG is mitigated by any Shields"）；DoT 按施加顺序 FIFO（Arcana 队尾、Hysilens 结界最后）；FUA > 终结技 > 额外回合 > 普通回合，同级 FIFO；AV 并列按编队位（角色先于敌人）。
 

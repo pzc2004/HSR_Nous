@@ -117,7 +117,7 @@ YAML 输入 ──► [1] 前端 parse ──► [2] 绑定/编译（符号解�
 2. **游戏实测 golden case**（待实测清单）：白厄变身全链、AV999 等——用户有空时做，回报注进文档
 3. **自洽**：同配置连跑两局逐字段全等；property test（调度树、求值器）
 
-v0.1 验收（单角色白板打木桩手算对轴 + 两局全等）已通过——golden case 在 `tests/sim/test_engine_v01.py` 在册；optimizer 批量对拍按本地待办台账推进。
+v0.1 验收（单角色白板打木桩手算对轴 + 两局全等）已通过——golden case 在 `tests/sim/test_engine_v01.py` 在册；optimizer 批量对拍按角色分批推进。
 
 ## 模块落点（sim/ 现行）
 
@@ -150,7 +150,7 @@ sim/
 - 先例证据：GCC 目标机常数全部在 `.md` 机器描述数据文件，硬编的只有 C 语言语义；hsr-sim 校准缝（BattleKernelOptions 全注入）同构。
 - schema 落点：`02_globals.md` 雏形已扩为完整 rulebook；数值事实的单一来源仍是 `docs/mechanics/`（schema 不复制数值）。
 
-## 当前未实现清单（以本地待办台账为准）
+## 当前未实现清单
 
 - ~~**超击破结算路径**~~ ✅ 已落地：`settle_damage("super_break")` 路由全链（`engine._try_super_break` + `on_super_break` 总线契约 + `super_break_modifier`/`super_break_dmg_boost` 池键；1310 流萤 β模组超击破转化 e2e 在册）
 - ~~**dot 快照口径**~~ ✅ 已收官（2026-09-16）：快照切分落地口径（攻击侧施加时刻快照/目标侧跳伤现值）见 mechanics 02 §2.12，route["dot"]/route["bleed"] 全乘区链
