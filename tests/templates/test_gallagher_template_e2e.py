@@ -13,11 +13,8 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.state import Modifier
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
+from tests._kit import cast, compile_build, dummy, engine_from, stage
 
 ATK = 529.2
 DEF_ZONE = 0.5
@@ -45,17 +42,11 @@ def _build(*, eidolon: int = 0, pre_battle: bool = False):
     return build
 
 
-_STAGE = {"stage": {"stage_id": "s", "enemies": [
-    {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000, "def": 1000,
-     "max_toughness": 100, "weakness": ["fire"]},
-    {"actor_id": "e2", "name": "假人二", "hp": 1e9, "spd": 100, "atk": 1000, "def": 1000,
-     "max_toughness": 100, "weakness": ["fire"]}],
-    "termination": {"mode": "fixed_av", "max_action_value": 1500}}}
+_STAGE = stage(dummy(1, weakness=["fire"], name="假人"), dummy(2, weakness=["fire"], name="假人二"))
 
 
 def _compiled(*, eidolon: int = 0, pre_battle: bool = False):
-    return compile_encounter(_build(eidolon=eidolon, pre_battle=pre_battle), _STAGE,
-                             template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_build(eidolon=eidolon, pre_battle=pre_battle), _STAGE)
 
 
 @pytest.fixture(scope="module")
@@ -64,8 +55,7 @@ def compiled():
 
 
 def _make(compiled, *, initial_sp: int = 3):
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED,
-                                     initial_energy_ratio=0.0, initial_sp=initial_sp)
+    eng = engine_from(compiled, initial_sp=initial_sp)
     eng.setup()
     return eng
 
@@ -77,18 +67,6 @@ def _gal(eng):
 def _remaining(eng, aid):
     return eng.scheduler._remaining[eng.scheduler._handles[aid]]
 
-
-def _cast(eng, owner, aid, *, target=None):
-    st = eng.state.actors[owner]
-    a = next(x for x in eng.actions_by_actor[owner] if x.action_id == aid)
-    tgt = target or eng.state.actors["e1"]
-    eng.decision.select_target = lambda actor_state, action_type, candidates, engine: (
-        tgt if tgt in candidates else (candidates[0] if candidates else None))
-    eng._execute_action(st, a)
-    eng.bus.emit("on_action", {
-        "actor": owner, "action_type": a.action_type, "action_id": aid,
-        "target_type": a.target_type, "target": tgt.actor.actor_id,
-        "actor_type": st.actor.actor_type}, eng.state)
 
 
 def _ult(eng):
@@ -105,7 +83,7 @@ class TestGallagherCompile:
         assert compiled.resource_decls_by_actor["1301"]["_enhanced_armed"]["max"] == 1
 
     def test_skill_targets_ally(self, compiled):
-        """战技 target_type=ally_single（过堂勘正①——"single" 敌方池会打敌人）."""
+        """战技 target_type=ally_single（复核修正①——"single" 敌方池会打敌人）."""
         skill = next(a for a in compiled.actions_by_actor["1301"] if a.action_id == "130102")
         assert skill.target_type == "ally_single"
         assert not skill.damage_type and not skill.scaling, "固定治疗无伤害段"
@@ -134,7 +112,7 @@ class TestBasic:
         eng = _make(compiled)
         e1 = eng.state.actors["e1"]
         hp0, sp0 = e1.current_hp, eng.state.skill_points
-        _cast(eng, "1301", "130101")
+        cast(eng, "1301", "130101")
         assert math.isclose(hp0 - e1.current_hp, 244.0935, rel_tol=1e-9)
         assert math.isclose(_gal(eng).current_energy, 20.0)
         assert math.isclose(eng.state.skill_points, sp0 + 1)
@@ -148,7 +126,7 @@ class TestSkill:
         ally = eng.state.actors["ally"]
         ally.current_hp = 1000.0
         sp0 = eng.state.skill_points
-        _cast(eng, "1301", "130102", target=ally)
+        cast(eng, "1301", "130102", target=ally)
         assert math.isclose(ally.current_hp, 1000.0 + 1706.4, rel_tol=1e-9)
         assert math.isclose(_gal(eng).current_energy, 30.0)
         assert math.isclose(eng.state.skill_points, sp0 - 1)
@@ -167,7 +145,7 @@ class TestUltimate:
         # AoE：529.2×1.5×0.5×0.9×1.025 = 366.14025（两假人同值）
         assert math.isclose(hp1 - e1.current_hp, 366.14025, rel_tol=1e-9)
         assert math.isclose(hp2 - e2.current_hp, 366.14025, rel_tol=1e-9)
-        # 酩酊：action apply_modifiers 先挂（At the same time 语序——勘正⑦）
+        # 酩酊：action apply_modifiers 先挂（At the same time 语序——修正⑦）
         assert e1.modifiers["BESOTTED"].duration == 2
         assert e2.modifiers["BESOTTED"].duration == 2
         # 终结技自身伤害命中 2 个已酩酊目标 → 天赋自疗 2 次 640×1.0665=682.56
@@ -195,7 +173,7 @@ class TestNectarBlitz:
         _ult(eng)   # 挂酩酊 + 武装闩
         st.current_hp, ally.current_hp = 500.0, 500.0
         hp1, sp0 = e1.current_hp, eng.state.skill_points
-        _cast(eng, "1301", "130108")
+        cast(eng, "1301", "130108")
         assert math.isclose(hp1 - e1.current_hp, 610.23375, rel_tol=1e-9)
         assert math.isclose(st.resources["_enhanced_armed"], 0.0), "闩兑现清 0"
         assert math.isclose(eng.pipeline.effective_stats(e1)["atk"], 850.0, rel_tol=1e-9), (
@@ -203,7 +181,7 @@ class TestNectarBlitz:
         assert e1.modifiers["ENHANCED_BASIC_ATK_DOWN"].duration == 2
         # 天赋：攻击者（加拉赫）回血 640×1.0665=682.56
         assert math.isclose(st.current_hp, 500.0 + 682.56, rel_tol=1e-9)
-        # 敬请干杯：other_allies——辅手同量、自身不双份（勘正⑤）
+        # 敬请干杯：other_allies——辅手同量、自身不双份（修正⑤）
         assert math.isclose(ally.current_hp, 500.0 + 682.56, rel_tol=1e-9)
         # 产点/回能与普攻一致；削韧 30（100-20 终结技-30 强普=50）
         assert math.isclose(eng.state.skill_points, sp0 + 1)
@@ -235,7 +213,7 @@ class TestTechnique:
 
 class TestEidolons:
     def test_e1_energy_and_eff_res(self):
-        """E1：入场回能 20（gain_energy 正通道——勘正②）+ 效果抵抗 0.28+0.5=0.78."""
+        """E1：入场回能 20（gain_energy 正通道——修正②）+ 效果抵抗 0.28+0.5=0.78."""
         eng = _make(_compiled(eidolon=1))
         st = _gal(eng)
         assert math.isclose(st.current_energy, 20.0)
@@ -252,7 +230,7 @@ class TestEidolons:
         eng._apply_modifier(ally, Modifier(
             modifier_id="TEST_DEBUFF_B", name="新", modifier_type="debuff",
             duration=3, dispellable=True))
-        _cast(eng, "1301", "130102", target=ally)
+        cast(eng, "1301", "130102", target=ally)
         assert "TEST_DEBUFF_B" not in ally.modifiers, "LIFO 摘最新（max_count 1）"
         assert "TEST_DEBUFF_A" in ally.modifiers
         assert ally.modifiers["E2_EFF_RES"].duration == 2
@@ -264,11 +242,11 @@ class TestEidolons:
         eng = _make(_compiled(eidolon=3))
         ally = eng.state.actors["ally"]
         ally.current_hp = 1000.0
-        _cast(eng, "1301", "130102", target=ally)
+        cast(eng, "1301", "130102", target=ally)
         assert math.isclose(ally.current_hp, 1000.0 + 1885.572, rel_tol=1e-9)
         e1 = eng.state.actors["e1"]
         hp1 = e1.current_hp
-        _cast(eng, "1301", "130101")
+        cast(eng, "1301", "130101")
         assert math.isclose(hp1 - e1.current_hp, 268.50285, rel_tol=1e-9)
 
     def test_e4_besotted_duration3(self):
@@ -300,5 +278,5 @@ class TestEidolons:
         assert math.isclose(eff["heal_bonus"], min(0.5 * 0.333, 0.75), rel_tol=1e-9)
         assert math.isclose(eff["weakness_break_efficiency_boost"], 0.2, rel_tol=1e-9)
         e1 = eng.state.actors["e1"]
-        _cast(eng, "1301", "130101")
+        cast(eng, "1301", "130101")
         assert math.isclose(e1.toughness, 88.0), "10×1.2=12（双池乘算单件）"

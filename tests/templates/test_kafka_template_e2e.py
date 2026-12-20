@@ -1,8 +1,8 @@
 """卡芙卡 1005 模板端到端对轴（验收型批）：真模板 YAML → 编译 → 触电挂载/跳伤/引爆/
 FUA 充能链/行迹门控/星魂全链 → 手算全等.
 
-过堂五件（fixture 头注同录）：FUA 回能补记 / 三钩目标过滤 / E1E2 死键摘除 /
-相邻引爆触电过滤 / Torture 键名 effect_hit 勘正。
+复核五件（fixture 头注同录）：FUA 回能补记 / 三钩目标过滤 / E1E2 死键摘除 /
+相邻引爆触电过滤 / Torture 键名 effect_hit 修正。
 
 口径常数：卡芙卡白值 atk 679.14、crit 0.05/0.5（期望暴击区 1.025——仅直击段）；
 行迹 atk+28%/EHR+18%（B-TR② 已回填——面板 869.2992；EHR 0.18<0.75 Torture 门控
@@ -17,11 +17,7 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
-
+from tests._kit import compile_build, dummy, engine_from, stage
 KF_ATK = 679.14
 KF_EFF = KF_ATK * 1.28                              # 869.2992（B-TR② 行迹 atk 0.28 回填后面板）
 Z = 0.5 * 0.9 * (1 + 0.05 * 0.5)
@@ -47,21 +43,16 @@ def _build(*, eidolon: int = 0, ally_ehr: float = 0.0):
             {"condition": "true", "action": "basic", "priority": 0}]}}}
 
 
-_STAGE = {"stage": {"stage_id": "s", "enemies": [
-    {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000,
-     "max_toughness": 9999, "weakness": ["thunder"]},
-    {"actor_id": "e2", "name": "假人二", "hp": 1e9, "spd": 100, "atk": 1000,
-     "max_toughness": 9999, "weakness": ["thunder"]}],
-    "termination": {"mode": "fixed_av", "max_action_value": 1500}}}
+_STAGE = stage(dummy(1, def_=0, max_toughness=9999, weakness=["thunder"], name="假人"), dummy(2, def_=0, max_toughness=9999, weakness=["thunder"], name="假人二"))
 
 
 @pytest.fixture(scope="module")
 def compiled():
-    return compile_encounter(_build(), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_build(), _STAGE)
 
 
 def _make(compiled):
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED, initial_energy_ratio=0.0)
+    eng = engine_from(compiled)
     eng.setup()
     return eng
 
@@ -115,8 +106,8 @@ class TestKafkaCompile:
 
 class TestTortureGate:
     def test_ehr_gate_atk_double(self):
-        """Torture：EHR≥75% 我方 ATK+100%（键名 effect_hit 勘正实证——错名门控永不通过）."""
-        compiled = compile_encounter(_build(ally_ehr=0.8), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+        """Torture：EHR≥75% 我方 ATK+100%（键名 effect_hit 修正实证——错名门控永不通过）."""
+        compiled = compile_build(_build(ally_ehr=0.8), _STAGE)
         eng = _make(compiled)
         ally = eng.state.actors["ally"]
         assert "TORTURE_ATK" in ally.modifiers
@@ -128,7 +119,7 @@ class TestTortureGate:
 class TestUltimateShock:
     def test_ult_shock_detonate_and_thorns(self, compiled):
         """大招：AoE 0.8 + 全体触电挂载 + 引爆 120%×2.9（lv10 param(1100503,5)=1.2——
-        2026-09-23 勘正：旧基线 1.0 误抄原版 100503 曲线，加强版官方 #5=1.2）
+        修正：旧基线 1.0 误抄原版 100503 曲线，加强版官方 #5=1.2）
         + Thorns 充能 +1 + 行动回能 5."""
         eng = _make(compiled)
         e1, e2 = eng.state.actors["e1"], eng.state.actors["e2"]
@@ -160,7 +151,7 @@ class TestUltimateShock:
 
 class TestFuaChain:
     def test_fua_damage_energy_consume(self, compiled):
-        """FUA：队友攻击怪物目标+充能≥1 → 1.4×ATK + 回能 10（过堂补记实证）+ 触电
+        """FUA：队友攻击怪物目标+充能≥1 → 1.4×ATK + 回能 10（复核补记实证）+ 触电
         + 耗 1 充能；无充能不触发."""
         eng = _make(compiled)
         _kf(eng).resources["_fua_charges"] = 1.0
@@ -179,7 +170,7 @@ class TestFuaChain:
 
     def test_fua_turn_end_regen_and_monster_filter(self, compiled):
         """充能回复：卡芙卡回合结束 +1（1100504 #4）；目标过滤实证——队友行动目标为
-        友方时不触发（过堂②：draft 无 monster 过滤会误击队友+白扣充能；纯事件注入，
+        友方时不触发（复核②：draft 无 monster 过滤会误击队友+白扣充能；纯事件注入，
         不过伤害路径——过滤判定只读事件载荷）."""
         eng = _make(compiled)
         eng.bus.emit("on_turn_end", {"actor": "1005"}, eng.state)
@@ -193,7 +184,7 @@ class TestFuaChain:
 
     def test_fua_triggers_on_inserted_ally_attack(self, compiled):
         """FUA 触发域含队友插入攻击（官方 "teammate uses an attack" 无插入排除——
-        队友追击经 trigger_action 插入（insert=True）同触发；2026-09-24 勘正：
+        队友追击经 trigger_action 插入（insert=True）同触发；2026-09-24 修正：
         旧 `!$event.insert` 闸把插入追击全漏=漏插，纯事件注入实证）."""
         eng = _make(compiled)
         _kf(eng).resources["_fua_charges"] = 1.0
@@ -254,7 +245,7 @@ class TestFuaChain:
 class TestSkillDetonate:
     def test_main_and_adjacent_detonate(self, compiled):
         """战技引爆：主目标 75%×单跳 + 相邻（带触电）50%×单跳；官方"or the adjacent
-        targets are currently afflicted with DoT"——相邻也需触电（过堂④实证）."""
+        targets are currently afflicted with DoT"——相邻也需触电（复核④实证）."""
         eng = _make(compiled)
         _shock(eng, "e1")
         _shock(eng, "e2")
@@ -279,7 +270,7 @@ class TestSkillDetonate:
 class TestEidolons:
     def test_e4_tick_energy(self):
         """E4：触电每跳 +2 能（_e4 闩开战置 1——跳伤 on_hp_decrease 触发）."""
-        compiled = compile_encounter(_build(eidolon=4), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+        compiled = compile_build(_build(eidolon=4), _STAGE)
         eng = _make(compiled)
         assert math.isclose(_kf(eng).resources["_e4"], 1.0)
         _shock(eng, "e1")
@@ -289,7 +280,7 @@ class TestEidolons:
     def test_e6_shock_ratio(self):
         """E6：触电倍率 +156%（E5 大招+2 → 单跳 lv12=3.1827；合计 4.7427×ATK
         ——dot_ratio 表达式施加时烘焙）."""
-        compiled = compile_encounter(_build(eidolon=6), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+        compiled = compile_build(_build(eidolon=6), _STAGE)
         eng = _make(compiled)
         assert math.isclose(_kf(eng).resources["_e6_shock"], 1.0)
         e1 = eng.state.actors["e1"]

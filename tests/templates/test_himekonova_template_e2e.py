@@ -12,11 +12,7 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
-
+from tests._kit import cast, compile_build, dummy, engine_from, stage
 ATK_W = 756.756
 ATK = ATK_W * 1.28          # 行迹 atk_pct +28%
 CR = 0.05 + 0.12            # 0.17（行迹暴击率 +12%）
@@ -52,17 +48,11 @@ def _build(*, eidolon: int = 0, pre_battle: bool = False):
     return build
 
 
-_STAGE = {"stage": {"stage_id": "s", "enemies": [
-    {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000, "def": 1000,
-     "max_toughness": 100, "weakness": ["fire"]},
-    {"actor_id": "e2", "name": "假人二", "hp": 1e9, "spd": 100, "atk": 1000, "def": 1000,
-     "max_toughness": 100, "weakness": ["fire"]}],
-    "termination": {"mode": "fixed_av", "max_action_value": 1500}}}
+_STAGE = stage(dummy(1, weakness=["fire"], name="假人"), dummy(2, weakness=["fire"], name="假人二"))
 
 
 def _compiled(*, eidolon: int = 0, pre_battle: bool = False):
-    return compile_encounter(_build(eidolon=eidolon, pre_battle=pre_battle), _STAGE,
-                             template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_build(eidolon=eidolon, pre_battle=pre_battle), _STAGE)
 
 
 @pytest.fixture(scope="module")
@@ -71,8 +61,7 @@ def compiled():
 
 
 def _make(compiled, *, initial_sp: int = 3):
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED,
-                                     initial_energy_ratio=0.0, initial_sp=initial_sp)
+    eng = engine_from(compiled, initial_sp=initial_sp)
     eng.setup()
     return eng
 
@@ -80,18 +69,6 @@ def _make(compiled, *, initial_sp: int = 3):
 def _nova(eng):
     return eng.state.actors["1510"]
 
-
-def _cast(eng, owner, aid, *, target=None):
-    st = eng.state.actors[owner]
-    a = next(x for x in eng.actions_by_actor[owner] if x.action_id == aid)
-    tgt = target or eng.state.actors["e1"]
-    eng.decision.select_target = lambda actor_state, action_type, candidates, engine: (
-        tgt if tgt in candidates else (candidates[0] if candidates else None))
-    eng._execute_action(st, a)
-    eng.bus.emit("on_action", {
-        "actor": owner, "action_type": a.action_type, "action_id": aid,
-        "target_type": a.target_type, "target": tgt.actor.actor_id,
-        "actor_type": st.actor.actor_type}, eng.state)
 
 
 def _assist(eng, aid="151022"):
@@ -110,7 +87,7 @@ def _ult(eng):
 def _beam_first_sequence(eng):
     """双模式全 Beam 先手序列：Beam×6 → 第 6 发耗尽自动 Pulse → Final Hit（官方结构）."""
     for _ in range(6):
-        _cast(eng, "1510", "151008")
+        cast(eng, "1510", "151008")
 
 
 class TestNovaCompile:
@@ -119,7 +96,7 @@ class TestNovaCompile:
         assert set(acts) == {"151001", "151002", "151003",
                              "151008", "151009", "151014",
                              "151022", "151025", "151026"}, (
-            "终结技子段 151008/151009/151014 随双模式改建回归（形态行动，勘正⑨ 语境消解）")
+            "终结技子段 151008/151009/151014 随双模式改建回归（形态行动，修正⑨ 语境消解）")
         for aid in ("151022", "151025", "151026"):
             assert acts[aid].action_type == "assist"
             assert acts[aid].assist_cost_resource == "assist_uses", "助战额度闸（无闸=免费后门）"
@@ -162,7 +139,7 @@ class TestTalentAndTraces:
         eng = _make(compiled)
         e1 = eng.state.actors["e1"]
         hp1 = e1.current_hp
-        _cast(eng, "1510", "151001")
+        cast(eng, "1510", "151001")
         z = _z(CD0, 0.20, FIRE)
         assert math.isclose(hp1 - e1.current_hp, 1.0 * ATK * z, rel_tol=1e-9)
         assert math.isclose(eng.state.skill_points, 4.0), "普攻产 1 点"
@@ -177,7 +154,7 @@ class TestSkillSemaphore:
         st = _nova(eng)
         ally = eng.state.actors["ally"]
         st.resources["assist_uses"] = 0.0
-        _cast(eng, "1510", "151002")
+        cast(eng, "1510", "151002")
         assert math.isclose(eng.state.skill_points, 2.0)
         assert math.isclose(st.current_energy, 30.0)
         assert math.isclose(st.resources["assist_uses"], 1.0), "施放战技立即回满助战次数"
@@ -192,7 +169,7 @@ class TestSkillSemaphore:
         """旗语计时：姬子回合开始锚 3→2→1→到期移除（官方「每回合开始时持续回合数减1」）."""
         eng = _make(compiled)
         st = _nova(eng)
-        _cast(eng, "1510", "151002")
+        cast(eng, "1510", "151002")
         eng._tick_modifiers(st, "owner_turn_start")
         assert st.modifiers["NAV_SEMAPHORE"].duration == 2
         eng._tick_modifiers(st, "owner_turn_start")
@@ -213,7 +190,7 @@ class TestSkillSemaphore:
         eng.bus.emit("on_turn_start", {"actor": "ally"}, eng.state)
         assert math.isclose(st.current_energy, 5.0) and math.isclose(st.resources["assist_uses"], 0.0)
         # 旗语在、次数 0：快照读 0 → 只回次数不加能；下一回合开始次数=1 → +5
-        _cast(eng, "1510", "151002")
+        cast(eng, "1510", "151002")
         st.resources["assist_uses"] = 0.0
         eng.bus.emit("on_turn_start", {"actor": "1510"}, eng.state)
         assert math.isclose(st.resources["assist_uses"], 1.0), "旗语期间回合开始回 1 次"
@@ -257,7 +234,7 @@ class TestUltSequence:
         e1, e2 = eng.state.actors["e1"], eng.state.actors["e2"]
         hp1, hp2 = e1.current_hp, e2.current_hp
         _ult(eng)
-        assert math.isclose(st.current_energy, 5.0), "150 全扣 + 回 5（勘正⑬，装填钩）"
+        assert math.isclose(st.current_energy, 5.0), "150 全扣 + 回 5（修正⑬，装填钩）"
         assert st.state_config is not None and st.state_config.state == "starblazer"
         _beam_first_sequence(eng)
         assert st.state_config is None, "Final Hit 后形态退出"
@@ -273,7 +250,7 @@ class TestUltSequence:
         """旗语下的终结技：增伤区 = 火 0.08 + 旗语 0.20."""
         eng = _make(compiled)
         e1 = eng.state.actors["e1"]
-        _cast(eng, "1510", "151002")
+        cast(eng, "1510", "151002")
         hp1 = e1.current_hp
         _ult(eng)
         _beam_first_sequence(eng)
@@ -297,7 +274,7 @@ class TestEidolons:
         eng = _make(_compiled(eidolon=3))
         e1 = eng.state.actors["e1"]
         hp1 = e1.current_hp
-        _cast(eng, "1510", "151001")
+        cast(eng, "1510", "151001")
         z = _z(CD0, 0.20, FIRE)
         assert math.isclose(hp1 - e1.current_hp, 1.1 * ATK * z, rel_tol=1e-9), "普攻 lv7"
         hp1 = e1.current_hp
@@ -315,7 +292,7 @@ class TestEidolons:
         assert math.isclose(eng.pipeline.effective_stats(st)["res_pen"], 0.30, rel_tol=1e-9)
         e1 = eng.state.actors["e1"]
         hp1 = e1.current_hp
-        _cast(eng, "1510", "151001")
+        cast(eng, "1510", "151001")
         assert math.isclose(hp1 - e1.current_hp, 1.1 * ATK * _z(CD0, 0.30, FIRE), rel_tol=1e-9), (
             "E3 联动：普攻 lv7=1.1（eidolon=4 含 E3）")
 
@@ -328,7 +305,7 @@ class TestEidolons:
         assert math.isclose(eng.pipeline.effective_stats(st)["res_pen"], 0.32, rel_tol=1e-9)
         assert math.isclose(eng.pipeline.effective_stats(eng.state.actors["ally"])["res_pen"],
                             0.22, rel_tol=1e-9)
-        _cast(eng, "1510", "151002")
+        cast(eng, "1510", "151002")
         assert math.isclose(st.modifiers["NAV_SEMAPHORE"].stat_effects["all_dmg"],
                             0.22, rel_tol=1e-9), "旗语 lv12"
         e1 = eng.state.actors["e1"]
@@ -345,7 +322,7 @@ class TestEidolons:
                             0.22 + 0.10 + 0.20, rel_tol=1e-9)
         assert math.isclose(eng.pipeline.effective_stats(st)["dmg_bonus"].get(
             "assist_dmg_boost", 0.0), 0.75, rel_tol=1e-9)
-        _cast(eng, "1510", "151002")
+        cast(eng, "1510", "151002")
         e1 = eng.state.actors["e1"]
         hp1 = e1.current_hp
         assert _assist(eng) is True
@@ -362,7 +339,7 @@ class TestCompanionProtocols:
         eff = eng.pipeline.effective_stats(st)
         assert math.isclose(eff["dmg_bonus"].get("all", 0.0), 1.00, rel_tol=1e-9), "裁决 #8 lv10"
         assert math.isclose(eff["dmg_bonus"].get("ultimate_dmg_boost", 0.0),
-                            1.00, rel_tol=1e-9), "裁决 #10 lv10（勘正⑮ 补收）"
+                            1.00, rel_tol=1e-9), "裁决 #10 lv10（修正⑮ 补收）"
         # 后续 151022：增伤区 = 火 0.08 + 裁决 1.0
         e1 = eng.state.actors["e1"]
         hp1 = e1.current_hp
@@ -401,7 +378,7 @@ class TestTechnique:
         assert st.modifiers["NAV_SEMAPHORE"].duration == 3, "第 2 波开始再施放（刷新）"
 
     def test_no_technique_no_semaphore(self):
-        """未施秘技：开局无旗语（主干无 on_wave_start 无条件装填——勘正⑫）."""
+        """未施秘技：开局无旗语（主干无 on_wave_start 无条件装填——修正⑫）."""
         eng = _make(_compiled(pre_battle=False))
         assert "NAV_SEMAPHORE" not in _nova(eng).modifiers
         eng.bus.emit("on_wave_start", {"wave_index": 1}, eng.state)

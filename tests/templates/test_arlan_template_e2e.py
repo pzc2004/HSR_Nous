@@ -1,7 +1,7 @@
 """阿兰 1008 模板端到端对轴（验收型批·组1 收官）：真模板 YAML → 编译 → 战技自伤/
 天赋活求值/Repel 免伤/Revival 回血/E1-E6 星魂闸全链 → 手算全等.
 
-过堂四件（fixture 头注同录）：E1/E6 星魂件归位（全局 hooks=E0 也生效 bug）/
+复核四件（fixture 头注同录）：E1/E6 星魂件归位（全局 hooks=E0 也生效 bug）/
 增伤键名 skill_dmg→dmg_skill_dmg_boost 族 / 天赋 stat_effects→stat_exprs
 （快照烘焙=满血烘 0 永久死件，活求值正主）/ Endurance dot_resist 死键摘除。
 
@@ -17,11 +17,8 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.state import Modifier
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
+from tests._kit import cast, compile_build, dummy, engine_from, stage
 
 AR_ATK = 599.76 * 1.28     # 767.6928（行迹 atk_pct 0.28 回填——B-TR①）
 AR_HP = 1199.52 * 1.10     # 1319.472（行迹 hp_pct 0.10 回填——B-TR①）
@@ -43,21 +40,16 @@ def _build(*, eidolon: int = 0):
             {"condition": "true", "action": "basic", "priority": 0}]}}}
 
 
-_STAGE = {"stage": {"stage_id": "s", "enemies": [
-    {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000,
-     "max_toughness": 9999, "weakness": ["thunder"]},
-    {"actor_id": "e2", "name": "假人二", "hp": 1e9, "spd": 100, "atk": 1000,
-     "max_toughness": 9999, "weakness": ["thunder"]}],
-    "termination": {"mode": "fixed_av", "max_action_value": 1500}}}
+_STAGE = stage(dummy(1, def_=0, max_toughness=9999, weakness=["thunder"], name="假人"), dummy(2, def_=0, max_toughness=9999, weakness=["thunder"], name="假人二"))
 
 
 @pytest.fixture(scope="module")
 def compiled():
-    return compile_encounter(_build(), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_build(), _STAGE)
 
 
 def _make(compiled):
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED, initial_energy_ratio=0.0)
+    eng = engine_from(compiled)
     eng.setup()
     return eng
 
@@ -65,18 +57,6 @@ def _make(compiled):
 def _ar(eng):
     return eng.state.actors["1008"]
 
-
-def _cast(eng, owner, aid, *, target=None):
-    st = eng.state.actors[owner]
-    a = next(x for x in eng.actions_by_actor[owner] if x.action_id == aid)
-    tgt = target or eng.state.actors["e1"]
-    eng.decision.select_target = lambda actor_state, action_type, candidates, engine: (
-        tgt if tgt in candidates else (candidates[0] if candidates else None))
-    eng._execute_action(st, a)
-    eng.bus.emit("on_action", {
-        "actor": owner, "action_type": a.action_type, "action_id": aid,
-        "target_type": a.target_type, "target": tgt.actor.actor_id,
-        "actor_type": st.actor.actor_type}, eng.state)
 
 
 class TestArlanCompile:
@@ -90,18 +70,18 @@ class TestArlanCompile:
 
 class TestSkillDrain:
     def test_skill_damage_then_drain(self, compiled):
-        """战技：2.4×ATK 对轴（满血天赋 0）；on_action 后自伤 15% Max（时序待实测在案）；
+        """战技：2.4×ATK 对轴（满血天赋 0）；on_action 后自伤 15% Max（时序待实测）；
         第二发天赋按 15% 失血活求值 0.72×0.15=0.108."""
         eng = _make(compiled)
         e1 = eng.state.actors["e1"]
         hp1 = e1.current_hp
-        _cast(eng, "1008", "100802")
+        cast(eng, "1008", "100802")
         assert math.isclose(hp1 - e1.current_hp, 2.4 * AR_ATK * Z, rel_tol=1e-9)
         assert math.isclose(_ar(eng).current_hp, AR_HP * 0.85, rel_tol=1e-9), "自伤 15% Max"
         hp1 = e1.current_hp
-        _cast(eng, "1008", "100802")
+        cast(eng, "1008", "100802")
         assert math.isclose(hp1 - e1.current_hp, 2.4 * AR_ATK * Z * 1.108, rel_tol=1e-9), (
-            "天赋活求值：失血 15% → all 0.108（stat_exprs 勘正实证——快照烘焙会恒 0）")
+            "天赋活求值：失血 15% → all 0.108（stat_exprs 修正实证——快照烘焙会恒 0）")
         assert math.isclose(_ar(eng).current_hp, AR_HP * 0.70, rel_tol=1e-9)
 
     def test_drain_floor_one(self, compiled):
@@ -109,7 +89,7 @@ class TestSkillDrain:
         eng = _make(compiled)
         a = _ar(eng)
         a.current_hp = 10.0
-        _cast(eng, "1008", "100802")
+        cast(eng, "1008", "100802")
         assert a.alive and math.isclose(a.current_hp, 1.0)
 
 
@@ -124,14 +104,14 @@ class TestTalentLiveEval:
         assert "E1_SKILL_DMG" not in a.modifiers and "E6_ULT_DMG" not in a.modifiers
         e1 = eng.state.actors["e1"]
         hp1 = e1.current_hp
-        _cast(eng, "1008", "100801")
+        cast(eng, "1008", "100801")
         assert math.isclose(hp1 - e1.current_hp, 1.0 * AR_ATK * Z * 1.432, rel_tol=1e-9)
 
 
 class TestRepelAndRevival:
     def test_repel_cancel_path(self, compiled):
         """Repel：闩在场 → before_take_damage 免伤（cancel）并清闩——sim 开战恒满血
-        闩自然不可达（在案），cancel 路径手动置闩钉死."""
+        闩自然不可达，cancel 路径手动置闩钉死."""
         eng = _make(compiled)
         a = _ar(eng)
         assert math.isclose(a.resources.get("_repel_active", 0.0), 0.0), "满血开战闩不置"
@@ -148,7 +128,7 @@ class TestRepelAndRevival:
         a.current_hp = 0.25 * AR_HP
         e2 = eng.state.actors["e2"]
         e2.current_hp = 50.0
-        _cast(eng, "1008", "100801", target=e2)
+        cast(eng, "1008", "100801", target=e2)
         assert not e2.alive
         assert math.isclose(a.current_hp, 0.45 * AR_HP, rel_tol=1e-9), "0.25+0.20 Max"
 
@@ -156,7 +136,7 @@ class TestRepelAndRevival:
 class TestEidolons:
     def test_e1_gate_and_e2_cleanse(self):
         """E1：40% 血战技吃 0.1 类型桶（+天赋 0.432）；E2：战技后净化 1 负面（LIFO 新先摘）."""
-        compiled = compile_encounter(_build(eidolon=2), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+        compiled = compile_build(_build(eidolon=2), _STAGE)
         eng = _make(compiled)
         a = _ar(eng)
         a.current_hp = 0.4 * AR_HP
@@ -166,15 +146,15 @@ class TestEidolons:
             modifier_id="D2", name="新负面", modifier_type="debuff", duration=2))
         e1 = eng.state.actors["e1"]
         hp1 = e1.current_hp
-        _cast(eng, "1008", "100802")
+        cast(eng, "1008", "100802")
         assert math.isclose(hp1 - e1.current_hp,
                             2.4 * AR_ATK * Z * (1 + 0.432 + 0.1), rel_tol=1e-9), (
-            "E1 战技增伤 10%（dmg_skill_dmg_boost 类型桶勘正实证）")
+            "E1 战技增伤 10%（dmg_skill_dmg_boost 类型桶修正实证）")
         assert "D2" not in a.modifiers and "D1" in a.modifiers, "E2 净化 1 负面 LIFO"
 
     def test_e4_lethal_intercept(self):
         """E4：致死量 → 回 25% Max + 摘件 + cancel（before_take_damage 通道）."""
-        compiled = compile_encounter(_build(eidolon=4), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+        compiled = compile_build(_build(eidolon=4), _STAGE)
         eng = _make(compiled)
         a = _ar(eng)
         assert "E4_TURN_THE_TABLES" in a.modifiers
@@ -187,7 +167,7 @@ class TestEidolons:
 
     def test_e5_talent_lv12(self):
         """E5 天赋+2：上限 lv12=0.792（40% 血 → 0.4752）；E5 终结技+2 → 主 3.456/邻 1.728."""
-        compiled = compile_encounter(_build(eidolon=5), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+        compiled = compile_build(_build(eidolon=5), _STAGE)
         eng = _make(compiled)
         a = _ar(eng)
         a.current_hp = 0.4 * AR_HP

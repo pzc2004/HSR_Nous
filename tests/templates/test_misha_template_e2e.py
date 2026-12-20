@@ -13,10 +13,8 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED, MODE_ROLL
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
+from tests._kit import cast, compile_build, dummy, engine_from, stage
 
 ATK = 599.76
 CRIT_ZONE = 1 + 0.117 * 0.5          # 1.0585（行迹 crit_rate +0.067 已并入面板）
@@ -52,17 +50,11 @@ def _build(*, eidolon: int = 0, pre_battle: bool = False):
     return build
 
 
-_STAGE = {"stage": {"stage_id": "s", "enemies": [
-    {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000, "def": 1000,
-     "max_toughness": 100, "weakness": ["ice"]},
-    {"actor_id": "e2", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000, "def": 1000,
-     "max_toughness": 100, "weakness": ["ice"]}],
-    "termination": {"mode": "fixed_av", "max_action_value": 1500}}}
+_STAGE = stage(dummy(1, weakness=["ice"], name="假人"), dummy(2, weakness=["ice"], name="假人"))
 
 
 def _compiled(*, eidolon: int = 0, pre_battle: bool = False):
-    return compile_encounter(_build(eidolon=eidolon, pre_battle=pre_battle), _STAGE,
-                             template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_build(eidolon=eidolon, pre_battle=pre_battle), _STAGE)
 
 
 @pytest.fixture(scope="module")
@@ -72,8 +64,7 @@ def compiled():
 
 def _make(compiled, *, mode=MODE_EXPECTED, seed=None, initial_sp: int = 3):
     kw = {"seed": seed} if seed is not None else {}
-    eng = CombatEngine.from_compiled(compiled, mode=mode, initial_energy_ratio=0.0,
-                                     initial_sp=initial_sp, **kw)
+    eng = engine_from(compiled, mode=mode, initial_sp=initial_sp, **kw)
     eng.setup()
     return eng
 
@@ -81,18 +72,6 @@ def _make(compiled, *, mode=MODE_EXPECTED, seed=None, initial_sp: int = 3):
 def _misha(eng):
     return eng.state.actors["1312"]
 
-
-def _cast(eng, owner, aid, *, target=None):
-    st = eng.state.actors[owner]
-    a = next(x for x in eng.actions_by_actor[owner] if x.action_id == aid)
-    tgt = target or eng.state.actors["e1"]
-    eng.decision.select_target = lambda actor_state, action_type, candidates, engine: (
-        tgt if tgt in candidates else (candidates[0] if candidates else None))
-    eng._execute_action(st, a)
-    eng.bus.emit("on_action", {
-        "actor": owner, "action_type": a.action_type, "action_id": aid,
-        "target_type": a.target_type, "target": tgt.actor.actor_id,
-        "actor_type": st.actor.actor_type}, eng.state)
 
 
 def _ult(eng):
@@ -112,7 +91,7 @@ class TestMishaCompile:
         assert acts["131203"].target_type == "single" and not acts["131203"].scaling
         decls = compiled.resource_decls_by_actor["1312"]
         assert set(decls) == {"_ult_bonus", "_ult_hit_dmg_bonus", "_e6_sp_armed"}
-        assert "_ult_hits" not in decls, "同事件 set→读快照死链资源已整只摘除（勘正①）"
+        assert "_ult_hits" not in decls, "同事件 set→读快照死链资源已整只摘除（修正①）"
 
 
 class TestTraces:
@@ -131,7 +110,7 @@ class TestBasicSkill:
         eng = _make(compiled)
         st, e1 = _misha(eng), eng.state.actors["e1"]
         hp0 = e1.current_hp
-        _cast(eng, "1312", "131201")
+        cast(eng, "1312", "131201")
         assert math.isclose(hp0 - e1.current_hp, _dmg(1.0), rel_tol=1e-9)
         assert math.isclose(eng.state.skill_points, 4.0)
         assert math.isclose(st.current_energy, 20.0)
@@ -144,7 +123,7 @@ class TestBasicSkill:
         st = _misha(eng)
         e1, e2 = eng.state.actors["e1"], eng.state.actors["e2"]
         hp0, hp0b = e1.current_hp, e2.current_hp
-        _cast(eng, "1312", "131202")
+        cast(eng, "1312", "131202")
         assert math.isclose(hp0 - e1.current_hp, _dmg(2.0), rel_tol=1e-9)
         assert math.isclose(hp0b - e2.current_hp, _dmg(0.8), rel_tol=1e-9)
         assert math.isclose(eng.state.skill_points, 3.0)
@@ -158,10 +137,10 @@ class TestTalentTeamSP:
         """天赋：队友耗点 → +1 段 +2 能（lv10 #2/#1）；产点（after>before）不触发."""
         eng = _make(compiled)
         st = _misha(eng)
-        _cast(eng, "ally", "ally_skill")     # 辅手耗 1 点
+        cast(eng, "ally", "ally_skill")     # 辅手耗 1 点
         assert math.isclose(st.current_energy, 2.0)
         assert math.isclose(st.resources["_ult_bonus"], 1.0)
-        _cast(eng, "ally", "ally_basic")     # 辅手产 1 点——不触发
+        cast(eng, "ally", "ally_basic")     # 辅手产 1 点——不触发
         assert math.isclose(st.current_energy, 2.0)
         assert math.isclose(st.resources["_ult_bonus"], 1.0)
 
@@ -182,19 +161,19 @@ class TestUltimate:
         """1 发战技（+2 段）→ 5 段."""
         eng = _make(compiled, initial_sp=4)
         e1 = eng.state.actors["e1"]
-        _cast(eng, "1312", "131202")
+        cast(eng, "1312", "131202")
         hp0 = e1.current_hp
         _ult(eng)
         assert math.isclose(hp0 - e1.current_hp, 5 * _dmg(0.6), rel_tol=1e-9)
 
     def test_cap_10(self, compiled):
-        """秘技 +2 加 3 发战技（+6）→ 3+2+6=11 钳 10 段（min 钳制=溢出弃置在案）."""
+        """秘技 +2 加 3 发战技（+6）→ 3+2+6=11 钳 10 段（min 钳制=溢出弃置）."""
         eng = _make(_compiled(pre_battle=True), initial_sp=5)
         st, e1 = _misha(eng), eng.state.actors["e1"]
         assert math.isclose(st.resources["_ult_bonus"], 2.0), "秘技进战 +2 段"
         for _ in range(3):
             eng.state.skill_points = 5.0
-            _cast(eng, "1312", "131202")
+            cast(eng, "1312", "131202")
         assert math.isclose(st.resources["_ult_bonus"], 8.0), "秘技 2 + 战技 3×(1+1)"
         e1.toughness = 100.0   # 测试布场：3 发战技已削 60——补满韧性隔离击破干扰，专验段数帽
         hp0 = e1.current_hp
@@ -256,7 +235,7 @@ class TestEidolons:
         _ult(eng)
         assert math.isclose(hp0 - e1.current_hp, 5 * _dmg(0.648), rel_tol=1e-9)
         hp0 = e1.current_hp
-        _cast(eng, "1312", "131201")
+        cast(eng, "1312", "131201")
         assert math.isclose(hp0 - e1.current_hp, _dmg(1.1), rel_tol=1e-9)
         assert "MISHA_FREEZE" in e1.modifiers
         hp0 = e1.current_hp
@@ -277,7 +256,7 @@ class TestEidolons:
         st = _misha(eng)
         e1, e2 = eng.state.actors["e1"], eng.state.actors["e2"]
         hp0, hp0b = e1.current_hp, e2.current_hp
-        _cast(eng, "1312", "131202")
+        cast(eng, "1312", "131202")
         assert math.isclose(hp0 - e1.current_hp, _dmg(2.2), rel_tol=1e-9)
         assert math.isclose(hp0b - e2.current_hp, _dmg(0.88), rel_tol=1e-9)
         assert math.isclose(st.current_energy, 32.2, rel_tol=1e-9), "30 + 天赋 lv12 2.2"
@@ -291,12 +270,12 @@ class TestEidolons:
         hp0 = e1.current_hp
         _ult(eng)
         assert math.isclose(hp0 - e1.current_hp, 5 * _dmg(0.708, E6_ZONE), rel_tol=1e-9), (
-            "E6 +30% 覆盖本次大招（on_action→on_ultimate 发射序——勘正④）")
+            "E6 +30% 覆盖本次大招（on_action→on_ultimate 发射序——修正④）")
         assert "S6_DMG_BOOST" in st.modifiers
         assert math.isclose(st.resources["_e6_sp_armed"], 1.0)
         sp_before = eng.state.skill_points
         hp0 = e1.current_hp
-        _cast(eng, "1312", "131202")
+        cast(eng, "1312", "131202")
         assert math.isclose(hp0 - e1.current_hp, _dmg(2.2, E6_ZONE), rel_tol=1e-9)
         assert math.isclose(eng.state.skill_points, sp_before), "战技 -1 + E6 回 1 = 净 0"
         assert math.isclose(st.resources["_e6_sp_armed"], 0.0), "闩落一次"
@@ -306,7 +285,7 @@ class TestEidolons:
 
 class TestTechnique:
     def test_pre_battle_loadout(self):
-        """秘技进战 +2 段（梦中牢笼进战半）；空间捕获/互斥半待收（头注挡因）."""
+        """秘技进战 +2 段（梦中牢笼进战半）；空间捕获/互斥半未实现（头注挡因）."""
         eng = _make(_compiled(pre_battle=True))
         st, e1 = _misha(eng), eng.state.actors["e1"]
         assert math.isclose(st.resources["_ult_bonus"], 2.0)

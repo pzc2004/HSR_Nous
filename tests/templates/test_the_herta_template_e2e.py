@@ -15,11 +15,7 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
-
+from tests._kit import compile_build, dummy, engine_from, stage
 ATK_W = 679.1400000000001          # 白值（管线实值）
 ATK0 = ATK_W * 1.18                # 行迹 atk_pct 0.18 后
 CRIT_Z = 1 + 0.05 * 1.3            # 期望暴击区（1401102 双智识 crit_dmg 1.3）
@@ -47,17 +43,11 @@ def _build(*, eidolon: int = 0, pre_battle: bool = False):
     return build
 
 
-_STAGE = {"stage": {"stage_id": "s", "enemies": [
-    {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000, "def": 1000,
-     "max_toughness": 100, "weakness": ["ice"]},
-    {"actor_id": "e2", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000, "def": 1000,
-     "max_toughness": 100, "weakness": ["ice"]}],
-    "termination": {"mode": "fixed_av", "max_action_value": 1500}}}
+_STAGE = stage(dummy(1, weakness=["ice"], name="假人"), dummy(2, weakness=["ice"], name="假人"))
 
 
 def _compiled(*, eidolon: int = 0, pre_battle: bool = False):
-    return compile_encounter(_build(eidolon=eidolon, pre_battle=pre_battle), _STAGE,
-                             template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_build(eidolon=eidolon, pre_battle=pre_battle), _STAGE)
 
 
 @pytest.fixture(scope="module")
@@ -66,8 +56,7 @@ def compiled():
 
 
 def _make(compiled, *, initial_sp: int = 3):
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED,
-                                     initial_energy_ratio=0.0, initial_sp=initial_sp)
+    eng = engine_from(compiled, initial_sp=initial_sp)
     eng.setup()
     return eng
 
@@ -125,18 +114,18 @@ class TestTheHertaCompile:
         assert acts == {"140101", "140102", "140103", "140109"}
         eng = _make(compiled)
         eff = eng.pipeline.effective_stats(_herta(eng))
-        assert math.isclose(eff["atk"], ATK0, rel_tol=1e-9), "行迹 atk_pct 0.18（勘正①）"
+        assert math.isclose(eff["atk"], ATK0, rel_tol=1e-9), "行迹 atk_pct 0.18（修正①）"
         assert math.isclose(eff["spd"], 99 + 5, rel_tol=1e-9), "行迹 SpeedDelta flat +5"
         assert math.isclose(eff["dmg_bonus"]["ice"], 0.224, rel_tol=1e-9), "行迹冰伤 0.224"
 
 
 class TestBattleStartDualTrack:
     def test_wave1_interpretation_and_answer(self, compiled):
-        """波 1 双轨（勘正⑪）：e1=1+25=26（expected 取池首）、e2=1；谜底=2 敌+25=27."""
+        """波 1 双轨（修正⑪）：e1=1+25=26（expected 取池首）、e2=1；谜底=2 敌+25=27."""
         eng = _make(compiled)
         assert math.isclose(_interp(eng, "e1"), 26.0)
         assert math.isclose(_interp(eng, "e2"), 1.0)
-        assert math.isclose(_answer(eng), 27.0), "谜底配对 = 命中 2 + 波次 25（勘正⑤）"
+        assert math.isclose(_answer(eng), 27.0), "谜底配对 = 命中 2 + 波次 25（修正⑤）"
 
     def test_trace_critdmg_aura(self, compiled):
         """1401102 上半：双智识 → 全队 crit_dmg +0.8（自身与辅手同吃）."""
@@ -163,14 +152,14 @@ class TestBasic:
         assert math.isclose(_interp(eng, "e2"), 1.0)
         assert math.isclose(_answer(eng), 27 + 1 + 1 + 2, abs_tol=1e-9)
         assert math.isclose(st.current_energy, 20 + 9, abs_tol=1e-9), (
-            "行动回 20 + 1401101② 固定 9（err_exempt——勘正③）")
+            "行动回 20 + 1401101② 固定 9（err_exempt——修正③）")
         assert math.isclose(eng.state.skill_points, sp0 + 1)
         assert math.isclose(eng.state.actors["e1"].toughness, 100 - 10)
 
 
 class TestSkill:
     def test_skill_blast_damage_and_stacks(self, compiled):
-        """战技 lv10=0.7：主/邻同倍率（scaling_blast）+ 主目标施加 1 层（勘正⑧）."""
+        """战技 lv10=0.7：主/邻同倍率（scaling_blast）+ 主目标施加 1 层（修正⑧）."""
         eng = _make(compiled)
         st = _herta(eng)
         hp1, hp2 = _hp(eng, "e1"), _hp(eng, "e2")
@@ -185,13 +174,13 @@ class TestSkill:
         assert math.isclose(st.current_energy, 30 + 9, abs_tol=1e-9)
         assert math.isclose(eng.state.actors["e1"].toughness, 100 - 5)
         assert math.isclose(eng.state.actors["e2"].toughness, 100 - 5), (
-            "相邻逐击同 5（toughness_dmg_blast 显式覆盖——勘正⑨）")
+            "相邻逐击同 5（toughness_dmg_blast 显式覆盖——修正⑨）")
 
 
 class TestUlt:
     def test_ult_full_chain(self, compiled):
         """终结技 lv10：ATK+80%（自身伤害同吃）→ 2.0 全体 + 谜底段 0.29（=27+2 命中——
-        判读点勘正⑬）+ 灵感 1 + 立即行动（remaining=0）+ 固定回能 9（aoe floor）+ 回 5."""
+        判读点修正⑬）+ 灵感 1 + 立即行动（remaining=0）+ 固定回能 9（aoe floor）+ 回 5."""
         eng = _make(compiled)
         st = _herta(eng)
         hp1, hp2 = _hp(eng, "e1"), _hp(eng, "e2")
@@ -201,10 +190,10 @@ class TestUlt:
         assert math.isclose(st.modifiers["HERTA_ULT_ATK"].duration, 3)
         exp_each = atk_ult * (2.0 + 0.01 * 29) * ZONE
         assert math.isclose(hp1 - _hp(eng, "e1"), exp_each, rel_tol=1e-9), (
-            "主段 2.0 + 谜底段 0.29（判读点=27 开战 +2 本次命中——③④ 不计，勘正⑬）")
+            "主段 2.0 + 谜底段 0.29（判读点=27 开战 +2 本次命中——③④ 不计，修正⑬）")
         assert math.isclose(hp2 - _hp(eng, "e2"), exp_each, rel_tol=1e-9)
         assert math.isclose(_inspiration(eng), 1.0), "施放后 +1 灵感"
-        assert math.isclose(_remaining(eng, "1401"), 0.0), "立即行动（immediate_action 勘正⑩）"
+        assert math.isclose(_remaining(eng, "1401"), 0.0), "立即行动（immediate_action 修正⑩）"
         assert math.isclose(st.current_energy, 5 + 9, abs_tol=1e-9), (
             "终结技回 5 + 固定回能 aoe 档 3×clamp(2,3,5)=9")
         assert math.isclose(eng.state.actors["e1"].toughness, 100 - 20)
@@ -226,7 +215,7 @@ class TestUlt:
 class TestEnhancedSkill:
     def test_enhanced_full_chain(self, compiled):
         """强化战技 lv10：消耗 1 灵感 + 主/邻 0.8 + 收尾全体 0.4（削韧 5）+ 主目标
-        解读重置 1（勘正⑦）→ ③④ 见重置后值（e2 反超成最高）."""
+        解读重置 1（修正⑦）→ ③④ 见重置后值（e2 反超成最高）."""
         eng = _make(compiled)
         st = _herta(eng)
         _ult(eng)                      # 灵感 1、ATK buff 在场、谜底 32、e1=30/e2=2
@@ -238,12 +227,12 @@ class TestEnhancedSkill:
         assert math.isclose(hp1 - _hp(eng, "e1"), exp_main, rel_tol=1e-9)
         assert math.isclose(hp2 - _hp(eng, "e2"), exp_adj, rel_tol=1e-9)
         assert math.isclose(_inspiration(eng), 0.0), "消耗 1 灵感"
-        assert math.isclose(_interp(eng, "e1"), 1.0), "主目标重置为 1（天赋 140104——勘正⑦）"
+        assert math.isclose(_interp(eng, "e1"), 1.0), "主目标重置为 1（天赋 140104——修正⑦）"
         # e2 = 2 +1(命中) = 3 > e1=1 → ③④ 选 e2：3 +1 +2 = 6
         assert math.isclose(_interp(eng, "e2"), 6.0)
         assert math.isclose(_answer(eng), 32 + 2 + 1 + 1 + 2, abs_tol=1e-9)
         assert math.isclose(st.current_energy, 14 + 30 + 9, abs_tol=1e-9)
-        # 削韧：主段 5 + 收尾 5（hook deal_damage 同漏斗——勘正⑨）
+        # 削韧：主段 5 + 收尾 5（hook deal_damage 同漏斗——修正⑨）
         assert math.isclose(eng.state.actors["e1"].toughness, 80 - 5 - 5)
         assert math.isclose(eng.state.actors["e2"].toughness, 80 - 5 - 5)
         a102 = next(a for a in eng.actions_by_actor["1401"] if a.action_id == "140102")
@@ -273,7 +262,7 @@ class TestEidolons:
             "E2③ 提前 35%（10000×0.35）")
 
     def test_e3_skill_lv12(self):
-        """E3 战技+2：140102 实取 lv12 档 0.77（联动勘正）."""
+        """E3 战技+2：140102 实取 lv12 档 0.77（联动修正）."""
         eng = _make(_compiled(eidolon=3))
         hp1 = _hp(eng, "e1")
         _cast(eng, "1401", "140102")
@@ -318,7 +307,7 @@ class TestEidolons:
 
 class TestAllyAttackTriggers:
     def test_ally_attack_stacks_and_energy(self, compiled):
-        """1401101/1401102 对队友攻击同口径响应（含大黑塔本人条件勘正③的对面：
+        """1401101/1401102 对队友攻击同口径响应（含大黑塔本人条件修正③的对面：
         非 1401 我方攻击同样叠层+回能；辅手智识 → ①+② 合计 3 层）."""
         eng = _make(compiled)
         st = _herta(eng)

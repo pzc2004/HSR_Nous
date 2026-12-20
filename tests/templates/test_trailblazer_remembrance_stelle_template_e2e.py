@@ -5,7 +5,7 @@
 （期望暴击 1+0.05×0.873=1.04365）；迷迷继承白值 atk 543.312、crit 0.05/0.5（期望
 1.025）、hp 烘焙 1478.2528（1047.816×0.8+640）、spd 130。暴伤光环 lv6 = 0.12×0.5
 +0.24=0.30（迷迷暴伤 0.80→期望 1.04；本体 1.173→1.05865；辅手 0.80→1.04）——忆灵槽
-E0 上限 lv6 勘正（三源互证见 build_compiler._SkillParams 类注）。
+E0 上限 lv6 修正（三源互证见 build_compiler._SkillParams 类注）。
 假人 def 1000 → 防御区 0.5、冰弱点 → 抗性区 1.0、未击破 0.9。
 默认档 basic 6 / skill 10 / ult 10 / talent 10 / 忆灵 10。
 """
@@ -15,17 +15,14 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.state import Modifier
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
+from tests._kit import compile_build, engine_from, stage, stats
 
 TB_ATK = 543.312 * 1.14              # 619.37568（行迹 atk_pct 0.14 已入面板）
 MEM_ATK = 543.312                    # 迷迷继承忆主白值（无行迹）
 MEM_HP = 1047.816 * 0.8 + 640        # 1478.2528（800804 lv10 #2/#4 烘焙）
 MEM_SPD = 130.0
-AURA_CD = 0.12 * 0.5 + 0.24          # 0.30（1800703 lv6：迷迷暴伤 0.5 基线——忆灵槽勘正）
+AURA_CD = 0.12 * 0.5 + 0.24          # 0.30（1800703 lv6：迷迷暴伤 0.5 基线——忆灵槽修正）
 CRIT_TB = 1 + 0.05 * 0.873           # 1.04365（无光环——秘技开战口径）
 CRIT_TB_A = 1 + 0.05 * (0.873 + AURA_CD)   # 1.05865
 CRIT_MEM_A = 1 + 0.05 * (0.5 + AURA_CD)    # 1.04
@@ -82,9 +79,7 @@ _STAGE = {"stage": {"stage_id": "s", "enemies": [
 
 
 def _compiled(*, eidolon: int = 0, pre_battle: bool = False, ally=None, extra_template=None):
-    return compile_encounter(
-        _build(eidolon=eidolon, pre_battle=pre_battle, ally=ally, extra_template=extra_template),
-        _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_build(eidolon=eidolon, pre_battle=pre_battle, ally=ally, extra_template=extra_template), _STAGE)
 
 
 @pytest.fixture(scope="module")
@@ -93,8 +88,7 @@ def compiled():
 
 
 def _make(compiled, *, initial_sp: int = 3):
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED,
-                                     initial_energy_ratio=0.0, initial_sp=initial_sp)
+    eng = engine_from(compiled, initial_sp=initial_sp)
     eng.setup()
     return eng
 
@@ -436,8 +430,7 @@ class TestMemExit:
 class TestTechnique:
     def test_prebattle_delay_and_dmg(self):
         """秘技：全体敌人延后 50%（+5000）+ 全体冰伤 100%×本体 ATK（无光环口径 1.04365）."""
-        eng = CombatEngine.from_compiled(_compiled(pre_battle=True), mode=MODE_EXPECTED,
-                                         initial_energy_ratio=0.0, initial_sp=3)
+        eng = engine_from(_compiled(pre_battle=True), initial_sp=3)
         rec = _hits(eng)
         eng.setup()
         tech = [h for h in rec if h.get("action_type") == "follow_up"]
@@ -476,7 +469,7 @@ class TestEidolons:
 
     def test_e2_other_memosprite_action_energy(self):
         """E2：长夜月忆灵长夜行动 → 本体 +8 能（每回合 1 次闸，本体回合开始重置）；
-        本体行动不触发（域=summon 且非迷迷——勘正⑦）."""
+        本体行动不触发（域=summon 且非迷迷——修正⑦）."""
         eng = _make(_compiled(eidolon=2, extra_template="1413"))
         st = _tb(eng)
         assert "1413_evey" in eng.state.actors, "长夜天赋进战召唤"
@@ -518,7 +511,7 @@ class TestEidolons:
         ally0 = eng.state.actors["ally0"]
         assert "E4_SUPPORT_BONUS" in ally0.modifiers, "零能量上限放技 → E4 标记"
         assert math.isclose(mem.resources["charge"], 0.9 + 0.03 + 0.02), (
-            "E4 +3%（零上限放技）+ 天赋 +2%（请求量 20 能——虚账口径在案）")
+            "E4 +3%（零上限放技）+ 天赋 +2%（请求量 20 能——虚账口径）")
         assert "E4_SUPPORT_BONUS" not in _tb(eng).modifiers, "非零能量不挂标记"
         mem.resources["charge"] = 1.0
         _support(eng, "ally0")

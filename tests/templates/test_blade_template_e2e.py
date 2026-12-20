@@ -1,7 +1,7 @@
 """刃 1205 模板端到端对轴（验收型批·组3）：真模板 YAML → 编译 → 耗血循环/
 HELLSCAPE 换技能/天赋充能/终结技 tally 链/行迹/星魂全链 → 手算全等.
 
-过堂两件（fixture 头注同录）：1120508 主倍率列幻视勘正 / set_hp_to_percent 收编。
+复核两件（fixture 头注同录）：1120508 主倍率列幻视修正 / set_hp_to_percent 落地。
 SP 消歧：刃（1205）≠ 千冶•刃（1507）。
 
 口径常数：刃白值 hp 1358.28、atk 543.312、crit 0.05+行迹暴击 0.12=0.17/0.5（期望
@@ -9,7 +9,7 @@ SP 消歧：刃（1205）≠ 千冶•刃（1507）。
 抵抗 0.10，HP 面板=白值×1.28）；假人 def 0 → 防御区 0.5、风弱点 → 抗性区 1.0、
 未击破 0.9。HELLSCAPE 增伤 lv10 all_dmg 0.4（区 1.4）。战技耗血 0.3×Max；强化
 普攻耗血 0.1×Max。set_hp 发 on_hp_decrease（reason='set_hp'——tally/charge 钩无
-reason 过滤故计入，官方是否计入待实测在案）。
+reason 过滤故计入，官方是否计入待实测）。
 """
 from __future__ import annotations
 
@@ -17,11 +17,7 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
-
+from tests._kit import cast, compile_build, dummy, engine_from, stage
 BL_HP = 1358.28 * 1.28                      # 1738.5984（行迹生命+28%——B-TR③ 回填）
 Z = 0.5 * 0.9 * (1 + 0.17 * 0.5)
 BOOST = 1.4          # HELLSCAPE 增伤区
@@ -45,25 +41,16 @@ def _build(*, eidolon: int = 0):
             {"condition": "true", "action": "basic", "priority": 0}]}}}
 
 
-_STAGE = {"stage": {"stage_id": "s", "enemies": [
-    {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000,
-     "max_toughness": 9999, "weakness": ["wind"]},
-    {"actor_id": "e2", "name": "假人二", "hp": 1e9, "spd": 100, "atk": 1000,
-     "max_toughness": 9999, "weakness": ["wind"]},
-    # e3=Blast 半径外钉（主目标锁 e1 边缘位：e2 相邻、e3 半径外——官方扩散
-    # 主/邻/外三层结构回归钉，终结技 tally 段拆分后 e3 全段不吃）
-    {"actor_id": "e3", "name": "假人三", "hp": 1e9, "spd": 100, "atk": 1000,
-     "max_toughness": 9999, "weakness": ["wind"]}],
-    "termination": {"mode": "fixed_av", "max_action_value": 1500}}}
+_STAGE = stage(dummy(1, def_=0, max_toughness=9999, weakness=["wind"], name="假人"), dummy(2, def_=0, max_toughness=9999, weakness=["wind"], name="假人二"), dummy(3, def_=0, max_toughness=9999, weakness=["wind"], name="假人三"))
 
 
 @pytest.fixture(scope="module")
 def compiled():
-    return compile_encounter(_build(), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_build(), _STAGE)
 
 
 def _make(compiled):
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED, initial_energy_ratio=0.0)
+    eng = engine_from(compiled)
     eng.setup()
     return eng
 
@@ -72,18 +59,6 @@ def _bl(eng):
     return eng.state.actors["1205"]
 
 
-def _cast(eng, owner, aid, *, target=None):
-    st = eng.state.actors[owner]
-    a = next(x for x in eng.actions_by_actor[owner] if x.action_id == aid)
-    tgt = target or eng.state.actors["e1"]
-    eng.decision.select_target = lambda actor_state, action_type, candidates, engine: (
-        tgt if tgt in candidates else (candidates[0] if candidates else None))
-    eng._execute_action(st, a)
-    eng.bus.emit("on_action", {
-        "actor": owner, "action_type": a.action_type, "action_id": aid,
-        "target_type": a.target_type, "target": tgt.actor.actor_id,
-        "actor_type": st.actor.actor_type}, eng.state)
-
 
 class TestBladeCompile:
     def test_scaling_column_and_resources(self, compiled):
@@ -91,7 +66,7 @@ class TestBladeCompile:
         assert decls["_talent_charge"]["max"] == 5 and decls["_hp_tally"]["max"] == "inf"
         acts = {a.action_id: a for a in compiled.actions_by_actor["1205"]}
         assert acts["1120508"].scaling[5] == {"hp": 1.3}, (
-            "主倍率 lv6=1.3×Max（params 第 2 列——耗血列幻视勘正实证）")
+            "主倍率 lv6=1.3×Max（params 第 2 列——耗血列幻视修正实证）")
         assert acts["1120501"].available_if != acts["1120508"].available_if
 
 
@@ -101,7 +76,7 @@ class TestHellscape:
         增伤 40%（区 1.4）."""
         eng = _make(compiled)
         s = _bl(eng)
-        _cast(eng, "1205", "1120502")
+        cast(eng, "1205", "1120502")
         assert math.isclose(s.current_hp, BL_HP - DRAIN_SKILL, rel_tol=1e-9)
         assert math.isclose(s.resources["_hp_tally"], DRAIN_SKILL)
         assert math.isclose(s.resources["_talent_charge"], 1.0)
@@ -112,10 +87,10 @@ class TestHellscape:
     def test_enhanced_basic(self, compiled):
         """强化普攻：主 1.3×Max×1.4 / 邻 0.52×Max×1.4 + 耗 135.83（tally/charge 同记）."""
         eng = _make(compiled)
-        _cast(eng, "1205", "1120502")   # 开 HELLSCAPE
+        cast(eng, "1205", "1120502")   # 开 HELLSCAPE
         e1, e2 = eng.state.actors["e1"], eng.state.actors["e2"]
         hp1, hp2 = e1.current_hp, e2.current_hp
-        _cast(eng, "1205", "1120508")
+        cast(eng, "1205", "1120508")
         assert math.isclose(hp1 - e1.current_hp, 1.3 * BL_HP * Z * BOOST, rel_tol=1e-9)
         assert math.isclose(hp2 - e2.current_hp, 0.52 * BL_HP * Z * BOOST, rel_tol=1e-9)
         s = _bl(eng)
@@ -128,7 +103,7 @@ class TestTalent:
         """倏忽恩赐：满 5 层 → 0.85×Max×1.4 追加（A3 并入）+ 自疗 25%×Max×1.25
         （incoming_heal）+ 回能 15 + 清层."""
         eng = _make(compiled)
-        _cast(eng, "1205", "1120502")
+        cast(eng, "1205", "1120502")
         s = _bl(eng)
         s.resources["_talent_charge"] = 4.0
         s.current_hp = 500.0
@@ -147,11 +122,11 @@ class TestTalent:
 
 class TestUltimate:
     def test_ult_set_hp_tally_reset(self, compiled):
-        """大招：HP 设 50%（set_hp 收编——差量计入 tally/charge 在案）+ Blast
+        """大招：HP 设 50%（set_hp 落地——差量计入 tally/charge ）+ Blast
         主 1.5×Max/邻 0.6×Max×1.4 + tally 段官方 Blast 结构（主 1.2×/邻 0.6×/
-        半径外无——fdcd8fb 全体 1.2×单段误，重审勘正）+ 回能 5 + Vita 清半."""
+        半径外无——fdcd8fb 全体 1.2×单段误，重审修正）+ 回能 5 + Vita 清半."""
         eng = _make(compiled)
-        _cast(eng, "1205", "1120502")
+        cast(eng, "1205", "1120502")
         s = _bl(eng)   # hp 950.8 / tally 407.48 / charge 1
         m7 = s
         m7.current_energy = 130.0
@@ -169,7 +144,7 @@ class TestUltimate:
         assert math.isclose(hp2 - e2.current_hp,
                             (0.6 * BL_HP + 0.6 * tally_after_set) * Z * BOOST, rel_tol=1e-9), (
             "邻 = Blast 0.6×Max + tally 0.6×累计——官方 #6 相邻档（旧钉 1.2× 是"
-            " fdcd8fb 全体段病灶，相邻翻倍勘正）")
+            " fdcd8fb 全体段病灶，相邻翻倍修正）")
         assert math.isclose(hp3 - e3.current_hp, 0.0, abs_tol=1e-9), (
             "半径外回归钉：e3 不吃 Blast 主邻段也不吃 tally 段（官方 0——旧全体"
             "段白吃 1.2×tally 病灶）")
@@ -183,9 +158,9 @@ class TestEidolons:
         """E1 剑录大限（新版双触发域）：终结技 tally 主目标段旗并入系数 1.2+1.5=2.7
         （pre-clear——官方「对指定敌方单体」主目标限定，tally 段 Blast 拆分后旧
         全体段近似消解）；强化普攻 take:1 pool 首敌 1.5×tally（读现场含本次耗血）."""
-        compiled = compile_encounter(_build(eidolon=1), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+        compiled = compile_build(_build(eidolon=1), _STAGE)
         eng = _make(compiled)
-        _cast(eng, "1205", "1120502")   # tally DRAIN_SKILL / HELLSCAPE 开
+        cast(eng, "1205", "1120502")   # tally DRAIN_SKILL / HELLSCAPE 开
         s = _bl(eng)
         s.current_energy = 130.0
         e1 = eng.state.actors["e1"]
@@ -203,7 +178,7 @@ class TestEidolons:
             "E1 不波及相邻：邻 = Blast 0.6×Max + tally 0.6×累计（官方 E1 主目标限定，"
             "旧全体段近似会给相邻也吃 2.7×）")
         hp1b = e1.current_hp
-        _cast(eng, "1205", "1120508")
+        cast(eng, "1205", "1120508")
         tally_es = 0.5 * tally_after_set + DRAIN_EBASIC   # 清半后 + 本次强化普攻耗血（现场读）
         es = (1.3 * BL_HP + 1.5 * tally_es) * Z * BOOST
         assert math.isclose(hp1b - e1.current_hp, es, rel_tol=1e-9), (
@@ -211,16 +186,16 @@ class TestEidolons:
 
     def test_e2_hellscape_crit(self):
         """E2：HELLSCAPE 期间暴击 +15%（enable_if 门控）."""
-        compiled = compile_encounter(_build(eidolon=2), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+        compiled = compile_build(_build(eidolon=2), _STAGE)
         eng = _make(compiled)
         s = _bl(eng)
         assert math.isclose(eng.pipeline.effective_stats(s)["crit_rate"], 0.17, rel_tol=1e-9)
-        _cast(eng, "1205", "1120502")
+        cast(eng, "1205", "1120502")
         assert math.isclose(eng.pipeline.effective_stats(s)["crit_rate"], 0.32, rel_tol=1e-9)
 
     def test_e4_low_hp_hpup(self):
         """E4：HP≤50% → HP+20%（enable_if 条件光环）."""
-        compiled = compile_encounter(_build(eidolon=4), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+        compiled = compile_build(_build(eidolon=4), _STAGE)
         eng = _make(compiled)
         s = _bl(eng)
         s.current_hp = 0.4 * BL_HP

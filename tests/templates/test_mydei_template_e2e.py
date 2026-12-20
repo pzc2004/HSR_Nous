@@ -17,12 +17,9 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.state import Modifier
 from hsr_nous.sim_schema.action import Action
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
+from tests._kit import compile_build, dummy, engine_from, stage, stats
 
 BASE_HP = 1552.32
 EFF_HP = BASE_HP * 1.18               # 1831.7376（行迹生命节点 ×3）
@@ -42,20 +39,16 @@ def _build(*, eidolon: int = 0):
         {"condition": "true", "action": "basic", "priority": 0}]}}}
 
 
-_STAGE = {"stage": {"stage_id": "s", "enemies": [
-    {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000,
-     "max_toughness": 9999, "weakness": ["imaginary"]}],
-    "termination": {"mode": "fixed_av", "max_action_value": 1500}}}
+_STAGE = stage(dummy(1, def_=0, max_toughness=9999, weakness=["imaginary"], name="假人"))
 
 
 @pytest.fixture(scope="module")
 def compiled():
-    return compile_encounter(_build(), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_build(), _STAGE)
 
 
 def _make(compiled):
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED,
-                                     initial_energy_ratio=0.0, initial_sp=5)
+    eng = engine_from(compiled, initial_sp=5)
     eng.setup()
     return eng
 
@@ -191,7 +184,7 @@ class TestUltimate:
         assert math.isclose(md.resources["charge"], 20.0), "终结技充能 +20（param(140403,5)）"
         taunt = e1.modifiers["MYDEI_TAUNT_ULT"]
         assert math.isclose(taunt.duration, 2.0), "嘲讽 2 回合（param(140403,4)）"
-        assert "MYDEI_GSB_MARK" in e1.modifiers, "登神打标（旧标 refresh 覆盖在案）"
+        assert "MYDEI_GSB_MARK" in e1.modifiers, "登神打标（旧标 refresh 覆盖）"
         assert math.isclose(md.current_energy, 5.0), "开大耗 160 后释放回能 5（tbgd）"
 
 
@@ -253,7 +246,7 @@ class TestBloodSilkAura:
 class TestEidolon6:
     def test_enter_vendetta_at_start_and_lower_threshold(self):
         b = _build(eidolon=6)
-        compiled = compile_encounter(b, _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+        compiled = compile_build(b, _STAGE)
         eng = _make(compiled)
         md = _mydei(eng)
         assert "VENDETTA" in md.modifiers, "E6：入场直接血仇（不含入态治疗/提前——官方分开表述）"
@@ -312,7 +305,7 @@ class TestThresholdSameMoment:
     def test_e2_heal_charge_cross_same_event(self):
         """E2 治疗转化充能跨 150 → 登神当刻（旧版 on_hp_increase 来源无阈值判定）."""
         b = _build(eidolon=2)
-        compiled = compile_encounter(b, _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+        compiled = compile_build(b, _STAGE)
         eng = _make(compiled)
         md, e1 = _mydei(eng), eng.state.actors["e1"]
         _arm_vendetta(eng, md)
@@ -328,7 +321,7 @@ class TestThresholdSameMoment:
         assert math.isclose(md.resources["charge"], 145.0 + 40.0 - 150.0), "耗 150 残量 35"
 
     def test_ult_charge_cross_same_event(self, compiled):
-        """终结技 +20 顶过 150 → 登神当刻；先入账后消耗残量 10（旧特判钩先耗后加=20，勘正）."""
+        """终结技 +20 顶过 150 → 登神当刻；先入账后消耗残量 10（旧特判钩先耗后加=20，修正）."""
         eng = _make(compiled)
         md, e1 = _mydei(eng), eng.state.actors["e1"]
         _arm_vendetta(eng, md)

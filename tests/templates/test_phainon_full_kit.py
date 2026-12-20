@@ -5,20 +5,16 @@
 免死（致命回血+提前最后一击·衰减）/ 攻击后回血 / 变身结束全队加速 /
 最后一击均分 / 变身期火种休眠（被击不攒火种——实战口径）。
 机制 hook 已全部 DSL 化（data/library/characters/1408_phainon.yaml hooks 块）——
-弑魂之炽为最后迁出的 Python 注册件（v0.9 收编：on_action 计数 + enemies_alive 阈值
+弑魂之炽为最后迁出的 Python 注册件（v0.9 落地：on_action 计数 + enemies_alive 阈值
 + trigger_action scaling_atk 动态倍率 + remove_modifier 消耗）。
 """
 from __future__ import annotations
 
-import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim_schema.action import Action
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
+from tests._kit import compile_build, engine_from, stage
 
 ATK = 582.12 * 1.5            # 常态（照见英雄本色 1 层 atk_pct 0.5）
 K_ATK = 582.12 * 2.3          # 倒计时（形态 0.8 + 行迹 1 层 0.5）
@@ -59,8 +55,8 @@ def full_battle():
         {"actor_id": "e3", "name": "怪3", "hp": 1e9, "atk": 400, "spd": 100,
          "max_toughness": 9999, "weakness": ["fire"]},
     ], "termination": {"mode": "fixed_av", "max_action_value": 1620}}}
-    compiled = compile_encounter(build, stage, template_roots=TEST_TEMPLATE_ROOTS)
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED, initial_energy_ratio=0.0)
+    compiled = compile_build(build, stage)
+    eng = engine_from(compiled)
     eng.setup()
     # 怪物攻击行动注入
     eng.actions_by_actor.update({f"e{i}": [_monster_atk(f"e{i}")] for i in (1, 2, 3)})

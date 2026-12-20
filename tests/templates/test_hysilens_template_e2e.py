@@ -21,11 +21,8 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.state import Modifier
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
+from tests._kit import cast, compile_build, dummy, engine_from, mods, stage
 
 ATK = 601.524 * 1.18                       # 有效攻击（行迹 atk_pct +18%）
 DEFZ = 1000.0 / (1000.0 * 0.75 + 1000.0)   # Zone DEF-25%（lv10）→ 1000/1750
@@ -56,17 +53,11 @@ def _build(*, eidolon: int = 0, pre_battle: bool = False):
 
 
 # 四色弱点假人（物理/风/火/雷——天赋 4 色 DoT 全弱点匹配 → 抗性区一律 1.0）
-_STAGE = {"stage": {"stage_id": "s", "enemies": [
-    {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000, "def": 1000,
-     "max_toughness": 100, "weakness": ["physical", "wind", "fire", "thunder"]},
-    {"actor_id": "e2", "name": "假人二", "hp": 1e9, "spd": 100, "atk": 1000, "def": 1000,
-     "max_toughness": 100, "weakness": ["physical", "wind", "fire", "thunder"]}],
-    "termination": {"mode": "fixed_av", "max_action_value": 1500}}}
+_STAGE = stage(dummy(1, weakness=["physical", "wind", "fire", "thunder"], name="假人"), dummy(2, weakness=["physical", "wind", "fire", "thunder"], name="假人二"))
 
 
 def _compiled(*, eidolon: int = 0, pre_battle: bool = False):
-    return compile_encounter(_build(eidolon=eidolon, pre_battle=pre_battle), _STAGE,
-                             template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_build(eidolon=eidolon, pre_battle=pre_battle), _STAGE)
 
 
 @pytest.fixture(scope="module")
@@ -75,8 +66,7 @@ def compiled():
 
 
 def _make(compiled, *, initial_sp: int = 3):
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED,
-                                     initial_energy_ratio=0.0, initial_sp=initial_sp)
+    eng = engine_from(compiled, initial_sp=initial_sp)
     eng.setup()
     return eng
 
@@ -88,18 +78,6 @@ def _hy(eng):
 def _dmg(eng, aid="1410"):
     return eng.state.damage_by_actor.get(aid, 0.0)
 
-
-def _cast(eng, owner, aid, *, target=None):
-    st = eng.state.actors[owner]
-    a = next(x for x in eng.actions_by_actor[owner] if x.action_id == aid)
-    tgt = target or eng.state.actors["e1"]
-    eng.decision.select_target = lambda actor_state, action_type, candidates, engine: (
-        tgt if tgt in candidates else (candidates[0] if candidates else None))
-    eng._execute_action(st, a)
-    eng.bus.emit("on_action", {
-        "actor": owner, "action_type": a.action_type, "action_id": aid,
-        "target_type": a.target_type, "target": tgt.actor.actor_id,
-        "actor_type": st.actor.actor_type}, eng.state)
 
 
 def _ult(eng):
@@ -127,7 +105,7 @@ class TestHysilensCompile:
         assert decls["_zone_cap"]["max"] == 12
 
     def test_trace_panel(self, compiled):
-        """小行迹 SPD+14 / ATK+18% / EHR+10%（勘正④——官方 skill_trees properties）."""
+        """小行迹 SPD+14 / ATK+18% / EHR+10%（修正④——官方 skill_trees properties）."""
         eng = _make(compiled)
         eff = eng.pipeline.effective_stats(_hy(eng))
         assert math.isclose(eff["spd"], 102 + 14, rel_tol=1e-9)
@@ -138,7 +116,7 @@ class TestHysilensCompile:
 class TestBattleStartZone:
     def test_trace_a_zone_and_sp(self, compiled):
         """行迹 A：开战双敌挂 Zone（DEF-25%/ATK-15%、source_turn_start 锚、不可驱散）
-        + 部署回 1 战技点（勘正⑥ gain_skill_point 收录）."""
+        + 部署回 1 战技点（修正⑥ gain_skill_point 收录）."""
         eng = _make(compiled)
         for aid in ("e1", "e2"):
             tgt = eng.state.actors[aid]
@@ -178,7 +156,7 @@ class TestBasicSkill:
         eng = _make(compiled)
         e1 = eng.state.actors["e1"]
         hp1 = e1.current_hp
-        _cast(eng, "1410", "141001")
+        cast(eng, "1410", "141001")
         assert math.isclose(hp1 - e1.current_hp, 1.0 * ATK * ZZ, rel_tol=1e-9), (
             "普攻 1.0 直击（Zone 追加 dot 迁回合开始跳，不再即结）")
         assert math.isclose(eng.state.skill_points, 5.0)
@@ -191,12 +169,12 @@ class TestBasicSkill:
             "跳伤：风化 0.25 + Zone 追加 0.8（不暴击）")
 
     def test_skill_aoe_vuln(self, compiled):
-        """战技 lv10=1.4×ATK×ZZ 全体（本击不吃自己易伤——on_action 后挂在案）；
+        """战技 lv10=1.4×ATK×ZZ 全体（本击不吃自己易伤——on_action 后挂）；
         易伤 +20% 三回合；SP -1、回能 30；后续普攻吃 1.2 承伤区."""
         eng = _make(compiled)
         e1, e2 = eng.state.actors["e1"], eng.state.actors["e2"]
         hp1, hp2 = e1.current_hp, e2.current_hp
-        _cast(eng, "1410", "141002")
+        cast(eng, "1410", "141002")
         for tgt, hp in ((e1, hp1), (e2, hp2)):
             assert math.isclose(hp - tgt.current_hp, 1.4 * ATK * ZZ, rel_tol=1e-9), (
                 "战技 1.4 直击（Zone 追加 dot 迁回合开始跳）")
@@ -205,9 +183,9 @@ class TestBasicSkill:
         for aid in ("e1", "e2"):
             assert math.isclose(
                 eng.pipeline.effective_stats(eng.state.actors[aid])["vulnerability"],
-                0.2, rel_tol=1e-9), "易伤 +20%（vulnerability 在案键）"
+                0.2, rel_tol=1e-9), "易伤 +20%（vulnerability 键）"
         hp1 = e1.current_hp
-        _cast(eng, "1410", "141001")
+        cast(eng, "1410", "141001")
         assert math.isclose(hp1 - e1.current_hp, 1.0 * ATK * ZZ * 1.2, rel_tol=1e-9), (
             "易伤后普攻直击吃 1.2 承伤区")
 
@@ -242,7 +220,7 @@ class TestTalentRotation:
         seq = ["HY_DOT_WIND", "HY_DOT_BLEED", "HY_DOT_BURN", "HY_DOT_SHOCK", "HY_DOT_WIND"]
         for i, mid in enumerate(seq):
             d0 = _dmg(eng)
-            _cast(eng, "ally", "ally_basic")
+            cast(eng, "ally", "ally_basic")
             assert mid in e1.modifiers, f"第 {i + 1} 击施加 {mid}"
             assert math.isclose(_dmg(eng) - d0, 0.0, abs_tol=1e-9), (
                 "Zone 追加迁回合开始跳（当击 1410 伤害不增）")
@@ -265,7 +243,7 @@ class TestDotTicksAndZoneCap:
         hy = _hy(eng)
         e1 = eng.state.actors["e1"]
         for _ in range(4):
-            _cast(eng, "ally", "ally_basic")   # 4 色齐备；trigs=4、追加 dot 4 层
+            cast(eng, "ally", "ally_basic")   # 4 色齐备；trigs=4、追加 dot 4 层
         hp1 = e1.current_hp
         _enemy_turn(eng)
         assert math.isclose(hp1 - e1.current_hp, 7.4 * ATK * ZZ_DOT, rel_tol=1e-9), (
@@ -278,12 +256,12 @@ class TestDotTicksAndZoneCap:
             "满帽 8：只剩 4 跳 DoT（4×0.25），无 Zone 追加")
 
     def test_cap_partial_batch(self, compiled):
-        """残帽 1 时 2 实例只结 1 发（min(count, cap-trigs) 钳——勘正⑪）."""
+        """残帽 1 时 2 实例只结 1 发（min(count, cap-trigs) 钳——修正⑪）."""
         eng = _make(compiled)
         hy = _hy(eng)
         e1 = eng.state.actors["e1"]
         for _ in range(2):
-            _cast(eng, "ally", "ally_basic")   # 风+裂；trigs=2、追加 dot 2 层
+            cast(eng, "ally", "ally_basic")   # 风+裂；trigs=2、追加 dot 2 层
         hy.resources["_zone_trigs"] = 7.0
         hp1 = e1.current_hp
         _enemy_turn(eng)
@@ -294,11 +272,11 @@ class TestDotTicksAndZoneCap:
 
 class TestEidolons:
     def test_e1_extra_coexisting_instance(self):
-        """E1：天赋施加时追加 1 色共存实例（快照配位：风化→裂伤_E1——勘正③非 4 色齐发）；
+        """E1：天赋施加时追加 1 色共存实例（快照配位：风化→裂伤_E1——修正③非 4 色齐发）；
         回合开始 2 跳 + Zone 追加（发射点二 1 层 + 发射点一 min(2,8-1)=2 层）."""
         eng = _make(_compiled(eidolon=1))
         e1 = eng.state.actors["e1"]
-        _cast(eng, "ally", "ally_basic")
+        cast(eng, "ally", "ally_basic")
         assert set(e1.modifiers) >= {"HY_DOT_WIND", "HY_DOT_BLEED_E1"}
         assert "HY_DOT_BURN_E1" not in e1.modifiers, "一次命中只追加 1 色"
         hp1 = e1.current_hp
@@ -308,12 +286,12 @@ class TestEidolons:
 
     def test_e2_teamwide_pearl_bake(self):
         """E2：行迹增伤扩散全队——other_allies（自身不双份）；蒙福者烘焙=EHR 挂点快照
-        （EHR 0.1 → 钳 0；EHR 1.1 → 0.75）；勘正⑧负值钳."""
+        （EHR 0.1 → 钳 0；EHR 1.1 → 0.75）；修正⑧负值钳."""
         eng = _make(_compiled(eidolon=2))
         hy = _hy(eng)
         ally = eng.state.actors["ally"]
-        assert "E2_PEARL_FIDDLE" in ally.modifiers, "开战 Zone 同触发（勘正⑦）"
-        assert "E2_PEARL_FIDDLE" not in hy.modifiers, "自身已持行迹本体不双份（勘正⑨）"
+        assert "E2_PEARL_FIDDLE" in ally.modifiers, "开战 Zone 同触发（修正⑦）"
+        assert "E2_PEARL_FIDDLE" not in hy.modifiers, "自身已持行迹本体不双份（修正⑨）"
         assert math.isclose(eng.pipeline.effective_stats(ally)["dmg_bonus"].get("all", 0.0),
                             0.0, abs_tol=1e-9), "EHR 0.1 → 钳 0（不倒扣）"
         eng._apply_modifier(hy, Modifier(
@@ -326,7 +304,7 @@ class TestEidolons:
                             0.75, rel_tol=1e-9), "本体 stat_exprs 现场同值"
 
     def test_e4_all_res_pen(self):
-        """E4：Zone 期间我方全体 res_pen +20%（敌方减抗等效承载）；开战即挂（勘正⑦）；
+        """E4：Zone 期间我方全体 res_pen +20%（敌方减抗等效承载）；开战即挂（修正⑦）；
         战技本击抗性区 1.2（lv10 档；eidolon=4 含 E3 → Zone 减防 lv12 27%）."""
         eng = _make(_compiled(eidolon=4))
         hy = _hy(eng)
@@ -336,7 +314,7 @@ class TestEidolons:
                                 rel_tol=1e-9)
         e1 = eng.state.actors["e1"]
         hp1 = e1.current_hp
-        _cast(eng, "1410", "141002")
+        cast(eng, "1410", "141002")
         assert math.isclose(hp1 - e1.current_hp, 1.4 * ATK * DEFZ12 * 1.2 * 0.9 * CRIT,
                             rel_tol=1e-9), (
             "战技 lv10 1.4 直击，抗性区 1- (0-0.2)=1.2（Zone 追加 dot 迁回合开始跳）")
@@ -348,13 +326,13 @@ class TestEidolons:
         hy = _hy(eng)
         e1 = eng.state.actors["e1"]
         hp1 = e1.current_hp
-        _cast(eng, "1410", "141002")
+        cast(eng, "1410", "141002")
         assert math.isclose(hp1 - e1.current_hp, 1.54 * ATK * ZZ5, rel_tol=1e-9), (
             "战技 lv12 1.54 直击（减防 27%+抗性 1.2）")
         assert math.isclose(eng.pipeline.effective_stats(e1)["vulnerability"], 0.22,
                             rel_tol=1e-9), "易伤 lv12 +22%"
         hp1 = e1.current_hp
-        _cast(eng, "1410", "141001")
+        cast(eng, "1410", "141001")
         assert math.isclose(hp1 - e1.current_hp, 1.1 * ATK * ZZ5 * 1.22, rel_tol=1e-9), (
             "普攻 lv7 1.1 直击（易伤 1.22 同吃）")
         hy.resources["_zone_trigs"] = 0.0
@@ -370,20 +348,20 @@ class TestEidolons:
             "Zone 减防 lv12 27%")
 
     def test_e6_cap_12(self):
-        """E6：开战次数帽 8→12（基准 8 见 decl——勘正①）；残帽 1 发后满帽止."""
+        """E6：开战次数帽 8→12（基准 8 见 decl——修正①）；残帽 1 发后满帽止."""
         eng = _make(_compiled(eidolon=6))
         hy = _hy(eng)
         assert math.isclose(hy.resources["_zone_cap"], 12.0)
         e1 = eng.state.actors["e1"]
         hy.resources["_zone_trigs"] = 11.0
         d0 = _dmg(eng)
-        _cast(eng, "ally", "ally_basic")
+        cast(eng, "ally", "ally_basic")
         assert math.isclose(_dmg(eng) - d0, 0.0, abs_tol=1e-9), (
             "Zone 追加迁回合开始跳（当击 1410 伤害不增）")
         assert e1.modifiers["HYS_ZONE_DOT"].stacks == 1, "11<12 恰 1 发（lv12 0.88 层）"
         assert math.isclose(hy.resources["_zone_trigs"], 12.0)
         d0 = _dmg(eng)
-        _cast(eng, "ally", "ally_basic")
+        cast(eng, "ally", "ally_basic")
         assert math.isclose(_dmg(eng) - d0, 0.0, abs_tol=1e-9), "满帽 12 不再追加"
         assert e1.modifiers["HYS_ZONE_DOT"].stacks == 1, "满帽后层数不变"
         _ult(eng)
@@ -393,7 +371,7 @@ class TestEidolons:
 
 class TestTechnique:
     def test_pre_battle_two_dots(self):
-        """秘技：进战双敌各挂 2 色天赋同款 DoT（风+灼确定化近似在案）；行迹 A Zone
+        """秘技：进战双敌各挂 2 色天赋同款 DoT（风+灼确定化近似）；行迹 A Zone
         与部署回点同发（SP 3+1=4，秘技点池独立）."""
         eng = _make(_compiled(pre_battle=True))
         for aid in ("e1", "e2"):

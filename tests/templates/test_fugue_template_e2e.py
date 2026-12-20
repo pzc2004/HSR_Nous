@@ -13,11 +13,7 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
-
+from tests._kit import cast, compile_build, dummy, engine_from, stage
 SB_BASE = 3767.5533 / 10           # 超击破基数系数
 BREAK_DMG_BASE = 3767.5533 * 2.0 * 3.0   # 火击破基数（scaling×(0.5+max_tough/40)）
 DIRECT = 1500 * 0.5 * 1.025        # 辅手直伤（atk×倍率 1.0×防御区×期望暴击区 1.025）= 768.75
@@ -38,14 +34,11 @@ def _build(*, eidolon: int = 0):
             {"condition": "true", "action": "basic", "priority": 0}]}}}
 
 
-_STAGE = {"stage": {"stage_id": "s", "enemies": [
-    {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000, "def": 1000,
-     "max_toughness": 100, "weakness": ["fire"]}],
-    "termination": {"mode": "fixed_av", "max_action_value": 1500}}}
+_STAGE = stage(dummy(1, weakness=["fire"], name="假人"))
 
 
 def _compiled(*, eidolon: int = 0):
-    return compile_encounter(_build(eidolon=eidolon), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_build(eidolon=eidolon), _STAGE)
 
 
 @pytest.fixture(scope="module")
@@ -54,7 +47,7 @@ def compiled():
 
 
 def _make(compiled):
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED, initial_energy_ratio=0.0)
+    eng = engine_from(compiled)
     eng.setup()
     return eng
 
@@ -66,18 +59,6 @@ def _fg(eng):
 def _remaining(eng, aid):
     return eng.scheduler._remaining[eng.scheduler._handles[aid]]
 
-
-def _cast(eng, owner, aid, *, target=None):
-    st = eng.state.actors[owner]
-    a = next(x for x in eng.actions_by_actor[owner] if x.action_id == aid)
-    tgt = target or eng.state.actors["e1"]
-    eng.decision.select_target = lambda actor_state, action_type, candidates, engine: (
-        tgt if tgt in candidates else (candidates[0] if candidates else None))
-    eng._execute_action(st, a)
-    eng.bus.emit("on_action", {
-        "actor": owner, "action_type": a.action_type, "action_id": aid,
-        "target_type": a.target_type, "target": tgt.actor.actor_id,
-        "actor_type": st.actor.actor_type}, eng.state)
 
 
 class TestFugueCompile:
@@ -108,10 +89,10 @@ class TestTalent:
         eng = _make(compiled)
         tgt = eng.state.actors["e1"]
         tgt.toughness = 5.0
-        _cast(eng, "ally", "ally_basic")   # 击破（A4 一层挂到辅手）
+        cast(eng, "ally", "ally_basic")   # 击破（A4 一层挂到辅手）
         assert tgt.broken and tgt.bar_index == 1 and tgt.toughness == 40.0, "主条破+云火昭承接"
         hp = tgt.current_hp
-        _cast(eng, "ally", "ally_basic")   # 超击破位（云火昭 40→30 同步削减）
+        cast(eng, "ally", "ally_basic")   # 超击破位（云火昭 40→30 同步削减）
         sb = 10 * SB_BASE * 1.06 * 0.5
         assert math.isclose(hp - tgt.current_hp, DIRECT + sb, rel_tol=1e-9), (
             "直伤 768.75 + 超击破（A4 6% 已入 be_multi——stat_exprs 现场求值）")
@@ -121,14 +102,14 @@ class TestTalent:
         eng = _make(compiled)
         tgt = eng.state.actors["e1"]
         tgt.toughness = 5.0
-        _cast(eng, "ally", "ally_basic")
+        cast(eng, "ally", "ally_basic")
         mods_after_main = dict(tgt.modifiers)
         hp = tgt.current_hp
         for _ in range(3):                 # 云火昭 40 → 10（10×3=30）
-            _cast(eng, "ally", "ally_basic")
-        _cast(eng, "ally", "ally_basic")   # 第 4 击虚条破：直伤+超击破+第二笔击破伤害
+            cast(eng, "ally", "ally_basic")
+        cast(eng, "ally", "ally_basic")   # 第 4 击虚条破：直伤+超击破+第二笔击破伤害
         sb = 10 * SB_BASE * 1.06 * 0.5
-        # 虚条破当击：on_break 钩先于尾段结算落笔——A4 二层当击生效（emit 序在案）：
+        # 虚条破当击：on_break 钩先于尾段结算落笔——A4 二层当击生效（emit 序）：
         # 超击破/击破伤害同吃 1.12（非 1.06）
         sb12 = 10 * SB_BASE * 1.12 * 0.5
         brk12 = BREAK_DMG_BASE * 1.12 * 0.5
@@ -143,7 +124,7 @@ class TestTalent:
         tgt = eng.state.actors["e1"]
         tgt.toughness = 5.0
         before = _remaining(eng, "e1")
-        _cast(eng, "ally", "ally_basic")
+        cast(eng, "ally", "ally_basic")
         assert math.isclose(_remaining(eng, "e1") - before, 4000.0, rel_tol=1e-9), (
             "击破自带 25%（+2500）+ A1 15%（+1500）独立推条相加——加算形式与官方同向，"
             "合并口径待实测")
@@ -156,7 +137,7 @@ class TestSkill:
         eng = _make(compiled)
         ally = eng.state.actors["ally"]
         sp0 = eng.state.skill_points
-        _cast(eng, "1225", "122502", target=ally)
+        cast(eng, "1225", "122502", target=ally)
         assert "FOXIAN_PRAYER" in ally.modifiers
         assert math.isclose(eng.pipeline.effective_stats(ally)["break_effect"],
                             0.30, rel_tol=1e-9), "狐祈击破特攻 lv10 #2=0.30"
@@ -164,13 +145,13 @@ class TestSkill:
         assert math.isclose(eng.state.skill_points, sp0), "耗 1 + A2 返 1 = 净 0"
         assert math.isclose(_fg(eng).resources["_a2_used"], 1.0)
         hp = eng.state.actors["e1"].current_hp
-        _cast(eng, "ally", "ally_basic")
+        cast(eng, "ally", "ally_basic")
         tgt = eng.state.actors["e1"]
         assert "FOXIAN_DEF_DOWN" in tgt.modifiers
         assert math.isclose(hp - tgt.current_hp, DIRECT * 0.9, rel_tol=1e-9), (
             "第一击减防未挂（on_hp_decrease 后置）——区 0.5×未击破 0.9")
         hp2 = tgt.current_hp
-        _cast(eng, "ally", "ally_basic")
+        cast(eng, "ally", "ally_basic")
         assert math.isclose(hp2 - tgt.current_hp,
                             1500 * (1000 / (1000 + 820)) * 1.025 * 0.9, rel_tol=1e-6), (
             "第二击吃减防：区 1000/1820 × 期望暴击 1.025 × 未击破 0.9")
@@ -189,10 +170,10 @@ class TestTraces:
         ally = eng.state.actors["ally"]
         tgt = eng.state.actors["e1"]
         tgt.toughness = 5.0
-        _cast(eng, "ally", "ally_basic")   # 破 1（A4 一层）
-        _cast(eng, "ally", "ally_basic")   # 云火昭削
+        cast(eng, "ally", "ally_basic")   # 破 1（A4 一层）
+        cast(eng, "ally", "ally_basic")   # 云火昭削
         for _ in range(3):
-            _cast(eng, "ally", "ally_basic")   # 虚条破（A4 二层）
+            cast(eng, "ally", "ally_basic")   # 虚条破（A4 二层）
         assert math.isclose(ally.modifiers["A4_BE_STACKS"].stacks, 2.0)
         assert math.isclose(eng.pipeline.effective_stats(ally)["break_effect"],
                             0.12, rel_tol=1e-9), "6%×2 层（未达 220% 档）"
@@ -205,10 +186,10 @@ class TestTraces:
 
 class TestEidolons:
     def test_e1_efficiency_on_prayer_target(self):
-        """E1：狐祈目标弱点击破效率 +50%（break_efficiency_boost 在案键）."""
+        """E1：狐祈目标弱点击破效率 +50%（break_efficiency_boost 键）."""
         eng = _make(_compiled(eidolon=1))
         ally = eng.state.actors["ally"]
-        _cast(eng, "1225", "122502", target=ally)
+        cast(eng, "1225", "122502", target=ally)
         assert math.isclose(eng.pipeline.effective_stats(ally)["break_efficiency_boost"],
                             0.5, rel_tol=1e-9)
 
@@ -219,7 +200,7 @@ class TestEidolons:
         tgt = eng.state.actors["e1"]
         fg.current_energy = 0.0
         tgt.toughness = 5.0
-        _cast(eng, "ally", "ally_basic")
+        cast(eng, "ally", "ally_basic")
         assert math.isclose(fg.current_energy, 3.0), "E2① 击破回 3 能"
         fg.current_energy = 130.0
         before = _remaining(eng, "ally")
@@ -232,7 +213,7 @@ class TestEidolons:
         """E4：狐祈目标击破增伤 +20%（dmg_break_dmg_boost 桶键——击破/超击破共池）."""
         eng = _make(_compiled(eidolon=4))
         ally = eng.state.actors["ally"]
-        _cast(eng, "1225", "122502", target=ally)
+        cast(eng, "1225", "122502", target=ally)
         assert math.isclose(
             eng.pipeline.effective_stats(ally)["dmg_bonus"].get("break_dmg_boost", 0.0),
             0.2, rel_tol=1e-9)
@@ -242,7 +223,7 @@ class TestEidolons:
         效率账：辅手=E1 0.5，忘归人=E1 0.5+E6① 0.5=1.0（双源加算官方语义）."""
         eng = _make(_compiled(eidolon=6))
         ally = eng.state.actors["ally"]
-        _cast(eng, "1225", "122502", target=ally)
+        cast(eng, "1225", "122502", target=ally)
         for aid in ("1225", "ally"):
             st = eng.state.actors[aid]
             assert "FOXIAN_PRAYER" in st.modifiers

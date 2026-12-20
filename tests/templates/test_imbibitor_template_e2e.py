@@ -1,11 +1,11 @@
 """丹恒·饮月 1213 模板端到端对轴（验收型批·组3）：真模板 YAML → 编译 →
 四档普攻/擎手喝破双件/逆鳞抵扣/终结技/星魂全链 → 手算全等.
 
-过堂勘正四件+引擎补口两件（fixture 头注同录）：before_consume payload +reason
+复核修正四件+引擎补口两件（fixture 头注同录）：before_consume payload +reason
 行动归属 / 逆鳞抵扣收录 / 1213101 开局回能翻案 / cc_res 死键删除 /
 E6 replace 重烘 / 首次挂载 stacks clamp（击数>cap 唯一缺口）。
 
-重审勘正（2026-09-24，fixture 头注⑥⑦同录）：E1 擎手统一计数器——每击
+重审修正（2026-09-24，fixture 头注⑥⑦同录）：E1 擎手统一计数器——每击
 1+1 层 cap 6+4=10（官方 E1「gains 1 extra stack for each hit」+天赋每击 1 层）；
 旧双计数器 min(h,6)+min(h,4) 对天矢阴 5 击得 9 ≠ 官方 10（off-by-one）。
 RH_STACKS 物理上限 10（基础 cap 6 由 RH_DMG 表达式 min(stacks, 6+4×_e1_rh闩)
@@ -22,11 +22,7 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
-
+from tests._kit import compile_build, dummy, engine_from, stage
 IL_ATK = 698.544
 IL_CR = 0.05 + 0.12                     # 0.17（行迹暴击——B-TR③ 回填）
 IL_IMG = 0.224                          # 行迹虚数增伤（B-TR③ 回填）
@@ -46,22 +42,16 @@ def _build(*, eidolon: int = 0, pre_battle: list | None = None):
     return {"build": b}
 
 
-_STAGE = {"stage": {"stage_id": "s", "enemies": [
-    {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000,
-     "max_toughness": 9999, "weakness": ["imaginary"]},
-    {"actor_id": "e2", "name": "假人二", "hp": 1e9, "spd": 100, "atk": 1000,
-     "max_toughness": 9999, "weakness": ["imaginary"]}],
-    "termination": {"mode": "fixed_av", "max_action_value": 1500}}}
+_STAGE = stage(dummy(1, def_=0, max_toughness=9999, weakness=["imaginary"], name="假人"), dummy(2, def_=0, max_toughness=9999, weakness=["imaginary"], name="假人二"))
 
 
 @pytest.fixture(scope="module")
 def compiled():
-    return compile_encounter(_build(), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_build(), _STAGE)
 
 
 def _make(compiled, *, sp: int = 5):
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED,
-                                     initial_energy_ratio=0.0, initial_sp=sp)
+    eng = engine_from(compiled, initial_sp=sp)
     eng.setup()
     return eng
 
@@ -106,7 +96,7 @@ class TestBasicChain:
 
     def test_panna_seven_hits_cap(self, compiled):
         """盘拏耀跃：3 耗 SP 5→2；擎手 7 击物理计数 7（统一计数器 max 10 不钳——
-        基础 cap 6 由 RH_DMG 表达式承载，重审勘正后增伤区仍 0.6）."""
+        基础 cap 6 由 RH_DMG 表达式承载，重审修正后增伤区仍 0.6）."""
         eng = _make(compiled)
         e1, e2 = eng.state.actors["e1"], eng.state.actors["e2"]
         hp1, hp2 = e1.current_hp, e2.current_hp
@@ -149,9 +139,7 @@ class TestSquama:
 
     def test_technique_squama(self):
         """秘技：全体 120% ATK + 逆鳞 +1."""
-        eng = _make(compile_encounter(
-            _build(pre_battle=[{"actor_id": "1213", "technique": "121307"}]),
-            _STAGE, template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(pre_battle=[{"actor_id": "1213", "technique": "121307"}]), _STAGE))
         e1 = eng.state.actors["e1"]
         assert math.isclose(1e9 - e1.current_hp, 1.2 * IL_ATK * Z, rel_tol=1e-9)
         assert math.isclose(_il(eng).resources["squama"], 1.0)
@@ -177,10 +165,9 @@ class TestUltimate:
 
 class TestEidolons:
     def test_e1_unified_counter(self):
-        """E1 统一计数器（重审勘正）：泽芝 2 击=每击 1+1 层并同槽 → 4 层（无
+        """E1 统一计数器（重审修正）：泽芝 2 击=每击 1+1 层并同槽 → 4 层（无
         RH_STACKS_E1 双槽），增伤 min(4, 6+4)×0.1=0.4."""
-        eng = _make(compile_encounter(_build(eidolon=1), _STAGE,
-                                      template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(eidolon=1), _STAGE))
         _cast(eng, "121301")
         il = _il(eng)
         assert il.modifiers["RH_STACKS"].stacks == 4, "2 击 × 2 层/击（E1 额外层并同槽）"
@@ -190,10 +177,9 @@ class TestEidolons:
             0.1 * 4, rel_tol=1e-9)
 
     def test_e1_five_hits_no_off_by_one(self):
-        """E1 off-by-one 回归钉（重审勘正）：天矢阴 5 击=5×2=10 层恰满 cap——
+        """E1 off-by-one 回归钉（重审修正）：天矢阴 5 击=5×2=10 层恰满 cap——
         官方 min(5×2, 6+4)=10；旧双计数器 min(5,6)+min(5,4)=9 差 1 层."""
-        eng = _make(compile_encounter(_build(eidolon=1), _STAGE,
-                                      template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(eidolon=1), _STAGE))
         _cast(eng, "121310")
         il = _il(eng)
         assert il.modifiers["RH_STACKS"].stacks == 10, "官方每击 2 层 cap 10：5 击=10"
@@ -206,8 +192,7 @@ class TestEidolons:
 
     def test_e2_advance_and_squama(self):
         """E2：终结技后拉条 100% + 逆鳞 +1（与基础 +2 合计 3 cap）."""
-        eng = _make(compile_encounter(_build(eidolon=2), _STAGE,
-                                      template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(eidolon=2), _STAGE))
         il = _il(eng)
         il.current_energy = 140.0
         ult = next(x for x in eng.actions_by_actor["1213"] if x.action_id == "121303")
@@ -216,8 +201,7 @@ class TestEidolons:
 
     def test_e6_res_pen_next_panna(self):
         """E6：队友终结技叠计数 → 下一次盘拏耀跃本发吃抗穿 20%/层 + 摘双件（消耗型）."""
-        eng = _make(compile_encounter(_build(eidolon=6), _STAGE,
-                                      template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(eidolon=6), _STAGE))
         il = _il(eng)
         for _ in range(2):
             eng.bus.emit("on_ultimate", {"source": "ally", "action": "ally_ult",

@@ -11,7 +11,7 @@ basic 6 / skill 10 / ult 10 / talent 10 / 忆灵 10——数组 index = 等级-1
 长夜 = ×0.5 = 778.48848；双方暴击 0.587（烘焙行迹+天黑黑 35%）/暴伤 0.633 起；
 假人 def 0 → 防御区 0.5、冰弱点 → 抗性区 1.0、未击破 0.9；无冰增伤行迹（增伤区只有
 孤独 0.5 / 至暗 0.6）。施放时序增益（+1/+2/用后 +1）按注册序计入当次伤害基数（模板
-scaling_notes 在案）。
+scaling_notes ）。
 """
 from __future__ import annotations
 
@@ -19,12 +19,9 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.state import Modifier
 from hsr_nous.sim_schema.action import Action
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
+from tests._kit import compile_build, engine_from, stage, stats
 
 EVN_HP = 1319.472 * 1.18             # 1556.97696（行迹 hp_pct 0.18）
 EVEY_HP = EVN_HP * 0.5               # 778.48848（141304 #5 max_hp_ratio）
@@ -32,10 +29,10 @@ DEF_RES = 0.5                        # 假人 def 0 口径
 UNBROKEN = 0.9
 CRIT_RATE = 0.587
 CRIT_BASE = 1 + CRIT_RATE * 0.633    # 1.371571（无 buff 期望暴击区）
-CRIT_FULL = 1 + CRIT_RATE * (0.633 + 0.6 + 0.15)    # 1.812751（天赋 0.6 lv10 + 天黑黑 0.15——勘正：旧取 lv14 行 0.72）
-SOLITUDE = 0.5                       # 1141303 双方增伤 lv6（忆灵在场——忆灵槽 E0 上限 lv6 勘正后）
-DR_DMG = 0.6                         # 至暗之谜双方增伤（lv10 勘正——旧取 lv11 行 0.63）
-DR_VULN = 0.3                        # 至暗之谜敌方易伤（lv10 勘正——旧取 lv11 行 0.315）
+CRIT_FULL = 1 + CRIT_RATE * (0.633 + 0.6 + 0.15)    # 1.812751（天赋 0.6 lv10 + 天黑黑 0.15——修正：旧取 lv14 行 0.72）
+SOLITUDE = 0.5                       # 1141303 双方增伤 lv6（忆灵在场——忆灵槽 E0 上限 lv6 修正后）
+DR_DMG = 0.6                         # 至暗之谜双方增伤（lv10 修正——旧取 lv11 行 0.63）
+DR_VULN = 0.3                        # 至暗之谜敌方易伤（lv10 修正——旧取 lv11 行 0.315）
 
 
 def _build(*, pre_battle=None, two_enemies=False):
@@ -66,12 +63,11 @@ def _stage(two_enemies=False):
 
 @pytest.fixture(scope="module")
 def compiled():
-    return compile_encounter(_build(), _stage(), template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_build(), _stage())
 
 
 def _make(compiled, *, initial_sp=10):
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED,
-                                     initial_energy_ratio=0.0, initial_sp=initial_sp)
+    eng = engine_from(compiled, initial_sp=initial_sp)
     eng.setup()
     return eng
 
@@ -117,7 +113,7 @@ class TestEvernightCompile:
         assert eacts["1141307"].prefer_target == ""
         assert eacts["1141307"].available_if == (
             "resource_of('1413', 'memoria') >= 16 && !controlled('1413')"), (
-            "施放条件（忆质≥16 且不受控）——available_if 收编（03_actor §3.8.1）")
+            "施放条件（忆质≥16 且不受控）——available_if 落地（03_actor §3.8.1）")
         assert eacts["1141307"].available_if_expr is not None, "编译期预编译产物随 Action 携带"
         assert eacts["1141301"].available_if == ""
         ult = next(a for a in compiled.actions_by_actor["1413"] if a.action_id == "141303")
@@ -165,7 +161,7 @@ class TestSkillDrainAura:
         assert len(drains) == 2, "战技耗 10% + 天黑黑耗 5% 两笔 drain"
         # 忆质：开局 1 + 天赋（10% drain）2 + 战技 2 + 天赋（5% drain）2 + 烛火起 1 = 8
         assert math.isclose(eve.resources["memoria"], 8.0)
-        # 忆灵暴伤光环：值 = 0.24×(0.633+0.6) + 0.05（烘焙基数含本次耗血天赋——声明序在案）
+        # 忆灵暴伤光环：值 = 0.24×(0.633+0.6) + 0.05（烘焙基数含本次耗血天赋——声明序）
         aura = evey.modifiers["EVE_SKILL_CRIT"]
         assert math.isclose(aura.stat_effects["crit_dmg"], 0.24 * 1.233 + 0.05, rel_tol=1e-9)
         assert aura.tick_anchor == "source_turn_start" and aura.duration == 2
@@ -263,12 +259,12 @@ class TestDarkestRiddle:
         assert vuln.modifier_type == "debuff" and math.isclose(
             vuln.stat_effects["vulnerability"], DR_VULN)
         assert math.isclose(eve.resources["_dr_charge"], 2.0)
-        # 终结技 AoE（200%×长夜上限 lv10——勘正：旧取 lv11 行 210%）先于至暗之谜（官方序）——增伤区只有孤独 0.5
+        # 终结技 AoE（200%×长夜上限 lv10——修正：旧取 lv11 行 210%）先于至暗之谜（官方序）——增伤区只有孤独 0.5
         expected = 2.0 * EVEY_HP * CRIT_FULL * DEF_RES * 1.0 * UNBROKEN * (1 + SOLITUDE)
         assert math.isclose(hp0 - e1.current_hp, expected, rel_tol=1e-6), (
             "AoE 先结后入状态——不吃 60%（吃孤独 70% 与双暴全件）")
         assert math.isclose(e1.toughness, 9999.0 - 30.0), (
-            "141303 终结技削韧 30（米游社在案——忆灵侧 hook toughness_dmg 回填，冰弱点匹配）")
+            "141303 终结技削韧 30（米游社——忆灵侧 hook toughness_dmg 回填，冰弱点匹配）")
         assert math.isclose(eve.current_energy, 10.0), "240 扣尽 + 终结技 5 + 烛火起 5"
         # 忆灵施放 1141307 → 充能 -1；回合开始判：充能 1 ≥1 → 状态存续
         eve.resources["memoria"] = 20.0
@@ -296,12 +292,12 @@ class TestDreamDissolving:
         eng.trigger_action(evey, next(a for a in eng.actions_by_actor["1413_evey"]
                                       if a.action_id == "1141307"), tag="test")
         # 施放时序增益按注册序计入当次：20 + 天黑黑耗血天赋 2 + 烛火起 1 = 23 点基数
-        per_pt = 0.06 * EVEY_HP   # 1141307 每点倍率 lv6 #2（忆灵槽勘正：E0 上限 lv6）
+        per_pt = 0.06 * EVEY_HP   # 1141307 每点倍率 lv6 #2（忆灵槽修正：E0 上限 lv6）
         expected = 2 * (23 * per_pt) * CRIT_FULL * DEF_RES * 1.0 * UNBROKEN * (1 + SOLITUDE)
         assert math.isclose(hp0 - e1.current_hp, expected, rel_tol=1e-6), (
             "主目标 16.8%+其余 8.4%（单敌两段合计 16.8%）×23 点——手算对轴")
         assert math.isclose(e1.toughness, 9999.0 - 30.0), (
-            "1141307 削韧 30（米游社在案——hook AoE 段承担，补差段不重复削）")
+            "1141307 削韧 30（米游社——hook AoE 段承担，补差段不重复削）")
         assert not evey.alive, "消耗全部 HP → 长夜消失"
         assert math.isclose(eve.resources["memoria"], 0.0), "消耗全部忆质（自耗键控件清零）"
         #（在场判 = actor_alive 谓词直查——_eve_on_field 手工闩 2026-09-17 绝育收官，
@@ -359,9 +355,7 @@ class TestGenericDismissSpdBuff:
 class TestEveyPreferTarget:
     def test_evey_targets_evernight_last_attacked(self):
         build, stage = _build(two_enemies=True), _stage(two_enemies=True)
-        eng = CombatEngine.from_compiled(
-            compile_encounter(build, stage, template_roots=TEST_TEMPLATE_ROOTS),
-            mode=MODE_EXPECTED, initial_energy_ratio=0.0, initial_sp=10)
+        eng = engine_from(compile_build(build, stage), initial_sp=10)
         eng.setup()
         e1, e2 = eng.state.actors["e1"], eng.state.actors["e2"]
         # 长夜月普攻锁 e2（决策层覆写——真实行动链记账 _last_target_by_actor）
@@ -375,7 +369,7 @@ class TestEveyPreferTarget:
         eng._summon_turn(_evey(eng))
         assert math.isclose(e1.current_hp, e1_hp0), "非忆师末目标——不挨打"
         # 忆质账：开局 1 + 长夜月普攻链（天赋 2 + 烛火起 1）= 4；长夜 1141301 链
-        #（天赋 2 + 烛火起 1）= 7 → 追加 7//4=1 段 ×0.10；主段 0.5（lv6 #1/#2——忆灵槽勘正；双暴全件 + 孤独）
+        #（天赋 2 + 烛火起 1）= 7 → 追加 7//4=1 段 ×0.10；主段 0.5（lv6 #1/#2——忆灵槽修正；双暴全件 + 孤独）
         memoria = _eve(eng).resources["memoria"]
         assert math.isclose(memoria, 7.0)
         expected = (0.5 + (7 // 4) * 0.10) * EVEY_HP * CRIT_FULL * DEF_RES * 1.0 * UNBROKEN * (
@@ -387,9 +381,7 @@ class TestEveyPreferTarget:
 class TestTechnique:
     def test_technique_prebattle(self):
         build = _build(pre_battle=[{"actor_id": "1413", "technique": "141307"}])
-        eng = CombatEngine.from_compiled(
-            compile_encounter(build, _stage(), template_roots=TEST_TEMPLATE_ROOTS),
-            mode=MODE_EXPECTED, initial_energy_ratio=0.0)
+        eng = engine_from(compile_build(build, _stage()))
         eng.setup()
         eve, evey = _eve(eng), _evey(eng)
         # 秘技：进战获战技同款光环（开局无天赋件——烘焙 0.24×0.633+0.05）+ 1 忆质
@@ -430,9 +422,7 @@ class TestDawnTier:
         ], "policy": {"name": "p", "action_rules": [
             {"condition": "true", "action": "skill", "priority": 50},
             {"condition": "true", "action": "basic", "priority": 0}]}}}
-        eng = CombatEngine.from_compiled(
-            compile_encounter(build, _stage(), template_roots=TEST_TEMPLATE_ROOTS),
-            mode=MODE_EXPECTED, initial_energy_ratio=0.0, initial_sp=5)
+        eng = engine_from(compile_build(build, _stage()), initial_sp=5)
         eng.setup()
         assert eng._count_team_path("remembrance") == 2.0, "1413 + 记忆队友 = 2（忆灵不计）"
         _cast(eng, "1413", "141302")
@@ -444,7 +434,7 @@ class TestDawnTier:
 def _compile_eidolon(n: int, *, two_enemies: bool = False):
     b = _build()
     b["build"]["team"][0]["eidolon"] = n
-    return compile_encounter(b, _stage(two_enemies=two_enemies), template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(b, _stage(two_enemies=two_enemies))
 
 
 class TestEvernightEidolons:
@@ -459,7 +449,7 @@ class TestEvernightEidolons:
     def test_e3_e5_hook_segments_follow_level(self):
         """param() 随档实证：E3 skill+2 → 忆灵暴伤光环系数取 lv12=0.264；
         E5 ult+2/talent+2 → 至暗增伤/天赋暴伤同取 lv12=0.66（编译期替换产物直读；
-        lv10 正档 0.24/0.6/0.6——回填勘正后基线）."""
+        lv10 正档 0.24/0.6/0.6——回填修正后基线）."""
         c3 = _compile_eidolon(3)
         aura = [eff["modifier"]["stat_effects"]["crit_dmg"] for h in c3.hooks
                 for eff in h.effects

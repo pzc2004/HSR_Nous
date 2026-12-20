@@ -1,11 +1,11 @@
 """藿藿 1217 模板端到端对轴（验收型批·组3）：真模板 YAML → 编译 → 战技治疗/
 天赋 Divine Provision 链/终结技排自身/E2 免死/星魂全链 → 手算全等.
 
-过堂勘正七件+引擎补口两件（fixture 头注同录）：ally_single / 控制特化抵抗
+复核修正七件+引擎补口两件（fixture 头注同录）：ally_single / 控制特化抵抗
 删件 / 回能天赋链限定 / E2 set_hp+cancel 序 / 终结技排自身代数 / E1 跨人 /
 能量上限命名空间键 / gain_energy 代数接线 / set_hp target 通道。
 
-重审勘正一件（2026-09-24，fixture 头注⑧同录）：E6 钩补来源过滤
+重审修正一件（2026-09-24，fixture 头注⑧同录）：E6 钩补来源过滤
 `$event.source == '1217'`（官方主语=藿藿）+ 跨源不触发钉。
 
 口径常数：藿藿白值 hp 1358.28×行迹生命 1.28=1738.5984（B-TR③ 回填
@@ -19,11 +19,8 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.state import Modifier
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
+from tests._kit import compile_build, dummy, engine_from, stage
 
 HH_HP = 1358.28 * 1.28   # 1738.5984（行迹生命+28%——B-TR③ 回填）
 
@@ -46,19 +43,16 @@ def _build(*, eidolon: int = 0, pre_battle: list | None = None):
     return {"build": b}
 
 
-_STAGE = {"stage": {"stage_id": "s", "enemies": [
-    {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000,
-     "max_toughness": 9999, "weakness": ["wind"]}],
-    "termination": {"mode": "fixed_av", "max_action_value": 1500}}}
+_STAGE = stage(dummy(1, def_=0, max_toughness=9999, weakness=["wind"], name="假人"))
 
 
 @pytest.fixture(scope="module")
 def compiled():
-    return compile_encounter(_build(), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_build(), _STAGE)
 
 
 def _make(compiled):
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED, initial_energy_ratio=0.0)
+    eng = engine_from(compiled)
     eng.setup()
     return eng
 
@@ -118,7 +112,7 @@ class TestTalentProvision:
         eng = _make(compiled)
         hh = _hh(eng)
         ally = eng.state.actors["ally"]
-        ally.current_hp = 1000.0   # 33% ≤50%——三批全中（不去重在案）
+        ally.current_hp = 1000.0   # 33% ≤50%——三批全中（不去重）
         hh.current_energy = 50.0
         heal_one = 0.045 * HH_HP + 120
         eng.bus.emit("on_turn_start", {"actor": "ally"}, eng.state)
@@ -155,9 +149,8 @@ class TestUltimate:
 class TestEidolons:
     def test_e1_spd_cross_actor(self):
         """E1：provision 在场全队 SPD+12%（resource_of 跨人门控）+ 自身治疗量+20%
-        （新版后半件补收——heal_bonus 在案键）——耗尽即双双失效."""
-        eng = _make(compile_encounter(_build(eidolon=1), _STAGE,
-                                      template_roots=TEST_TEMPLATE_ROOTS))
+        （新版后半件补收——heal_bonus 键）——耗尽即双双失效."""
+        eng = _make(compile_build(_build(eidolon=1), _STAGE))
         hh = _hh(eng)
         ally = eng.state.actors["ally"]
         assert math.isclose(eng.pipeline.effective_stats(ally)["spd"],
@@ -172,8 +165,7 @@ class TestEidolons:
 
     def test_e2_death_save_set_hp(self):
         """E2 免死：cancel+set HP 50%（set 语义不超出）+provision−1+每场 2 闩+藿藿不自残."""
-        eng = _make(compile_encounter(_build(eidolon=2), _STAGE,
-                                      template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(eidolon=2), _STAGE))
         hh = _hh(eng)
         ally = eng.state.actors["ally"]
         hh_hp0 = hh.current_hp
@@ -200,8 +192,7 @@ class TestEidolons:
 
     def test_e6_heal_dmg_up(self):
         """E6：治疗目标伤害 +50% 2 回合（挂被治疗者）."""
-        eng = _make(compile_encounter(_build(eidolon=6), _STAGE,
-                                      template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(eidolon=6), _STAGE))
         ally = eng.state.actors["ally"]
         ally.current_hp = 1000.0
         _cast_skill(eng)
@@ -211,10 +202,9 @@ class TestEidolons:
             0.5, rel_tol=1e-9)
 
     def test_e6_cross_source_heal_no_trigger(self):
-        """E6 来源过滤钉（重审勘正）：他源治疗（source≠1217）不挂增伤——
+        """E6 来源过滤钉（重审修正）：他源治疗（source≠1217）不挂增伤——
         官方主语=藿藿（EN「When healing a target ally」星魂主语即本角色）."""
-        eng = _make(compile_encounter(_build(eidolon=6), _STAGE,
-                                      template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(eidolon=6), _STAGE))
         ally = eng.state.actors["ally"]
         ally.current_hp = 1000.0
         eng.bus.emit("on_hp_increase", {
@@ -231,9 +221,7 @@ class TestEidolons:
 class TestTechnique:
     def test_tech_atk_down(self):
         """秘技：进战全体 ATK−25% 2 回合."""
-        eng = _make(compile_encounter(
-            _build(pre_battle=[{"actor_id": "1217", "technique": "1121707"}]),
-            _STAGE, template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(pre_battle=[{"actor_id": "1217", "technique": "1121707"}]), _STAGE))
         e1 = eng.state.actors["e1"]
         assert "HORROR_STRUCK" in e1.modifiers
         assert math.isclose(eng.pipeline.effective_stats(e1)["atk"],

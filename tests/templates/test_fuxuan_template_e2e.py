@@ -1,11 +1,11 @@
 """符玄 1208 模板端到端对轴（验收型批·组3）：真模板 YAML → 编译 → 穷观阵/
 慧明辐射/免控链/天赋回血/E2 免死/E6 损失池全链 → 手算全等.
 
-过堂勘正六件（fixture 头注同录）：慧明 stat_exprs 重设计（max_hp 死键→hp flat
+复核修正六件（fixture 头注同录）：慧明 stat_exprs 重设计（max_hp 死键→hp flat
 +stat_of 跨人）/ 天赋减伤 waterfall→慧明并入 / 免控链重构（grants_immune+
-enable_if resource_of 跨人+on_immune 清槽）/ E2 致死 -1 偏移勘正 /
+enable_if resource_of 跨人+on_immune 清槽）/ E2 致死 -1 偏移修正 /
 E6 cap 硬编→$self.max_hp / 天律回血 take 3 漏网修复。
-2026-09-24 审查勘正：E2 回血时序（瀑内回血→after_being_hit 受击链收尾——
+审查修正：E2 回血时序（瀑内回血→after_being_hit 受击链收尾——
 先扣血至 1 后治疗；旧案高血量队友终值低于官方，低血量两序同值未暴露）；
 E2 同行动连坐（_e2_window 行动窗标：触发放宽「未用过 || 窗已开」，非插入
 on_action 清窗、插入不清——官方 "all ally targets ... during this action" 全救）。
@@ -22,11 +22,8 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.state import Modifier
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
+from tests._kit import compile_build, dummy, engine_from, stage
 
 FX_HP = 1474.704 * 1.18   # 1740.15072（行迹生命+18%——B-TR③ 回填；慧明 stat_of 基数）
 
@@ -56,19 +53,16 @@ def _build(*, eidolon: int = 0, pre_battle: list | None = None, extra_ally: bool
     return {"build": b}
 
 
-_STAGE = {"stage": {"stage_id": "s", "enemies": [
-    {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000,
-     "max_toughness": 9999, "weakness": ["quantum"]}],
-    "termination": {"mode": "fixed_av", "max_action_value": 1500}}}
+_STAGE = stage(dummy(1, def_=0, max_toughness=9999, weakness=["quantum"], name="假人"))
 
 
 @pytest.fixture(scope="module")
 def compiled():
-    return compile_encounter(_build(), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_build(), _STAGE)
 
 
 def _make(compiled):
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED, initial_energy_ratio=0.0)
+    eng = engine_from(compiled)
     eng.setup()
     return eng
 
@@ -127,7 +121,7 @@ class TestMatrixKnowledge:
         m2 = Modifier(modifier_id="C2", name="冻结二", modifier_type="debuff",
                       debuff_kind="control", duration=2)
         assert eng._apply_modifier(ally, m2) is True, "次数耗尽：条件件未启用=免疫不在场"
-        # 续战技重置次数（重激活在案）
+        # 续战技重置次数（重激活）
         _cast_skill(eng)
         assert math.isclose(fx.resources["_fx_cc_block"], 1.0)
         m3 = Modifier(modifier_id="C3", name="冻结三", modifier_type="debuff",
@@ -202,8 +196,7 @@ class TestEidolons:
 
     def test_e2_death_save(self):
         """E2：阵下全队免死 1 次——伤害改写至 1 血 + 回 70% 有效上限 + 闩."""
-        eng = _make(compile_encounter(_build(eidolon=2), _STAGE,
-                                      template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(eidolon=2), _STAGE))
         _cast_skill(eng)
         fx = _fx(eng)
         ally = eng.state.actors["ally"]
@@ -224,12 +217,11 @@ class TestEidolons:
     def test_e2_death_save_high_hp(self):
         """E2 时序回归钉：高血量队友（90%）受致命伤——先扣血至 1 再回 70%，终值=1+0.7×max.
 
-        2026-09-24 审查实证：旧案回血挂 before_take_damage 瀑内（扣血前落地），90% 血
+        审查实证：旧案回血挂 before_take_damage 瀑内（扣血前落地），90% 血
         队友 70% 回血被上限钳制后再扣 (hp−1)，终值 311 远低于官方 2174；低血量队友
         （回血不触钳）两序同值，故旧 e2e 未暴露。
         """
-        eng = _make(compile_encounter(_build(eidolon=2), _STAGE,
-                                      template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(eidolon=2), _STAGE))
         _cast_skill(eng)
         ally = eng.state.actors["ally"]
         ally_max = eng.pipeline.effective_stats(ally)["hp"]
@@ -244,8 +236,7 @@ class TestEidolons:
         """E2 连坐：同一行动（AoE）双队友致死全救（官方 EN "all ally targets who
         were struck by a killing blow during this action"）；插入行动不清窗（队友反击
         不打断连坐）；非插入行动 on_action 清窗；每场一次闩仍生效（次行动不再救）."""
-        eng = _make(compile_encounter(_build(eidolon=2, extra_ally=True), _STAGE,
-                                      template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(eidolon=2, extra_ally=True), _STAGE))
         _cast_skill(eng)
         fx = _fx(eng)
         a1 = eng.state.actors["ally"]
@@ -273,9 +264,8 @@ class TestEidolons:
         assert math.isclose(a1.current_hp, 100.0 - 9999.0)
 
     def test_e4_ally_hit_energy(self):
-        """E4：阵下队友成为攻击目标 → 符玄 +5 能（逐目标结算在案）."""
-        eng = _make(compile_encounter(_build(eidolon=4), _STAGE,
-                                      template_roots=TEST_TEMPLATE_ROOTS))
+        """E4：阵下队友成为攻击目标 → 符玄 +5 能（逐目标结算）."""
+        eng = _make(compile_build(_build(eidolon=4), _STAGE))
         _cast_skill(eng)
         fx = _fx(eng)
         e0 = fx.current_energy
@@ -286,8 +276,7 @@ class TestEidolons:
 
     def test_e6_pool_and_ult_bonus(self):
         """E6：阵下全队损血入池 ×2 追加大招（cap 2.4×MaxHP）放后清池——E1/E3/E5 全联动对轴."""
-        eng = _make(compile_encounter(_build(eidolon=6), _STAGE,
-                                      template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(eidolon=6), _STAGE))
         _cast_skill(eng)
         fx = _fx(eng)
         e1 = eng.state.actors["e1"]
@@ -309,10 +298,8 @@ class TestEidolons:
 
 class TestTechnique:
     def test_pre_battle_matrix(self):
-        """秘技：进战矩阵 2 回合+慧明+免控次数 1（推定同战技在案）+免疫件全队."""
-        eng = _make(compile_encounter(
-            _build(pre_battle=[{"actor_id": "1208", "technique": "120807"}]),
-            _STAGE, template_roots=TEST_TEMPLATE_ROOTS))
+        """秘技：进战矩阵 2 回合+慧明+免控次数 1（推定同战技）+免疫件全队."""
+        eng = _make(compile_build(_build(pre_battle=[{"actor_id": "1208", "technique": "120807"}]), _STAGE))
         fx = _fx(eng)
         ally = eng.state.actors["ally"]
         assert "FU_XUAN_MATRIX" in fx.modifiers

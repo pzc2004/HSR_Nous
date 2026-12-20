@@ -1,7 +1,7 @@
 """飞霄 1220 模板端到端对轴（验收型批·组3）：真模板 YAML → 编译 → 飞黄积攒/
 战技天赋双 FUA/终结技逐击切换/击破效率/星魂 scoped 全链 → 手算全等.
 
-过堂勘正六件+引擎补口四件（fixture 头注同录）：broken_of 通道 / res_pen
+复核修正六件+引擎补口四件（fixture 头注同录）：broken_of 通道 / res_pen
 scoped / 削韧效率 scoped / deal_damage action_type 槽 / 双分支合并逐击切换 /
 122014 删块 / 击破效率翻案 / E6/E4 scoped 化。
 
@@ -16,11 +16,7 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
-
+from tests._kit import compile_build, dummy, engine_from, stage
 FX_ATK = 601.524
 FX_ATK_E = FX_ATK * 1.28              # 769.95072（行迹 atk_pct 0.28——B-TR④）
 Z_FX = 0.5 * 0.9 * (1 + 0.17 * 0.5)   # CR 0.05+行迹 0.12=0.17 → 期望暴击区 1.085
@@ -45,22 +41,16 @@ def _build(*, eidolon: int = 0, pre_battle: list | None = None):
     return {"build": b}
 
 
-_STAGE = {"stage": {"stage_id": "s", "enemies": [
-    {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000,
-     "max_toughness": 9999, "weakness": ["wind"]},
-    {"actor_id": "e2", "name": "假人二", "hp": 1e9, "spd": 100, "atk": 1000,
-     "max_toughness": 9999, "weakness": ["wind"]}],
-    "termination": {"mode": "fixed_av", "max_action_value": 1500}}}
+_STAGE = stage(dummy(1, def_=0, max_toughness=9999, weakness=["wind"], name="假人"), dummy(2, def_=0, max_toughness=9999, weakness=["wind"], name="假人二"))
 
 
 @pytest.fixture(scope="module")
 def compiled():
-    return compile_encounter(_build(), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_build(), _STAGE)
 
 
 def _make(compiled):
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED,
-                                     initial_energy_ratio=0.0, initial_sp=3)
+    eng = engine_from(compiled, initial_sp=3)
     eng.setup()
     return eng
 
@@ -105,7 +95,7 @@ class TestSkillFUA:
         _cast(eng, "1220", "122002")
         assert math.isclose(hp1 - e1.current_hp, (2.0 + 1.1) * FX_ATK_E * Z_FX, rel_tol=1e-9)
         assert math.isclose(fx.resources["flying_aureus"], f0 + 1.0), (
-            "战技 0.5（计数钩）+ FUA 自身 0.5（非双记在案）")
+            "战技 0.5（计数钩）+ FUA 自身 0.5（非双记）")
         assert "FEIXIAO_TALENT_DMG" in fx.modifiers
         assert "FEIXIAO_BOLTCATCH" in fx.modifiers
 
@@ -160,7 +150,7 @@ class TestUltimate:
         # 子击 6×0.9×atk×Z + 终结段 1.6×atk×Z（未破全程 122009 式 lv10 同值）
         expect = (6 * 0.9 + 1.6) * FX_ATK_E * Z_FX
         assert math.isclose(hp1 - e1.current_hp, expect, rel_tol=1e-9)
-        assert math.isclose(fx.resources["flying_aureus"], 2.0), "扣 6（全清或扣 6 按扣 6 在案）"
+        assert math.isclose(fx.resources["flying_aureus"], 2.0), "扣 6（全清或扣 6 按扣 6 ）"
         assert "FEIXIAO_ULT_EFFICIENCY" not in fx.modifiers, "效率件终结段后摘"
         assert math.isclose(e1.toughness, 9999.0 - 70.0), (
             "削 70=子击 6×5×2+终结段 5×2（效率件 ×2 挂摘生效）——不破无击破段")
@@ -169,8 +159,7 @@ class TestUltimate:
 class TestEidolons:
     def test_e1_stacks_ramp(self):
         """E1：子击叠层 ×(1.0→1.5) 递增（旗置 1 生效）；E0 恒等对照."""
-        eng = _make(compile_encounter(_build(eidolon=1), _STAGE,
-                                      template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(eidolon=1), _STAGE))
         fx = _fx(eng)
         e1 = eng.state.actors["e1"]
         fx.resources["flying_aureus"] = 8.0
@@ -183,8 +172,7 @@ class TestEidolons:
 
     def test_e2_ally_fua_aureus(self):
         """E2：队友 FUA +1 飞黄（每回合 cap 6）."""
-        eng = _make(compile_encounter(_build(eidolon=2), _STAGE,
-                                      template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(eidolon=2), _STAGE))
         fx = _fx(eng)
         f0 = fx.resources["flying_aureus"]
         for _ in range(8):
@@ -197,8 +185,7 @@ class TestEidolons:
 
     def test_e4_spd_and_fua_efficiency(self):
         """E4：FUA 时 SPD+8%；削韧效率 scoped——战技 20 不吃、FUA 5×2=10 吃（类型限定）."""
-        eng = _make(compile_encounter(_build(eidolon=4), _STAGE,
-                                      template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(eidolon=4), _STAGE))
         fx = _fx(eng)
         e1 = eng.state.actors["e1"]
         e1.toughness = 9999.0
@@ -210,8 +197,7 @@ class TestEidolons:
 
     def test_e6_res_pen_scoped(self):
         """E6：res_pen scoped——大招抗区 1.2；FUA 不穿（follow_up 非 ultimate）."""
-        eng = _make(compile_encounter(_build(eidolon=6), _STAGE,
-                                      template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(eidolon=6), _STAGE))
         fx = _fx(eng)
         e1 = eng.state.actors["e1"]
         fx.resources["flying_aureus"] = 8.0
@@ -228,8 +214,7 @@ class TestEidolons:
         """E6：FUA 倍率+140%=同段倍率提升（官方 EN「its DMG multiplier increases by
         140%」，hsr-optimizer 同段 atkScaling+1.40）——追加段不削韧：战技 20+
         FUA 基段 5×2（E4 效率 scoped）=30，E6 段削韧 0（若误挂 5 则 40）."""
-        eng = _make(compile_encounter(_build(eidolon=6), _STAGE,
-                                      template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(eidolon=6), _STAGE))
         e1 = eng.state.actors["e1"]
         e1.toughness = 9999.0
         _cast(eng, "1220", "122002")
@@ -240,7 +225,5 @@ class TestEidolons:
 class TestTechnique:
     def test_tech_aureus(self):
         """秘技：入战 +1 飞黄（与 Heavenpath +3 合计 4）."""
-        eng = _make(compile_encounter(
-            _build(pre_battle=[{"actor_id": "1220", "technique": "122007"}]),
-            _STAGE, template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(pre_battle=[{"actor_id": "1220", "technique": "122007"}]), _STAGE))
         assert math.isclose(eng.state.actors["1220"].resources["flying_aureus"], 4.0)

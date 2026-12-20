@@ -3,7 +3,7 @@
 闭环判据（2026-09-05 委托手写版验收）：
 崇高拂尘开局回能 25 / 战技拉条+增伤+暴击率 / 终结技回能 max(20%上限,40)+蒙福者快照暴伤
 / 蒙福者单体最新生效 / 对蒙福者施放战技返点 / 死亡解除（remove_on_source_death 旗标
-收编——场景断言在 test_death_cleanup.py，2026-09-17 收官）。
+落地——场景断言在 test_death_cleanup.py，2026-09-17 收官）。
 """
 from __future__ import annotations
 
@@ -11,12 +11,9 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.state import Modifier
 from tests._data_env import data_skip_reason, starrailres_available
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
+from tests._kit import compile_build, engine_from, mods, stage
 
 pytestmark = pytest.mark.skipif(not starrailres_available(), reason=data_skip_reason())
 
@@ -39,7 +36,7 @@ def compiled():
         {"actor_id": f"e{i}", "name": f"假人{i}", "hp": 1e9, "spd": 100,
          "max_toughness": 9999, "weakness": ["physical"]} for i in (1, 2, 3)],
         "termination": {"mode": "fixed_av", "max_action_value": 800}}}
-    return compile_encounter(build, stage, template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(build, stage)
 
 
 def _run_with_probes(compiled):
@@ -48,7 +45,7 @@ def _run_with_probes(compiled):
     探针挂"目标事件的下一个 on_action"才采样——同一 emit 里 hook 订阅还没跑完，
     同步采会采到 hook 生效前的旧态（131302 的 buff/131303 的蒙福者都是同事件 hook 挂的）。
     """
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED, initial_energy_ratio=0.0)
+    eng = engine_from(compiled)
     eng.setup()
     eng.state.actors["1313"].current_energy = 100.0   # 预置：T1 战技 +30 → 130，当拍开大
     eng.state.actors["1414"].current_energy = 0.0
@@ -94,7 +91,7 @@ def _run_with_probes(compiled):
 class TestSundayTemplate:
     def test_battle_start_energy(self, compiled):
         """崇高拂尘（1313102）：开局星期日 +25 能量."""
-        eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED, initial_energy_ratio=0.0)
+        eng = engine_from(compiled)
         eng.setup()
         assert math.isclose(eng.state.actors["1313"].current_energy, 25.0), (
             f"崇高拂尘开局回能 25：{eng.state.actors['1313'].current_energy}")
@@ -146,7 +143,7 @@ class TestSundayTemplate:
 
 
 def _make(compiled):
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED, initial_energy_ratio=0.0)
+    eng = engine_from(compiled)
     eng.setup()
     return eng
 
@@ -164,7 +161,7 @@ def _cast(eng, aid):
 
 
 class TestHavenInPalm:
-    """掌中安港（1313103）：施放战技解除目标 1 个负面（remove_modifier filter+max_count 收编）."""
+    """掌中安港（1313103）：施放战技解除目标 1 个负面（remove_modifier filter+max_count 落地）."""
 
     def test_skill_purifies_one_debuff_lifo(self, compiled):
         eng = _make(compiled)
@@ -184,7 +181,7 @@ class TestHavenInPalm:
 
 
 class TestSummonSynergyAndHarmonyGate:
-    """131302 召唤物联动 + 同谐命途限制（2026-09-09 深层件批收编）：
+    """131302 召唤物联动 + 同谐命途限制（2026-09-09 深层件批落地）：
     $it.summoner_id 寻址（召唤物同行立即行动）/ has_summon 存在性判定（增伤额外 +50%）/
     path_of 命途闸（对同谐施放不触发立即行动）三首实例."""
 
@@ -240,7 +237,7 @@ class TestSummonSynergyAndHarmonyGate:
             {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100,
              "max_toughness": 9999, "weakness": ["physical"]}],
             "termination": {"mode": "fixed_av", "max_action_value": 800}}}
-        eng = _make(compile_encounter(build, stage, template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(build, stage))
         harm = eng.state.actors["harm"]
         assert harm.actor.path == "harmony"
         calls = self._spy_act_now(eng)
@@ -266,7 +263,7 @@ class TestGloriousMysteries:
             {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100,
              "max_toughness": 9999, "weakness": ["physical"]}],
             "termination": {"mode": "fixed_av", "max_action_value": 800}}}
-        return compile_encounter(build, stage, template_roots=TEST_TEMPLATE_ROOTS)
+        return compile_build(build, stage)
 
     def test_armed_on_battle_start_and_consumed_by_skill(self):
         eng = _make(self._compiled_with_technique())

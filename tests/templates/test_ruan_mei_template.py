@@ -5,11 +5,7 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
-
+from tests._kit import compile_build, engine_from, stage
 
 @pytest.fixture(scope="module")
 def engine_factory():
@@ -30,9 +26,7 @@ def engine_factory():
         "termination": {"mode": "fixed_av", "max_action_value": 600}}}
 
     def make():
-        eng = CombatEngine.from_compiled(
-            compile_encounter(build, stage, template_roots=TEST_TEMPLATE_ROOTS),
-            mode=MODE_EXPECTED, initial_energy_ratio=0.0)
+        eng = engine_from(compile_build(build, stage))
         eng.setup()
         return eng
     return make

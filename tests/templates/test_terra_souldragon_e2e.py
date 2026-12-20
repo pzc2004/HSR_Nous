@@ -15,12 +15,9 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.state import Modifier
 from tests._data_env import data_skip_reason, starrailres_available
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
+from tests._kit import compile_build, engine_from, stage, stats
 
 pytestmark = pytest.mark.skipif(not starrailres_available(), reason=data_skip_reason())
 
@@ -57,15 +54,12 @@ def _build(*, pre_battle=None, ult_rule=True):
     return b
 
 
-_STAGE = {"stage": {"stage_id": "s", "enemies": [
-    {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100, "atk": 100,
-     "max_toughness": 9999, "weakness": ["physical"]}],
-    "termination": {"mode": "fixed_av", "max_action_value": 800}}}
+_STAGE = stage({"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100, "atk": 100,
+     "max_toughness": 9999, "weakness": ["physical"]}, max_av=800)
 
 
 def _make(compiled):
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED,
-                                     initial_energy_ratio=0.0, initial_sp=10)
+    eng = engine_from(compiled, initial_sp=10)
     eng.setup()
     return eng
 
@@ -83,7 +77,7 @@ def _step_until(eng, pred, limit=40):
 
 class TestSouldragonCompile:
     def test_summon_def_action_and_technique_registered(self):
-        compiled = compile_encounter(_build(), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+        compiled = compile_build(_build(), _STAGE)
         sd = compiled.summon_defs["1414_souldragon"]
         assert sd.owner_id == "1414" and math.isclose(sd.actor.stats.spd, 165.0), (
             "141404 #5：龙灵初始速度 165（spd 不被继承覆写——列表化继承）")
@@ -96,7 +90,7 @@ class TestSouldragonCompile:
 
 class TestSummonAndAvWalk:
     def test_summon_on_bondmate_and_165spd_first_turn(self):
-        eng = _make(compile_encounter(_build(), _STAGE, template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(), _STAGE))
         enters = []
         eng.bus.subscribe("actor_enter", lambda et, p, ctx: enters.append(dict(p)))
         rec = _step_until(eng, lambda r: r["actor_id"] == "1414")          # T1 战技
@@ -109,7 +103,7 @@ class TestSummonAndAvWalk:
 
     def test_weiwei_advance_15pct_on_bondmate_action(self):
         """葳蕤：同袍（自指丹恒）行动 → 龙灵提前 15%（全行动条 15%——T2 战技后时刻对轴）."""
-        eng = _make(compile_encounter(_build(), _STAGE, template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(), _STAGE))
         s1 = _step_until(eng, lambda r: r["actor_id"] == "1414_souldragon")
         t2 = _step_until(eng, lambda r: r["actor_id"] == "1414" and r["clock"] > s1["clock"])
         s2 = _step_until(eng, lambda r: r["actor_id"] == "1414_souldragon")
@@ -125,7 +119,7 @@ class TestSouldragonActionSettlement:
         return _step_until(eng, lambda r: r["actor_id"] == "1414_souldragon")
 
     def test_purify_one_debuff_per_ally_lifo(self):
-        eng = _make(compile_encounter(_build(), _STAGE, template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(), _STAGE))
         dh, ally = eng.state.actors["1414"], eng.state.actors["ally"]
         for st, mids in ((dh, ("D_OLD", "D_NEW")), (ally, ("D_X",))):
             for mid in mids:
@@ -141,7 +135,7 @@ class TestSouldragonActionSettlement:
         assert "D_LOCK" in dh.modifiers, "不可驱散件不命中（§4.6）"
 
     def test_dragon_shield_and_zhengrong_lowest_topup(self):
-        eng = _make(compile_encounter(_build(), _STAGE, template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(), _STAGE))
         ally = eng.state.actors["ally"]
         _step_until(eng, lambda r: r["actor_id"] == "1414")               # T1 战技（自指）
         ally.shields.clear()                                              # 压低 ally 护盾值 → 最低
@@ -150,7 +144,7 @@ class TestSouldragonActionSettlement:
             st = eng.state.actors[aid]
             mod = st.modifiers.get("TERRA_SHIELD_DRAGON")
             # 龙灵自身=施加当拍末走字（owner_turn_end 锚）：3→2，官方"持续 3 回合"覆盖
-            # 本次+后两次行动在案；队友侧未到自己回合仍 3
+            # 本次+后两次行动；队友侧未到自己回合仍 3
             exp_dur = 2 if aid == "1414_souldragon" else 3
             assert mod is not None and mod.duration == exp_dur, (
                 f"{aid} 龙灵行动护盾时长（实得 {mod and mod.duration}，期望 {exp_dur}）")
@@ -168,7 +162,7 @@ class TestSouldragonActionSettlement:
 
 class TestEnhancedFollowUp:
     def test_ult_enhances_two_dragon_actions_then_expires(self):
-        eng = _make(compile_encounter(_build(), _STAGE, template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(), _STAGE))
         e1 = eng.state.actors["e1"]
         hits: list = []
         eng.bus.subscribe("on_hp_decrease", lambda et, p, ctx: hits.append(dict(p)))
@@ -216,7 +210,7 @@ class TestEnhancedFollowUp:
 
 class TestDismissAndTechnique:
     def test_bondmate_death_dismisses_and_resummon(self):
-        eng = _make(compile_encounter(_build(), _STAGE, template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(), _STAGE))
         ally = eng.state.actors["ally"]
         _step_until(eng, lambda r: r["actor_id"] == "1414")               # T1 战技（自指丹恒）
         dragon = eng.state.actors["1414_souldragon"]
@@ -231,7 +225,7 @@ class TestDismissAndTechnique:
 
     def test_bondmate_death_dismisses_ally_case(self):
         """同袍=队友阵亡：actor_exit 通道摘龙灵（与 owner 死亡内建区分）."""
-        eng = _make(compile_encounter(_build(), _STAGE, template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(), _STAGE))
         dh, ally = eng.state.actors["1414"], eng.state.actors["ally"]
         # 手动战技指 ally（_execute_action 不发 on_action——调用方补发，同 _run_turn 口径）
         a = next(x for x in eng.actions_by_actor["1414"] if x.action_id == "141402")
@@ -247,12 +241,10 @@ class TestDismissAndTechnique:
         assert dh.alive, "丹恒未倒——离场不走 owner 联动"
 
     def test_technique_earthrend_battle_start_full_pack(self):
-        compiled = compile_encounter(
-            _build(pre_battle=[{"actor_id": "1414", "technique": "141407"}]),
-            _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+        compiled = compile_build(_build(pre_battle=[{"actor_id": "1414", "technique": "141407"}]), _STAGE)
         eng = _make(compiled)
         dh = eng.state.actors["1414"]
-        assert "TONGPAO" in dh.modifiers, "地坼：同袍自指建模（sim 无前台概念在案）"
+        assert "TONGPAO" in dh.modifiers, "地坼：同袍自指建模（sim 无前台概念）"
         assert "TERRA_SHENXIU" in dh.modifiers, "自动战技全件：神秀快照"
         sh = next((s for s in dh.shields if s.modifier_id == "TERRA_SHIELD"), None)
         assert sh is not None and math.isclose(sh.remaining, SHIELD_SKILL, rel_tol=1e-3), (
@@ -280,7 +272,7 @@ class TestShieldAccumulateCap:
     @staticmethod
     def _dragon_act(eng):
         """直接发射龙灵行动事件（净化 + 全体护盾 + 峥嵘补盾同 hook 链；峥嵘落护盾最低者——
-        战技盾全体皆有，平手时按池序落编队首丹恒，各测试手算口径在案）."""
+        战技盾全体皆有，平手时按池序落编队首丹恒，各测试手算口径）."""
         eng.bus.emit("on_action", {
             "actor": "1414_souldragon", "action_type": "memosprite_skill",
             "action_id": "souldragon_act", "target_type": "self",
@@ -297,7 +289,7 @@ class TestShieldAccumulateCap:
 
     def test_same_modifier_regrant_accumulates(self):
         """同 modifier 重复获得 = 旧剩余并入新实例（非整换——官方"重复获得可叠加"）."""
-        eng = _make(compile_encounter(_build(), _STAGE, template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(), _STAGE))
         self._cast_skill(eng)
         self._cast_skill(eng)
         sh = self._inst(eng, "TERRA_SHIELD")
@@ -313,7 +305,7 @@ class TestShieldAccumulateCap:
         手算口径：战技盾全体皆有 → 首次龙灵行动后丹恒/ally 池量平手，峥嵘落编队首丹恒
         （丹恒池 = v + 2d + z）；终结技同 modifier 并入已先被帽截一次（room < 2v）。
         """
-        eng = _make(compile_encounter(_build(), _STAGE, template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(), _STAGE))
         dh = eng.state.actors["1414"]
         self._cast_skill(eng)                       # TS = v
         self._dragon_act(eng)                       # DR = d + ZR 落丹恒（平手编队首）
@@ -334,7 +326,7 @@ class TestShieldAccumulateCap:
         """池作为一个吸收单元：FIFO 逐成员扣减，归零成员各自破盾级联摘 modifier.
 
         手算口径：首次龙灵行动后丹恒/ally 平手 → 峥嵘落丹恒，池成员序 = TS → DR → ZR."""
-        eng = _make(compile_encounter(_build(), _STAGE, template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(), _STAGE))
         dh = eng.state.actors["1414"]
         self._cast_skill(eng)                       # TS = v
         self._dragon_act(eng)                       # DR = d、ZR = z（池 v+d+z）
@@ -355,7 +347,7 @@ class TestShieldAccumulateCap:
 
     def test_cap_floats_with_panel(self):
         """动态封顶：丹恒面板上涨 → 帽随"当前战技护盾量"上浮（授予时现场求值）."""
-        eng = _make(compile_encounter(_build(), _STAGE, template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(), _STAGE))
         dh = eng.state.actors["1414"]
         self._cast_skill(eng)
         self._dragon_act(eng)
@@ -374,7 +366,7 @@ class TestShieldAccumulateCap:
 
     def test_standalone_parallel_with_pool(self):
         """单元化吸收：独立实例与池各自一单元并行吸收（取最高跨单元、全额同扣）。."""
-        eng = _make(compile_encounter(_build(), _STAGE, template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(), _STAGE))
         dh = eng.state.actors["1414"]
         eng._apply_modifier_spec(dh, {
             "modifier_id": "SOLO", "name": "外援盾", "modifier_type": "buff",
@@ -389,11 +381,11 @@ class TestShieldAccumulateCap:
 
 
 class TestBondmateElementalSegments:
-    """同袍属性附加两笔（141403 #8 / 1414103 #1——动态元素族首实例，2026-09-10 收编）.
+    """同袍属性附加两笔（141403 #8 / 1414103 #1——动态元素族首实例，2026-09-10 落地）.
 
     同袍指到火攻手 ally（inline element: "fire"）→ 两笔附加段属性随之为 fire（非丹恒
     physical），基数 = 同袍 atk（2000 + 神秀快照 745.1136×0.15）×0.8/0.4；
-    category additional（不吃类型限定增伤）；削韧无源在案 0。
+    category additional（不吃类型限定增伤）；削韧无源 0。
     """
 
     def _build_fire_bondmate(self):
@@ -405,8 +397,7 @@ class TestBondmateElementalSegments:
         return b
 
     def test_segments_follow_bondmate_element_and_atk(self):
-        eng = _make(compile_encounter(self._build_fire_bondmate(), _STAGE,
-                                      template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(self._build_fire_bondmate(), _STAGE))
         dh, ally = eng.state.actors["1414"], eng.state.actors["ally"]
         hits: list = []
         eng.bus.subscribe("on_hp_decrease", lambda et, p, ctx: hits.append(dict(p)))

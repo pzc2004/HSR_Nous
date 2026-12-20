@@ -1,14 +1,14 @@
 """素裳 1206 模板端到端对轴（验收型批·组3）：真模板 YAML → 编译 → 剑势概率链/
 终结技强化/额外机会/行迹/星魂全链 → 手算全等.
 
-过堂两件（fixture 头注同录）：chance→mechanic_chance（expected 0.33<0.5 恒不触发
+复核两件（fixture 头注同录）：chance→mechanic_chance（expected 0.33<0.5 恒不触发
 双态钉）/ E2 减伤键 dmg_dmg_reduction。
 
 口径常数：素裳白值 atk 564.48、spd 107、crit 0.05/0.5（期望暴击区 1.025）；行迹
 atk+28%（B-TR② 已回填——面板 722.5344，atk_pct 类 buff 按白值 pct 池加算
 (1+0.28+buff)）；假人 def 0 → 防御区 0.5、物理弱点 → 抗性区 1.0、未击破 0.9。
 普攻 lv6=1.0。
-expected 口径下剑势/额外机会均不触发（roll 真掷 33%——击破必触发段查询缺在案）。
+expected 口径下剑势/额外机会均不触发（roll 真掷 33%——击破必触发段查询缺）。
 """
 from __future__ import annotations
 
@@ -16,11 +16,7 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
-
+from tests._kit import cast, compile_build, dummy, engine_from, mods, stage
 SS_ATK = 564.48
 SS_EFF = SS_ATK * 1.28                        # 722.5344（B-TR② 行迹 atk 0.28 回填后面板）
 Z = 0.5 * 0.9 * (1 + 0.05 * 0.5)
@@ -46,21 +42,16 @@ def _build(*, eidolon: int = 0):
             {"condition": "true", "action": "basic", "priority": 0}]}}}
 
 
-_STAGE = {"stage": {"stage_id": "s", "enemies": [
-    {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000,
-     "max_toughness": 9999, "weakness": ["physical"]},
-    {"actor_id": "e2", "name": "假人二", "hp": 1e9, "spd": 100, "atk": 1000,
-     "max_toughness": 9999, "weakness": ["physical"]}],
-    "termination": {"mode": "fixed_av", "max_action_value": 1500}}}
+_STAGE = stage(dummy(1, def_=0, max_toughness=9999, weakness=["physical"], name="假人"), dummy(2, def_=0, max_toughness=9999, weakness=["physical"], name="假人二"))
 
 
 @pytest.fixture(scope="module")
 def compiled():
-    return compile_encounter(_build(), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_build(), _STAGE)
 
 
 def _make(compiled):
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED, initial_energy_ratio=0.0)
+    eng = engine_from(compiled)
     eng.setup()
     return eng
 
@@ -68,18 +59,6 @@ def _make(compiled):
 def _ss(eng):
     return eng.state.actors["1206"]
 
-
-def _cast(eng, owner, aid, *, target=None):
-    st = eng.state.actors[owner]
-    a = next(x for x in eng.actions_by_actor[owner] if x.action_id == aid)
-    tgt = target or eng.state.actors["e1"]
-    eng.decision.select_target = lambda actor_state, action_type, candidates, engine: (
-        tgt if tgt in candidates else (candidates[0] if candidates else None))
-    eng._execute_action(st, a)
-    eng.bus.emit("on_action", {
-        "actor": owner, "action_type": a.action_type, "action_id": aid,
-        "target_type": a.target_type, "target": tgt.actor.actor_id,
-        "actor_type": st.actor.actor_type}, eng.state)
 
 
 class TestSushangCompile:
@@ -96,11 +75,11 @@ class TestSushangCompile:
 class TestSkill:
     def test_skill_damage_and_stance_expected_off(self, compiled):
         """战技：2.1 对轴（lv10）；剑势 expected 恒不触发（0.33<0.5 双态钉——
-        mechanic_chance 勘正实证）：无附加段、剑胆不计数、E2 不挂."""
+        mechanic_chance 修正实证）：无附加段、剑胆不计数、E2 不挂."""
         eng = _make(compiled)
         e1 = eng.state.actors["e1"]
         hp1 = e1.current_hp
-        _cast(eng, "1206", "120602")
+        cast(eng, "1206", "120602")
         assert math.isclose(hp1 - e1.current_hp, 2.1 * SS_EFF * Z, rel_tol=1e-9), (
             "仅主伤——剑势 expected 不触发（B-TR② 面板 722.5344）")
         s = _ss(eng)
@@ -120,12 +99,12 @@ class TestUltimate:
         ult = next(a for a in eng.actions_by_actor["1206"] if a.action_id == "120603")
         assert eng._fire_ultimate(m7, ult) is True
         assert math.isclose(hp1 - e1.current_hp, 3.2 * _buffed(0.30) * Z, rel_tol=1e-9), (
-            "副作用先于伤害段——本发即吃 ATK+30%（时序在案；pct 池加算 1+0.28+0.30）")
+            "副作用先于伤害段——本发即吃 ATK+30%（时序；pct 池加算 1+0.28+0.30）")
         assert math.isclose(eng.pipeline.effective_stats(m7)["atk"], _buffed(0.30), rel_tol=1e-9)
         assert math.isclose(m7.resources["_stance_extra"], 2.0)
         assert math.isclose(m7.current_energy, 5.0)
         hp1 = e1.current_hp
-        _cast(eng, "1206", "120602")
+        cast(eng, "1206", "120602")
         assert math.isclose(hp1 - e1.current_hp, 2.1 * _buffed(0.30) * Z, rel_tol=1e-9), (
             "强化后战技主伤（额外机会 expected 不触发）")
         assert math.isclose(m7.resources["_stance_extra"], 0.0), "战技后清空剩余机会"
@@ -134,14 +113,14 @@ class TestUltimate:
 class TestEidolons:
     def test_e4_break_effect(self):
         """E4：击破特攻 +40%（break_effect 键在库——闸校验实证）."""
-        compiled = compile_encounter(_build(eidolon=4), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+        compiled = compile_build(_build(eidolon=4), _STAGE)
         eng = _make(compiled)
         assert math.isclose(eng.pipeline.effective_stats(_ss(eng))["break_effect"],
                             0.4, rel_tol=1e-9)
 
     def test_e6_opening_spd_stack(self):
-        """E6：入场 1 层天赋速度（E3 天赋+2 → lv12=0.21 联动在案）."""
-        compiled = compile_encounter(_build(eidolon=6), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+        """E6：入场 1 层天赋速度（E3 天赋+2 → lv12=0.21 联动）."""
+        compiled = compile_build(_build(eidolon=6), _STAGE)
         eng = _make(compiled)
         assert "SUSHANG_TALENT_SPD" in _ss(eng).modifiers
         assert math.isclose(eng.pipeline.effective_stats(_ss(eng))["spd"],
@@ -149,7 +128,7 @@ class TestEidolons:
 
     def test_e3_ult_lv12(self):
         """E3 终结技+2：lv12=3.456 对轴."""
-        compiled = compile_encounter(_build(eidolon=3), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+        compiled = compile_build(_build(eidolon=3), _STAGE)
         eng = _make(compiled)
         m7 = _ss(eng)
         m7.current_energy = 120.0

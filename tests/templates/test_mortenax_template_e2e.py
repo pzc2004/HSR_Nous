@@ -1,10 +1,10 @@
-"""千冶•刃 1507 全机制模板端到端对轴（打标 staging 过堂修正版）：真模板 YAML → 编译
+"""千冶•刃 1507 全机制模板端到端对轴（打标 staging 复核修正版）：真模板 YAML → 编译
 → 终结技 Zone/Fury 主链/免死解散/充能双源/满充兑现/换技能/减伤/星魂全链 → 手算全等.
 
-过堂修正三件（打标稿实证 bug）：① BALEFIRE_BIND 防御符号（def_ +0.3=给敌方**加**防
-→ def_pct −param(150703,7)=减防 30%——符号反）；② 易伤 +50% 收编（vulnerability 在词表
+复核修正三件（打标稿实证 bug）：① BALEFIRE_BIND 防御符号（def_ +0.3=给敌方**加**防
+→ def_pct −param(150703,7)=减防 30%——符号反）；② 易伤 +50% 落地（vulnerability 在词表
 ——初稿误判"易伤键未登记"）；③ E2 满充扣量随阈值（初稿恒扣 9——E2 阈值 7 下扣成负数）。
-SP 消歧在案：千冶•刃（1507）≠刃（1205）——机制全按 1507 官方数据建模，无张冠李戴。
+SP 消歧：千冶•刃（1507）≠刃（1205）——机制全按 1507 官方数据建模，无张冠李戴。
 
 口径常数：千冶•刃白值 hp 1358.28（全伤害基数=Max HP——ATK 无用官方+社区双证）；
 假人 def 0 → 防御区 0.5、火弱点 → 抗性区 1.0、未击破 0.9；暴击 0.05/0.5 → 期望暴击区 1.025；
@@ -16,11 +16,8 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.state import Modifier
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
+from tests._kit import compile_build, dummy, engine_from, stage
 
 BASE_HP = 1358.28
 DEF_RES, UNBROKEN = 0.5, 0.9
@@ -50,21 +47,16 @@ def _build(*, eidolon: int = 0, pre_battle=None):
     return b
 
 
-_STAGE = {"stage": {"stage_id": "s", "enemies": [
-    {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000,
-     "max_toughness": 9999, "weakness": ["fire"]},
-    {"actor_id": "e2", "name": "假人二", "hp": 1e9, "spd": 100, "atk": 1000,
-     "max_toughness": 9999, "weakness": ["fire"]}],
-    "termination": {"mode": "fixed_av", "max_action_value": 1500}}}
+_STAGE = stage(dummy(1, def_=0, max_toughness=9999, weakness=["fire"], name="假人"), dummy(2, def_=0, max_toughness=9999, weakness=["fire"], name="假人二"))
 
 
 @pytest.fixture(scope="module")
 def compiled():
-    return compile_encounter(_build(), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_build(), _STAGE)
 
 
 def _make(compiled):
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED, initial_energy_ratio=0.0)
+    eng = engine_from(compiled)
     eng.setup()
     return eng
 
@@ -104,7 +96,7 @@ class TestMortenaxCompile:
         bind = next(m for a in compiled.actions_by_actor["1507"]
                     for m in (a.apply_modifiers or []) if m["modifier_id"] == "BALEFIRE_BIND")
         assert math.isclose(bind["stat_effects"]["def_pct"], -0.3), "防御 -30%（符号修正实证）"
-        assert math.isclose(bind["stat_effects"]["vulnerability"], 0.5), "易伤 +50% 收编"
+        assert math.isclose(bind["stat_effects"]["vulnerability"], 0.5), "易伤 +50% 落地"
 
 
 class TestUltimateChain:
@@ -171,8 +163,8 @@ class TestChargeFlow:
         assert dmg < 1e9, "150709 免费追加已结算"
 
     def test_e2_threshold_7_deducts_7(self, compiled):
-        """E2：阈值 7 且扣量随阈值（修正前恒扣 9 会扣成负数——过堂实证）."""
-        compiled2 = compile_encounter(_build(eidolon=2), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+        """E2：阈值 7 且扣量随阈值（修正前恒扣 9 会扣成负数——复核实证）."""
+        compiled2 = compile_build(_build(eidolon=2), _STAGE)
         eng, mx = _zone_eng(compiled2)
         eng._apply_modifier(mx, Modifier(
             modifier_id="E2_CHARGE_CAP", name="E2 阈值", modifier_type="buff",
@@ -235,7 +227,7 @@ class TestDamageReduction:
         _foe_hit(eng, scaling=10.0)
         raw = hp0 - mx.current_hp
         b = _build(pre_battle=[{"actor_id": "1507", "technique": "150707"}])
-        compiled2 = compile_encounter(b, _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+        compiled2 = compile_build(b, _STAGE)
         eng2, mx2 = _zone_eng(compiled2)            # Zone 0.5× × 秘技 0.1×
         hp1 = mx2.current_hp
         _foe_hit(eng2, scaling=10.0)

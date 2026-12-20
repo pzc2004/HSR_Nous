@@ -1,11 +1,11 @@
 """爻光 1502 模板端到端对轴（验收型批）：真模板 YAML → 编译 → 结界/笑点队伍账/好活当赏
-条目账/大吉大利/欢愉技/终结技额外阿哈时刻/行迹/星魂全链 → 手算全等（过堂勘正十五件
+条目账/大吉大利/欢愉技/终结技额外阿哈时刻/行迹/星魂全链 → 手算全等（复核修正十五件
 + 欢愉体系迁移记六件见 fixture 头注）。
 
 口径常数：爻光 atk 465.696；行迹后实战面板 crit_rate 0.237（0.05+0.187）、
 crit_dmg 1.1（0.5+0.6）→ 期望暴击区 CZ=1+0.237×1.1=1.2607；spd 110（101+9）；
 欢愉度面板 0.1（行迹小节点 1502204/08：0.04+0.06——1502101 SPD 转模读无条件件面板
-110<120 → +0，结界共享/E2 为条件件不计入，04 §4.16 防环口径在案）。辅手 atk 1500、
+110<120 → +0，结界共享/E2 为条件件不计入，04 §4.16 防环口径）。辅手 atk 1500、
 crit 0.05/0.5 → 期望暴击区 1.025。假人 def 1000 → 防御区 0.5、物理弱点 → 抗性区 1.0、
 未击破 0.9。直伤链 Z=0.5×0.9×CZ。
 
@@ -18,7 +18,7 @@ crit 0.05/0.5 → 期望暴击区 1.025。假人 def 1000 → 防御区 0.5、�
 行迹 1502103 兑现；eng._resource_value 读合并值）；笑点=队伍账 eng.state.punchline；
 欢愉技 action_type=elation_skill 正身（合法行动集引擎排除——体系触发行动，旧
 available_if 闩退役）；终结技额外阿哈时刻=aha_instant effect（固定 20 不耗池照授——
-抗穿先挂、额外回合后发，当次欢愉伤害吃抗穿 ×1.2，时序待实测在案）。
+抗穿先挂、额外回合后发，当次欢愉伤害吃抗穿 ×1.2，时序待实测）。
 """
 from __future__ import annotations
 
@@ -26,11 +26,8 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.policy_api import legal_action_set
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
+from tests._kit import compile_build, dummy, engine_from, stage
 
 YG_ATK = 465.696
 CZ = 1 + 0.237 * 1.1                      # 期望暴击区（行迹后面板）= 1.2607
@@ -48,7 +45,7 @@ def _el(mult: float, src: float, *, el: float = EL_BASE, mm: float = 0.0) -> flo
     mult=纯倍率；src=punchline_source（欢愉技=池实时值 1 / 额外时刻固定 20，大吉大利=
     触发角色好活当赏合并值兜底爻光）；el=爻光实时欢愉度面板；mm=merrymake 池（E6）。
     暴击区恒 CZ——欢愉伤害源恒爻光（「攻击者欢愉度低于爻光用爻光的算」——辅手 0<0.1
-    恒成立；择优半件待收①）。
+    恒成立；择优半件未实现①）。
     """
     return mult * LV_COEF * (1 + el) * (1 + 5 * src / (src + 240)) * (1 + mm) * CZ * 0.45
 
@@ -71,17 +68,11 @@ def _build(*, eidolon: int = 0, pre_battle: bool = False):
     return build
 
 
-_STAGE = {"stage": {"stage_id": "s", "enemies": [
-    {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000, "def": 1000,
-     "max_toughness": 100, "weakness": ["physical"]},
-    {"actor_id": "e2", "name": "假人二", "hp": 1e9, "spd": 100, "atk": 1000, "def": 1000,
-     "max_toughness": 100, "weakness": ["physical"]}],
-    "termination": {"mode": "fixed_av", "max_action_value": 1500}}}
+_STAGE = stage(dummy(1, weakness=["physical"], name="假人"), dummy(2, weakness=["physical"], name="假人二"))
 
 
 def _compiled(*, eidolon: int = 0, pre_battle: bool = False):
-    return compile_encounter(_build(eidolon=eidolon, pre_battle=pre_battle), _STAGE,
-                             template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_build(eidolon=eidolon, pre_battle=pre_battle), _STAGE)
 
 
 @pytest.fixture(scope="module")
@@ -90,8 +81,7 @@ def compiled():
 
 
 def _make(compiled, *, initial_sp: int = 3):
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED,
-                                     initial_energy_ratio=0.0, initial_sp=initial_sp)
+    eng = engine_from(compiled, initial_sp=initial_sp)
     eng.setup()
     return eng
 
@@ -146,7 +136,7 @@ class TestYaoGuangCompile:
 
 class TestBattleStart:
     def test_loadout(self, compiled):
-        """进战两件（命途模块钩统发——system/paths/elation.yaml，2026-10-12 自引擎 _init_aha 收编）：+1 笑点 / 好活当赏 20 点条目 3 回合；行迹面板."""
+        """进战两件（命途模块钩统发——system/paths/elation.yaml，2026-10-12 自引擎 _init_aha 落地）：+1 笑点 / 好活当赏 20 点条目 3 回合；行迹面板."""
         eng = _make(compiled)
         st = _yg(eng)
         assert math.isclose(eng.state.punchline, 1.0), "§8.2 进战每欢愉角色 +1（队伍账）"
@@ -159,12 +149,12 @@ class TestBattleStart:
         assert math.isclose(eff["crit_dmg"], 1.1, rel_tol=1e-9), "0.5+神闲意满0.6"
         assert math.isclose(eff["spd"], 110.0, rel_tol=1e-9), "101+行迹9"
         assert math.isclose(eff["elation"], 0.1, rel_tol=1e-9), (
-            "行迹小节点 0.04+0.06（1502101：无条件件面板 spd 110<120 → +0，防环口径在案）")
+            "行迹小节点 0.04+0.06（1502101：无条件件面板 spd 110<120 → +0，防环口径）")
 
 
 class TestBasicAndZone:
     def test_basic_blast_self_great_boon(self, compiled):
-        """普攻 lv6：主 0.9/邻 0.30 直伤 + 大吉大利真路由 0.2（我方目标含自身——勘正③；
+        """普攻 lv6：主 0.9/邻 0.30 直伤 + 大吉大利真路由 0.2（我方目标含自身——修正③；
         源=自身好活当赏 20）；结界未起笑点不涨."""
         eng = _make(compiled)
         e1, e2 = eng.state.actors["e1"], eng.state.actors["e2"]
@@ -178,7 +168,7 @@ class TestBasicAndZone:
         assert math.isclose(eng.state.punchline, 1.0), "结界未起 → +0"
 
     def test_skill_zone_punchline_snapshot(self, compiled):
-        """战技：挂结界（3 回合自身回合开始走字）+ 首技即得 3 笑点（勘正②快照补偿）；
+        """战技：挂结界（3 回合自身回合开始走字）+ 首技即得 3 笑点（修正②快照补偿）；
         结界共享欢愉度=爻光无条件件面板 0.1×20%=0.02 辐射全队（迁移记⓹）；期间普攻/战技各 +3."""
         eng = _make(compiled)
         st = _yg(eng)
@@ -186,11 +176,11 @@ class TestBasicAndZone:
         _cast(eng, "1502", "150202", target_id="1502")
         assert "ELATION_ZONE" in st.modifiers
         assert math.isclose(st.modifiers["ELATION_ZONE"].duration, 3.0)
-        assert math.isclose(eng.state.punchline, 4.0), "1+3（首技即得——快照补偿在案）"
+        assert math.isclose(eng.state.punchline, 4.0), "1+3（首技即得——快照补偿）"
         assert math.isclose(eng.state.skill_points, 2.0), "耗 1 点"
         assert math.isclose(st.current_energy, 30.0), "战技回能 30（fandom）"
         assert math.isclose(eng.pipeline.effective_stats(st)["elation"], 0.12, rel_tol=1e-9), (
-            "结界共享：0.1+0.2×0.1（lv10 #2=20%——共享基数=无条件件面板，防环口径在案）")
+            "结界共享：0.1+0.2×0.1（lv10 #2=20%——共享基数=无条件件面板，防环口径）")
         assert math.isclose(eng.pipeline.effective_stats(eng.state.actors["ally"])["elation"],
                             0.02, rel_tol=1e-9), "team scope 同吃"
         assert math.isclose(hp1 - eng.state.actors["e1"].current_hp, 0.0), (
@@ -222,7 +212,7 @@ class TestUltimate:
             "额外时刻代放：AoE1.0+随机5×0.2+大吉大利0.2（段/大吉大利 src 同值 20=固定档/授前"
             "好活当赏），凶星低语 ×1.16、抗穿 ×1.2")
         assert math.isclose(hp2 - e2.current_hp, _el(1.0, 20) * 1.16 * 1.2, rel_tol=1e-9)
-        assert math.isclose(_banger(eng), 40.0), "进战 20 + 额外时刻照授 20（不耗池照授在案）"
+        assert math.isclose(_banger(eng), 40.0), "进战 20 + 额外时刻照授 20（不耗池照授）"
         assert math.isclose(eng.state.skill_points, 4.0), "行迹 1502102：代放欢愉技回 1 点"
         # 抗穿+易伤存续入伤：辅手普攻（自身抗穿 0.2 → ×1.2）+ 大吉大利（兜底=爻光 40）
         hp1 = e1.current_hp
@@ -236,7 +226,7 @@ class TestElationSkill:
     def test_full_chain(self, compiled):
         """欢愉技 lv10（手动对轴——体系触发行动不走合法集，直施对轴）：凶星低语 16% 先挂
         →AoE 1.0 全体 + 随机 5×0.2（expected 确定化首敌）+ 大吉大利 0.2（施放攻击触发，
-        待实测在案），全段池实时值 1（无覆写锚）；行迹回 1 点；不回能不涨笑点."""
+        待实测），全段池实时值 1（无覆写锚）；行迹回 1 点；不回能不涨笑点."""
         eng = _make(compiled)
         st = _yg(eng)
         e1, e2 = eng.state.actors["e1"], eng.state.actors["e2"]
@@ -249,7 +239,7 @@ class TestElationSkill:
                             rel_tol=1e-9), (
             "AoE1.0+随机5×0.2（池=1）+大吉大利0.2（src=好活当赏 20），易伤 ×1.16")
         assert math.isclose(hp2 - e2.current_hp, _el(1.0, 1) * 1.16, rel_tol=1e-9)
-        assert math.isclose(eng.state.skill_points, 4.0), "行迹 1502102：欢愉技回 1 点（勘正⑨）"
+        assert math.isclose(eng.state.skill_points, 4.0), "行迹 1502102：欢愉技回 1 点（修正⑨）"
         assert math.isclose(st.current_energy, 0.0), "回能保守 0（fandom 无条目待实测）"
         assert math.isclose(eng.state.punchline, 1.0), "欢愉技不产笑点"
 
@@ -274,9 +264,9 @@ class TestGreatBoonGate:
         assert math.isclose(hp1 - e1.current_hp, 0.0), "支援技（主目标非敌）不触发"
 
     def test_elation_override_high_branch(self, compiled):
-        """大吉大利择优高支（2026-10-11 收编——elation 覆写槽 + elation_of 宿主）：辅手
+        """大吉大利择优高支（2026-10-11 落地——elation 覆写槽 + elation_of 宿主）：辅手
         欢愉度 0.5 > 爻光 0.1 → 本段按攻击者 0.5 算（官方「攻击者欢愉度低于爻光时用爻光
-        的算」——高支取攻击者）；暴击区/笑点源不变（伤害源仍恒爻光——R-YG4 在案）."""
+        的算」——高支取攻击者）；暴击区/笑点源不变（伤害源仍恒爻光——R-YG4 ）."""
         from hsr_nous.sim.state import Modifier
         eng = _make(compiled)
         ally = eng.state.actors["ally"]
@@ -294,7 +284,7 @@ class TestGreatBoonGate:
 
 class TestEidolons:
     def test_e1_extra_pool_40(self):
-        """E1①（2026-10-11 收编）：终结技触发的额外时刻固定计入笑点 20→40——aha_instant
+        """E1①（2026-10-11 落地）：终结技触发的额外时刻固定计入笑点 20→40——aha_instant
         amount 表达式槽（param(150203,4)×(1+_e1_pool_up 闩)，引擎零游戏数值）→ 档 40 代放
         全链、照授 40：好活当赏 20+40=60."""
         eng = _make(_compiled(eidolon=1))
@@ -315,7 +305,7 @@ class TestEidolons:
         assert math.isclose(_banger(eng), 40.0), "进战 20+授 20（E0 闩 0=档 20）"
 
     def test_e2_zone_spd_gate(self):
-        """E2：结界持续期间我方 SPD +12%·欢愉度 +16%（enable_if 门控勘正⑭/迁移记⓹）——无结界
+        """E2：结界持续期间我方 SPD +12%·欢愉度 +16%（enable_if 门控修正⑭/迁移记⓹）——无结界
         110/90、欢愉度 0.1/0；起界 122.12/100.8、欢愉度 0.28/0.18（0.1+共享 0.02+E2 0.16）."""
         eng = _make(_compiled(eidolon=2))
         st = _yg(eng)
@@ -335,7 +325,7 @@ class TestEidolons:
                             0.18, rel_tol=1e-9), "0.02+0.16"
 
     def test_e2_technique_path(self):
-        """E2 + 秘技开战：结界已在 → 速度/欢愉度件开局即启用（enable_if 双路径同真勘正⑭）."""
+        """E2 + 秘技开战：结界已在 → 速度/欢愉度件开局即启用（enable_if 双路径同真修正⑭）."""
         eng = _make(_compiled(eidolon=2, pre_battle=True))
         assert "ELATION_ZONE" in _yg(eng).modifiers
         assert math.isclose(eng.pipeline.effective_stats(_yg(eng))["spd"],
@@ -371,7 +361,7 @@ class TestEidolons:
     def test_e4_final_dmg_window(self):
         """E4（含 E3+E1）：终结技额外时刻中我方欢愉技伤害为原伤害 150%（迁移记⓺——
         aha_instant_start/end 挂摘 final_dmg_boost 0.5；窗内大吉大利同吃 ×1.5 口径偏差
-        在案）；E1① 联动——额外时刻档 40（2026-10-11 收编）：代放段读锚 40、照授 40；
+        ）；E1① 联动——额外时刻档 40（2026-10-11 落地）：代放段读锚 40、照授 40；
         窗后摘除——辅手攻击附带大吉大利不再 ×1.5（兜底=授后爻光 60）."""
         eng = _make(_compiled(eidolon=4))
         st = _yg(eng)
@@ -430,7 +420,7 @@ class TestEidolons:
         assert math.isclose(hp1 - e1.current_hp,
                             (_el(1.1, 1, mm=0.25) + 5 * _el(0.22, 1, mm=0.25)
                              + _el(0.22, 20, mm=0.25)) * 1.16, rel_tol=1e-9), (
-            "lv12 全链 ×1.25 增笑（E6② 倍率 +100% 待收③——无通道不硬凑）")
+            "lv12 全链 ×1.25 增笑（E6② 倍率 +100% 未实现③——无通道不硬凑）")
         assert math.isclose(hp2 - e2.current_hp, _el(1.1, 1, mm=0.25) * 1.16, rel_tol=1e-9)
         _cast(eng, "1502", "150202", target_id="1502")
         assert math.isclose(eng.pipeline.effective_stats(st)["spd"],
@@ -440,7 +430,7 @@ class TestEidolons:
 class TestTechnique:
     def test_pre_battle_loadout(self):
         """秘技=开战自动触发 1 次战技（不耗点）：结界在（共享欢愉度 0.02 同挂）+ 笑点
-        3+进战 1=4 + 回能 30（勘正⑩）；开局普攻大吉大利按结界共享后面板 0.12 结算."""
+        3+进战 1=4 + 回能 30（修正⑩）；开局普攻大吉大利按结界共享后面板 0.12 结算."""
         eng = _make(_compiled(pre_battle=True))
         st = _yg(eng)
         assert "ELATION_ZONE" in st.modifiers

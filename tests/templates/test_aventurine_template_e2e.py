@@ -14,11 +14,8 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.state import Modifier
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
+from tests._kit import cast, compile_build, dummy, engine_from, stage, stats
 
 AV_DEF = 654.885
 DEF_EFF = AV_DEF * 1.35            # 行迹 def_pct 0.35 → 884.09475
@@ -54,17 +51,11 @@ def _build(*, eidolon: int = 0, pre_battle: bool = False):
     return build
 
 
-_STAGE = {"stage": {"stage_id": "s", "enemies": [
-    {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000, "def": 1000,
-     "max_toughness": 100, "weakness": ["imaginary"]},
-    {"actor_id": "e2", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000, "def": 1000,
-     "max_toughness": 100, "weakness": ["imaginary"]}],
-    "termination": {"mode": "fixed_av", "max_action_value": 1500}}}
+_STAGE = stage(dummy(1, weakness=["imaginary"], name="假人"), dummy(2, weakness=["imaginary"], name="假人"))
 
 
 def _compiled(*, eidolon: int = 0, pre_battle: bool = False):
-    return compile_encounter(_build(eidolon=eidolon, pre_battle=pre_battle), _STAGE,
-                             template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_build(eidolon=eidolon, pre_battle=pre_battle), _STAGE)
 
 
 @pytest.fixture(scope="module")
@@ -73,8 +64,7 @@ def compiled():
 
 
 def _make(compiled, *, initial_sp: int = 3):
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED,
-                                     initial_energy_ratio=0.0, initial_sp=initial_sp)
+    eng = engine_from(compiled, initial_sp=initial_sp)
     eng.setup()
     return eng
 
@@ -88,18 +78,6 @@ def _pool(eng, aid):
     return sum(s.remaining for s in eng.state.actors[aid].shields
                if s.pool == "fortified_wager")
 
-
-def _cast(eng, owner, aid, *, target=None):
-    st = eng.state.actors[owner]
-    a = next(x for x in eng.actions_by_actor[owner] if x.action_id == aid)
-    tgt = target or eng.state.actors["e1"]
-    eng.decision.select_target = lambda actor_state, action_type, candidates, engine: (
-        tgt if tgt in candidates else (candidates[0] if candidates else None))
-    eng._execute_action(st, a)
-    eng.bus.emit("on_action", {
-        "actor": owner, "action_type": a.action_type, "action_id": aid,
-        "target_type": a.target_type, "target": tgt.actor.actor_id,
-        "actor_type": st.actor.actor_type}, eng.state)
 
 
 def _ult(eng, *, energy: float = 110.0):
@@ -116,7 +94,7 @@ class TestAventurineCompile:
         fua = next(a for a in compiled.actions_by_actor["1304"] if a.action_id == "130404")
         assert (fua.action_type, fua.target_type, fua.instances) == ("follow_up", "bounce", 7)
         assert fua.energy_gain == 7            # 米游社逐段 1×7（行动级一次记账）
-        assert fua.toughness_dmg == 3          # int 闸截断（官方 3.3/段——缺口在案，勿改断言）
+        assert fua.toughness_dmg == 3          # int 闸截断（官方 3.3/段——缺口，勿改断言）
         decls = compiled.resource_decls_by_actor["1304"]
         assert decls["blind_bet"]["max"] == 10   # 官方 "Blind Bet is capped at 10"
         assert decls["bingo_stack"]["max"] == 3
@@ -149,7 +127,7 @@ class TestBasicSkill:
         """普攻 lv6：1.0×有效DEF × 增伤 1.144 × 防御区 0.5 × 未击破 0.9 × 期望暴击 1.025；回 20 能 +1 点."""
         eng = _make(compiled)
         st, e1 = _av(eng), eng.state.actors["e1"]
-        _cast(eng, "1304", "130401")
+        cast(eng, "1304", "130401")
         assert math.isclose(1e9 - e1.current_hp, 1.0 * DEF_EFF * DMG_Z * Z0, rel_tol=1e-9)
         assert math.isclose(st.current_energy, 20.0)
         assert math.isclose(eng.state.skill_points, 4.0)
@@ -159,13 +137,13 @@ class TestBasicSkill:
         第二次战技池不越 cap（200% 当次战技盾截断）."""
         eng = _make(compiled)
         st = _av(eng)
-        _cast(eng, "1304", "130402")
+        cast(eng, "1304", "130402")
         assert math.isclose(eng.state.skill_points, 2.0)
         assert math.isclose(st.current_energy, 30.0)
         for aid in ("1304", "ally"):
             assert math.isclose(_pool(eng, aid), CAP10, rel_tol=1e-9), (
                 "532.18274 × 2 = cap（ accumulate 同池加算至恰封顶）")
-        _cast(eng, "1304", "130402")
+        cast(eng, "1304", "130402")
         for aid in ("1304", "ally"):
             assert math.isclose(_pool(eng, aid), CAP10, rel_tol=1e-9), "cap 截断不越顶"
         assert math.isclose(st.current_energy, 60.0)
@@ -189,7 +167,7 @@ class TestUltChain:
         # Bingo!②：全队 +159.65；最低盾（平手站位序首=砂金）再 +159.65
         assert math.isclose(_pool(eng, "1304"), SHIELD10 + 2 * BINGO, rel_tol=1e-9)
         assert math.isclose(_pool(eng, "ally"), SHIELD10 + BINGO, rel_tol=1e-9)
-        assert "UNNERVED" not in e1.modifiers, "「不安」= crit_dmg_taken 死键——摘除记待收，不留死件"
+        assert "UNNERVED" not in e1.modifiers, "「不安」= crit_dmg_taken 死键——摘除记未实现，不留死件"
 
 
 class TestBlindBetAccumulation:
@@ -200,7 +178,7 @@ class TestBlindBetAccumulation:
 
     def test_attacked_gains_and_enemy_source_filter(self, compiled):
         """带盾我方被敌方攻击 +1；砂金本人被击 +2（官方 additionally 叠加）；
-        过堂补敌方源过滤——我方技能点带盾队友不产点（官方 "get attacked"）."""
+        复核补敌方源过滤——我方技能点带盾队友不产点（官方 "get attacked"）."""
         eng = _make(compiled)
         st = _av(eng)
         self._become(eng, "e1", "ally")
@@ -218,14 +196,14 @@ class TestBlindBetAccumulation:
         eng = _make(compiled)
         st = _av(eng)
         for _ in range(3):
-            _cast(eng, "ally", "ally_fua")
+            cast(eng, "ally", "ally_fua")
         assert math.isclose(st.resources["blind_bet"], 3.0)
         assert math.isclose(st.resources["bingo_stack"], 3.0)
-        _cast(eng, "ally", "ally_fua")
+        cast(eng, "ally", "ally_fua")
         assert math.isclose(st.resources["blind_bet"], 3.0), "每回合 3 次上限闩"
         eng.bus.emit("on_turn_start", {"actor": "1304"}, eng.state)
         assert math.isclose(st.resources["bingo_stack"], 0.0), "砂金回合开始重置计数"
-        _cast(eng, "ally", "ally_fua")
+        cast(eng, "ally", "ally_fua")
         assert math.isclose(st.resources["blind_bet"], 4.0)
 
     def test_bingo1_crosses_seven_triggers_fua(self, compiled):
@@ -235,7 +213,7 @@ class TestBlindBetAccumulation:
         eng._gain_resource(st, "blind_bet", 6.0)
         assert math.isclose(st.resources["blind_bet"], 6.0), "6 < 7 不触发"
         hp0 = e1.current_hp
-        _cast(eng, "ally", "ally_fua")   # 辅手 FUA 伤害 + 砂金追击 7 段（全中 e1）
+        cast(eng, "ally", "ally_fua")   # 辅手 FUA 伤害 + 砂金追击 7 段（全中 e1）
         ally_hit = 1500 * 1.0 * 0.5 * 0.9 * 1.025 * 0.8   # 火 vs 虚数弱点 → 非弱点抗性区 0.8
         assert math.isclose(hp0 - e1.current_hp,
                             ally_hit + 7 * 0.25 * DEF_EFF * DMG_Z * Z0, rel_tol=1e-9)
@@ -275,7 +253,7 @@ class TestCCImmune:
 
 class TestLeverage:
     def test_dynamic_crit_rate(self, compiled):
-        """Leverage：DEF 超 1600 每 100 → +2%（round 近似在案）。外挂 def_pct 1.5 →
+        """Leverage：DEF 超 1600 每 100 → +2%（round 近似）。外挂 def_pct 1.5 →
         DEF = 654.885×(1+0.35+1.5) = 1866.42225 → round(2.6642)=3 → 暴击率 0.05+0.06=0.11."""
         eng = _make(compiled)
         st = _av(eng)
@@ -304,14 +282,14 @@ class TestEidolons:
                 "532.18(HotHand)+159.65×2(Bingo)+532.18(E1) → cap 1064.37 截断")
 
     def test_e2_no_dead_modifier(self):
-        """E2 有限理性摘除记待收——普攻后敌方无抗性降低 modifier（死件不留）."""
+        """E2 有限理性摘除记未实现——普攻后敌方无抗性降低 modifier（死件不留）."""
         eng = _make(_compiled(eidolon=2))
         e1 = eng.state.actors["e1"]
-        _cast(eng, "1304", "130401")
+        cast(eng, "1304", "130401")
         assert "E2_ALL_RES_DOWN" not in e1.modifiers
 
     def test_e4_def_up_extra_hits_energy(self):
-        """E4 意外绞刑：追击触发 → DEF +40%（7 段本体不吃本次加防——近似在案）
+        """E4 意外绞刑：追击触发 → DEF +40%（7 段本体不吃本次加防——近似）
         + 追加 3 段（吃加防后面板）+ 逐段回能 +3；E1 联动期望暴击区 1.035."""
         eng = _make(_compiled(eidolon=4))
         st, e1 = _av(eng), eng.state.actors["e1"]
@@ -332,7 +310,7 @@ class TestEidolons:
         assert math.isclose(eng.pipeline.effective_stats(st)["effect_res"],
                             0.10 + 0.55, rel_tol=1e-9), "天赋效果抵抗随档 lv12（param 通道）"
         assert math.isclose(_pool(eng, "1304"), SHIELD12, rel_tol=1e-9), "Hot Hand 随档 lv12"
-        _cast(eng, "1304", "130402")
+        cast(eng, "1304", "130402")
         assert math.isclose(_pool(eng, "1304"), CAP12, rel_tol=1e-9), "战技盾 lv12 ×2 = cap"
         _ult(eng)
         expect = (2.916 * DEF_EFF * DMG_Z * Z1
@@ -342,9 +320,9 @@ class TestEidolons:
             "终结技 lv12 + 追击 lv12×7 + E4×3")
         assert math.isclose(st.current_energy, 5.0 + 7.0 + 3.0)
         hp1 = e1.current_hp
-        _cast(eng, "1304", "130401")
+        cast(eng, "1304", "130401")
         assert math.isclose(hp1 - e1.current_hp, 1.1 * E4_DEF * DMG_Z * Z1, rel_tol=1e-9), (
-            "普攻 lv7=1.1（E3 +1——draft 误写 0.7 勘正在案）；E4 加防 2 回合未到期，"
+            "普攻 lv7=1.1（E3 +1——draft 误写 0.7 修正）；E4 加防 2 回合未到期，"
             "DEF 缩放普攻吃 1146.04875")
 
 

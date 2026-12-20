@@ -1,18 +1,18 @@
 """瓦尔特 1004 模板端到端对轴（验收型批）：真模板 YAML → 编译 → 弹射/减速掷/天赋附加段/
 禁锢失重/延后计数/星魂全链 → 手算全等.
 
-过堂两件：失重减防 40% 收编（def_pct 负值——1507 先例，draft 误判键缺）；
-11004101 主件方向勘正摘除（all_dmg 挂敌方=强化敌方输出方向反，目标条件增伤通道缺待收）。
+复核两件：失重减防 40% 落地（def_pct 负值——1507 先例，草稿误判键缺）；
+11004101 主件方向修正摘除（all_dmg 挂敌方=强化敌方输出方向反，目标条件增伤通道缺未实现）。
 
-口径常数：瓦尔特 atk 620.928（白值——行迹无 ATK 节点（B1 11004201-210 为 效果命中+虚数+效果抵抗 三族）；2026-09-24 勘正：旧值误按双轨聚合且多抄 ATK 节点 0.28）、虚数伤池 1.144（行迹 dmg_imaginary 0.144 同回填）、crit 0.05/0.5
+口径常数：瓦尔特 atk 620.928（白值——行迹无 ATK 节点（B1 11004201-210 为 效果命中+虚数+效果抵抗 三族）；2026-09-24 修正：旧值误按双轨聚合且多抄 ATK 节点 0.28）、虚数伤池 1.144（行迹 dmg_imaginary 0.144 同回填）、crit 0.05/0.5
 （期望暴击区 1.025）；假人 def 0 → 防御区 0.5、虚数弱点 → 抗性区 1.0、
 未击破 0.9。天赋段 = param(1100404,1)×ATK 虚数附加伤害全乘区（B-WT① 换绑：
 category additional——旧 category true 平值跳乘区退役）。expected 模式：
 mechanic_chance ≥0.5 恒生效（lv10 减速概率 0.75）、mode random 按序取首
 （弹射段全落 e1）。
 
-语义在案（e2e 按现写语义钉死，官方口径待实测）：减速掷触发域 = 战技命中（主段+4
-弹射段——2026-09-24 勘正收窄，旧版任一虚数命中过宽：普攻/终结技/Judgment/E1 段
+语义（e2e 按现写语义钉死，官方口径待实测）：减速掷触发域 = 战技命中（主段+4
+弹射段——2026-09-24 修正收窄，旧版任一虚数命中过宽：普攻/终结技/Judgment/E1 段
 误入掷域）；天赋触发域 = 瓦尔特全虚数命中（含 Judgment/弹射/E1 追加段，天赋段
 自身经 _tw_proc 闩出集）；同 hit 序 = §23 快照分发（首挂减速的 hit 不触发天赋，
 后续 hit 才触发，与官方 "already Slowed" 构造一致）。
@@ -23,15 +23,12 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.state import Modifier
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
+from tests._kit import compile_build, dummy, engine_from, stage
 
-WELT_ATK = 620.928 * 1.0             # 620.928（行迹无 ATK 节点——B1 三族无攻击，2026-09-24 勘正双轨+多抄）
+WELT_ATK = 620.928 * 1.0             # 620.928（行迹无 ATK 节点——B1 三族无攻击，2026-09-24 修正双轨+多抄）
 Z = 0.5 * 0.9 * (1 + 0.05 * 0.5)      # 防御区×未击破×期望暴击区
-IM = 1.144                            # 虚数伤池（行迹 dmg_imaginary 0.144 回填——B-TR①，同日勘正）
+IM = 1.144                            # 虚数伤池（行迹 dmg_imaginary 0.144 回填——B-TR①，同日修正）
 TAL10 = 1.0 * WELT_ATK * Z * IM       # 天赋附加段 lv10（param(1100404,1)=1.0——全乘区）
 TAL12 = 1.1 * WELT_ATK * Z * IM       # E5 天赋+2 → lv12=1.1
 
@@ -51,21 +48,16 @@ def _build(*, eidolon: int = 0):
             {"condition": "true", 'action': "basic", "priority": 0}]}}}
 
 
-_STAGE = {"stage": {"stage_id": "s", "enemies": [
-    {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000,
-     "max_toughness": 9999, "weakness": ["imaginary"]},
-    {"actor_id": "e2", "name": "假人二", "hp": 1e9, "spd": 100, "atk": 1000,
-     "max_toughness": 9999, "weakness": ["imaginary"]}],
-    "termination": {"mode": "fixed_av", "max_action_value": 1500}}}
+_STAGE = stage(dummy(1, def_=0, max_toughness=9999, weakness=["imaginary"], name="假人"), dummy(2, def_=0, max_toughness=9999, weakness=["imaginary"], name="假人二"))
 
 
 @pytest.fixture(scope="module")
 def compiled():
-    return compile_encounter(_build(), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_build(), _STAGE)
 
 
 def _make(compiled):
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED, initial_energy_ratio=0.0)
+    eng = engine_from(compiled)
     eng.setup()
     return eng
 
@@ -104,7 +96,7 @@ class TestWeltCompile:
         assert "WELT_IMPRISON" in mids and "WELT_WEIGHTLESS" in mids
         wl = next(m for m in acts["1100403"].apply_modifiers if m["modifier_id"] == "WELT_WEIGHTLESS")
         assert wl["stat_effects"].get("def_pct") == -0.4, (
-            "失重减防 40% 过堂收编（def_pct 负值——1507 先例；编译期 param 已求值 lv10=0.4）")
+            "失重减防 40% 复核落地（def_pct 负值——1507 先例；编译期 param 已求值 lv10=0.4）")
 
 
 class TestBattleStart:
@@ -161,7 +153,7 @@ class TestUltimate:
         assert math.isclose(hp2 - e2.current_hp, dmg, rel_tol=1e-9)
         assert "WELT_IMPRISON" in e1.modifiers and "WELT_WEIGHTLESS" in e1.modifiers
         assert "WELT_SLOW" not in e1.modifiers, (
-            "大招不掷战技减速（2026-09-24 勘正：减速掷触发域=战技命中，官方 'On hit' 属"
+            "大招不掷战技减速（2026-09-24 修正：减速掷触发域=战技命中，官方 'On hit' 属"
             "战技文本——旧版任一虚数命中过宽，终结技/普攻/Judgment 段误入掷域）")
         assert math.isclose(
             eng.pipeline.effective_stats(e1)["spd"], 100 * (1 - 0.10 - 0.05), rel_tol=1e-9), (
@@ -186,7 +178,7 @@ class TestEidolons:
         """E1 名的传承（新版）：战技击中失重目标 → 主+4 弹射+Judgment 共 6 hit 各追加
         0.4×终结技倍率（lv10=1.5 → 0.6×ATK/击；_e1_proc 闩挡递归）；E1 段虚数 hit
         同发天赋附加段（减速已在）——附加段 5 基础段+6 E1 段=11 段."""
-        compiled = compile_encounter(_build(eidolon=1), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+        compiled = compile_build(_build(eidolon=1), _STAGE)
         eng = _make(compiled)
         e1 = eng.state.actors["e1"]
         e1.modifiers["WELT_WEIGHTLESS"] = Modifier(
@@ -200,9 +192,9 @@ class TestEidolons:
         assert math.isclose(hp1 - e1.current_hp, dmg, rel_tol=1e-9)
 
     def test_e6_old_model_removed(self):
-        """版本更迭实证（E4/E6 新版均待收）：eidolon=6 时战技仍 4 弹射（旧版 E6 第 5 段
+        """版本更迭实证（E4/E6 新版均未实现）：eidolon=6 时战技仍 4 弹射（旧版 E6 第 5 段
         已摘除）、减速概率仍基础 0.75（旧版 E4 覆写已摘除）；E3/E5 随档 lv12 联动."""
-        compiled = compile_encounter(_build(eidolon=6), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+        compiled = compile_build(_build(eidolon=6), _STAGE)
         eng = _make(compiled)
         assert math.isclose(_welt(eng).resources["_welt_slow_p"], 0.77), (
             "旧版 E4 +0.35 覆写已摘除——基础档（E3 战技+2 → lv12 #2=0.77）")

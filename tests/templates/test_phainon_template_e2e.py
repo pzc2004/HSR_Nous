@@ -10,12 +10,9 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.state import Modifier
 from hsr_nous.sim_schema.action import Action
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
+from tests._kit import compile_build, dummy, engine_from, stage
 
 ATK = 582.12 * 1.5            # 含照见英雄本色 1 层（atk_pct 0.5，行迹 hook 进战即挂）
 K_ATK = 582.12 * 2.3          # 倒计时：形态 0.8 + 行迹 1 层 0.5（Σpct 白值加算）
@@ -34,7 +31,7 @@ def compiled():
         {"actor_id": f"e{i}", "name": f"假人{i}", "hp": 1e9, "spd": 100,
          "max_toughness": 9999, "weakness": ["physical"]} for i in (1, 2, 3)],
         "termination": {"mode": "fixed_av", "max_action_value": 1500}}}
-    return compile_encounter(build, stage, template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(build, stage)
 
 
 def _compile_eidolon(n: int):
@@ -47,13 +44,13 @@ def _compile_eidolon(n: int):
         {"actor_id": f"e{i}", "name": f"假人{i}", "hp": 1e9, "spd": 100,
          "max_toughness": 9999, "weakness": ["physical"]} for i in (1, 2, 3)],
         "termination": {"mode": "fixed_av", "max_action_value": 1500}}}
-    return compile_encounter(build, stage, template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(build, stage)
 
 
 class TestPhainonEidolonParams:
     def test_e5_hook_segments_follow_level(self):
         """param() 随档实证：E5 skill+2/talent+2 → 形态攻击取 lv12=0.88（state_config 同通道）、
-        此身为炬暴伤取 lv12=0.33（编译期替换产物直读；弑魂减伤 #2 全档 0.75 扁平不跳在案）."""
+        此身为炬暴伤取 lv12=0.33（编译期替换产物直读；弑魂减伤 #2 全档 0.75 扁平不跳）."""
         c5 = _compile_eidolon(5)
         lv = next(a for a in c5.build_team if a.actor_id == "1408").skill_levels
         assert lv["skill"] == 12 and lv["talent"] == 12, "E5：战技+2、天赋+2"
@@ -61,7 +58,7 @@ class TestPhainonEidolonParams:
         assert math.isclose(sc.stat_effects["atk_pct"], 0.88), (
             "形态攻击随 talent 等级跳档（旧烘焙扁平 0.8）")
         assert math.isclose(sc.stat_effects["hp_pct"], 2.97), (
-            "形态生命随档 lv12=2.97（回填勘正：旧取 lv1 行 1.35）")
+            "形态生命随档 lv12=2.97（回填修正：旧取 lv1 行 1.35）")
         cd = [eff["modifier"]["stat_effects"]["crit_dmg"] for h in c5.hooks
               for eff in h.effects
               if eff.get("effect_type") == "apply_modifier"
@@ -71,7 +68,7 @@ class TestPhainonEidolonParams:
 
 class TestPhainonTemplateE2E:
     def _run(self, compiled):
-        eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED, initial_energy_ratio=0.0)
+        eng = engine_from(compiled)
         eng.setup()
         eng.state.actors["1408"].resources["fire_seed"] += 7.0  # 开局 hook 3 + 预置 7 + T1 战技 2 = 12
         return eng.run()
@@ -132,10 +129,7 @@ def _build_with_ally():
         {"condition": "true", "action": "basic", "priority": 0}]}}}
 
 
-_STAGE_FIRE = {"stage": {"stage_id": "s", "enemies": [
-    {"actor_id": "e1", "name": "火弱假人", "hp": 1e9, "spd": 100,
-     "max_toughness": 9999, "weakness": ["fire"]}],
-    "termination": {"mode": "fixed_av", "max_action_value": 800}}}
+_STAGE_FIRE = stage(dummy(1, def_=0, max_toughness=9999, weakness=["fire"], name="火弱假人"), max_av=800)
 
 
 def _monster_atk():
@@ -147,9 +141,7 @@ class TestTalentBecomeTarget:
     """140804 此身为炬：成为技能目标获火种（任意非自源）+ 队友施放暴伤（actor_type_of 队友闸）."""
 
     def test_seed_any_source_crit_teammate_only(self):
-        eng = CombatEngine.from_compiled(
-            compile_encounter(_build_with_ally(), _STAGE_FIRE, template_roots=TEST_TEMPLATE_ROOTS),
-            mode=MODE_EXPECTED, initial_energy_ratio=0.0)
+        eng = engine_from(compile_build(_build_with_ally(), _STAGE_FIRE))
         eng.setup()
         ph = eng.state.actors["1408"]
         seed0 = ph.resources["fire_seed"]              # 开局行迹 hook +3
@@ -171,9 +163,7 @@ class TestKhaslanaImmuneAndZone:
     （压缩口径：banish + ZONE_PHY_WEAK 植弱点 + exit_remove_modifiers——不走 Zone 系统）."""
 
     def _make(self):
-        eng = CombatEngine.from_compiled(
-            compile_encounter(_build_with_ally(), _STAGE_FIRE, template_roots=TEST_TEMPLATE_ROOTS),
-            mode=MODE_EXPECTED, initial_energy_ratio=0.0)
+        eng = engine_from(compile_build(_build_with_ally(), _STAGE_FIRE))
         eng.setup()
         return eng
 

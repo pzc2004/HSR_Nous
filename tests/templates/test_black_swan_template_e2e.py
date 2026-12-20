@@ -3,10 +3,10 @@
 
 口径常数：黑天鹅白值 atk 659.736、crit 0.05/0.5（直击段期望暴击区 1.025）、EHR 0；
 假人 def 1000 → 防御区 0.5、风弱点 → 抗性区 1.0、未击破 0.9 → Z=0.45。
-奥迹 DoT lv10 倍率 = #1 2.4 + #3 0.12×(层数-1)（加法口径在案）——**2026-09-22 双通道
+奥迹 DoT lv10 倍率 = #1 2.4 + #3 0.12×(层数-1)（加法口径）——**2026-09-22 双通道
 合并迁移**：声明式 dot 通道承载（modifier_type dot + dot_ratio 跳伤时求值表达式，
 不暴击——旧 deal_damage 钩期望暴击区偏差随迁移消灭，与 1108 桑博等 7 角色同案）。
-顿悟 lv10 承伤 +25%（vulnerability 在案键）；行迹 65% base 期望恒生效。
+顿悟 lv10 承伤 +25%（vulnerability 键）；行迹 65% base 期望恒生效。
 """
 from __future__ import annotations
 
@@ -14,11 +14,8 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.state import Modifier
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
+from tests._kit import cast, compile_build, dummy, engine_from, stage
 
 BS_ATK = 659.736
 Z = 0.5 * 0.9   # 防御区 0.5 × 未击破 0.9（声明式 DoT 不暴击——期望暴击区 1.025 随迁移消灭）
@@ -42,17 +39,11 @@ def _build(*, eidolon: int = 0, pre_battle: bool = False):
     return build
 
 
-_STAGE = {"stage": {"stage_id": "s", "enemies": [
-    {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000, "def": 1000,
-     "max_toughness": 100, "weakness": ["wind"]},
-    {"actor_id": "e2", "name": "假人二", "hp": 1e9, "spd": 100, "atk": 1000, "def": 1000,
-     "max_toughness": 100, "weakness": ["wind"]}],
-    "termination": {"mode": "fixed_av", "max_action_value": 1500}}}
+_STAGE = stage(dummy(1, weakness=["wind"], name="假人"), dummy(2, weakness=["wind"], name="假人二"))
 
 
 def _compiled(*, eidolon: int = 0, pre_battle: bool = False):
-    return compile_encounter(_build(eidolon=eidolon, pre_battle=pre_battle), _STAGE,
-                             template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_build(eidolon=eidolon, pre_battle=pre_battle), _STAGE)
 
 
 @pytest.fixture(scope="module")
@@ -61,7 +52,7 @@ def compiled():
 
 
 def _make(compiled):
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED, initial_energy_ratio=0.0)
+    eng = engine_from(compiled)
     eng.setup()
     return eng
 
@@ -69,18 +60,6 @@ def _make(compiled):
 def _bs(eng):
     return eng.state.actors["1307"]
 
-
-def _cast(eng, owner, aid, *, target=None):
-    st = eng.state.actors[owner]
-    a = next(x for x in eng.actions_by_actor[owner] if x.action_id == aid)
-    tgt = target or eng.state.actors["e1"]
-    eng.decision.select_target = lambda actor_state, action_type, candidates, engine: (
-        tgt if tgt in candidates else (candidates[0] if candidates else None))
-    eng._execute_action(st, a)
-    eng.bus.emit("on_action", {
-        "actor": owner, "action_type": a.action_type, "action_id": aid,
-        "target_type": a.target_type, "target": tgt.actor.actor_id,
-        "actor_type": st.actor.actor_type}, eng.state)
 
 
 def _arcana(eng, aid, stacks):
@@ -122,11 +101,11 @@ class TestArcanaDot:
         eng._tick_dots(e1)   # 声明式跳伤走引擎 A 类结算（on_dot_retrigger 随结算广播）
         assert math.isclose(hp1 - e1.current_hp, _tick(3), rel_tol=1e-9)
         assert math.isclose(e1.modifiers["ARCANA"].stacks, 2.0), (
-            "3+1=4 → 减半 round(4/2)=2（结算后减半口径在案）")
+            "3+1=4 → 减半 round(4/2)=2（结算后减半口径）")
 
     def test_epiphany_first_tick_no_halve(self, compiled):
         """顿悟首跳免减半（闩置 1）——次跳恢复减半；顿悟承伤 +25% 入跳伤；
-        大招生效序在案：1130701 命中 +5 层、11307102 减防（def 792 区）."""
+        大招生效序：1130701 命中 +5 层、11307102 减防（def 792 区）."""
         eng = _make(compiled)
         e1 = eng.state.actors["e1"]
         _arcana(eng, "e1", 3)
@@ -149,7 +128,7 @@ class TestSkillAndTraces:
     def test_skill_def_down_blast(self, compiled):
         """战技：主+相邻 DEF -20.8%（lv10 param #4；受击事件天然收敛 Blast 命中域）."""
         eng = _make(compiled)
-        _cast(eng, "1307", "1130702")
+        cast(eng, "1307", "1130702")
         for aid in ("e1", "e2"):
             tgt = eng.state.actors[aid]
             assert "ARCANA_DEF_DOWN" in tgt.modifiers
@@ -165,12 +144,12 @@ class TestSkillAndTraces:
         assert math.isclose(e1.modifiers["ARCANA"].stacks, 5.0)
 
     def test_trace2_enter_and_basic_def_down(self, compiled):
-        """11307102：进战 65% +1 层；普攻命中 100% 施战技 DEF 降低（#2=1 勘正）."""
+        """11307102：进战 65% +1 层；普攻命中 100% 施战技 DEF 降低（#2=1 修正）."""
         eng = _make(compiled)
         e1 = eng.state.actors["e1"]
         eng.bus.emit("actor_enter", {"actor": "e1", "actor_type": "monster"}, eng.state)
         assert math.isclose(e1.modifiers["ARCANA"].stacks, 1.0)
-        _cast(eng, "1307", "1130701")
+        cast(eng, "1307", "1130701")
         assert "ARCANA_DEF_DOWN" in e1.modifiers
 
     def test_trace3_team_dmg_by_ehr(self, compiled):
@@ -221,7 +200,7 @@ class TestEidolons:
         同笔必发 +1（=6 层）——「每当黑天鹅使敌方陷入奥迹」含 E6 机制 1 施加源."""
         eng = _make(_compiled(eidolon=6))
         e1 = eng.state.actors["e1"]
-        _cast(eng, "ally", "ally_basic")
+        cast(eng, "ally", "ally_basic")
         assert math.isclose(e1.modifiers["ARCANA"].stacks, 2.0), (
             "E6 机制 1 施加 1 + 机制 2 同笔必发 1")
         eng.bus.emit("on_become_target", {
@@ -232,7 +211,7 @@ class TestEidolons:
 
 class TestTechnique:
     def test_pre_battle_arcana(self):
-        """秘技：开战全体敌人 +1 层奥迹（首环 150% 直挂——链式递减待收）."""
+        """秘技：开战全体敌人 +1 层奥迹（首环 150% 直挂——链式递减未实现）."""
         eng = _make(_compiled(pre_battle=True))
         for aid in ("e1", "e2"):
             assert math.isclose(eng.state.actors[aid].modifiers["ARCANA"].stacks, 1.0)

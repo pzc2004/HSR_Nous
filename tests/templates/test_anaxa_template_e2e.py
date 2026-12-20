@@ -12,11 +12,7 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
-
+from tests._kit import cast, compile_build, dummy, engine_from, stage
 ATK = 756.756
 CRIT = 1 + 0.17 * 1.9          # 单智识：期望暴击区 1.323（暴伤 0.5+行迹2 1.4）
 WIND = 0.224                   # 行迹风伤
@@ -45,12 +41,8 @@ def _build(*, eidolon: int = 0, pre_battle: bool = False, ally_path: str = "dest
     return build
 
 
-_STAGE = {"stage": {"stage_id": "s", "enemies": [
-    {"actor_id": "e1", "name": "假人1", "hp": 1e9, "spd": 100, "atk": 1000, "def": 1000,
-     "max_toughness": 100, "weakness": ["wind"]},
-    {"actor_id": "e2", "name": "假人2", "hp": 1e9, "spd": 90, "atk": 1000, "def": 1000,
-     "max_toughness": 100, "weakness": ["wind"]}],
-    "termination": {"mode": "fixed_av", "max_action_value": 1500}}}
+_STAGE = stage(dummy(1, weakness=["wind"]), {"actor_id": "e2", "name": "假人2", "hp": 1e9, "spd": 90, "atk": 1000, "def": 1000,
+     "max_toughness": 100, "weakness": ["wind"]})
 
 # 秘技验收专场：假人无风弱（fire）——风弱点植入可被 effective_weakness 观察
 _STAGE_FIRE = {"stage": {"stage_id": "s2", "enemies": [
@@ -61,9 +53,8 @@ _STAGE_FIRE = {"stage": {"stage_id": "s2", "enemies": [
 
 def _compiled(*, eidolon: int = 0, pre_battle: bool = False, ally_path: str = "destruction",
               stage=None):
-    return compile_encounter(_build(eidolon=eidolon, pre_battle=pre_battle,
-                                    ally_path=ally_path),
-                             stage or _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_build(eidolon=eidolon, pre_battle=pre_battle,
+                                    ally_path=ally_path), stage or _STAGE)
 
 
 @pytest.fixture(scope="module")
@@ -72,8 +63,7 @@ def compiled():
 
 
 def _make(compiled, *, initial_sp: int = 3):
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED,
-                                     initial_energy_ratio=0.0, initial_sp=initial_sp)
+    eng = engine_from(compiled, initial_sp=initial_sp)
     eng.setup()
     return eng
 
@@ -81,18 +71,6 @@ def _make(compiled, *, initial_sp: int = 3):
 def _ax(eng):
     return eng.state.actors["1405"]
 
-
-def _cast(eng, owner, aid, *, target=None):
-    st = eng.state.actors[owner]
-    a = next(x for x in eng.actions_by_actor[owner] if x.action_id == aid)
-    tgt = target or eng.state.actors["e1"]
-    eng.decision.select_target = lambda actor_state, action_type, candidates, engine: (
-        tgt if tgt in candidates else (candidates[0] if candidates else None))
-    eng._execute_action(st, a)
-    eng.bus.emit("on_action", {
-        "actor": owner, "action_type": a.action_type, "action_id": aid,
-        "target_type": a.target_type, "target": tgt.actor.actor_id,
-        "actor_type": st.actor.actor_type}, eng.state)
 
 
 def _ult(eng):
@@ -110,7 +88,7 @@ class TestAnaxaCompile:
 
 class TestBasePanel:
     def test_trace_stat_nodes(self, compiled):
-        """行迹属性节点三件（收编①）：风伤 0.224 / 暴击率 +0.12 / 生命 +10%（1312 米沙先例）."""
+        """行迹属性节点三件（落地①）：风伤 0.224 / 暴击率 +0.12 / 生命 +10%（1312 米沙先例）."""
         eng = _make(compiled)
         st = _ax(eng)
         assert math.isclose(eng.pipeline.effective_stats(st)["crit_rate"], 0.17, rel_tol=1e-9)
@@ -121,8 +99,8 @@ class TestBasePanel:
         assert math.isclose(eng.pipeline.effective_stats(st)["atk"], ATK, rel_tol=1e-9)
 
     def test_trace2_solo_erudition_and_enemy_count_bucket(self, compiled):
-        """行迹2 单智识分支（count_team erudition==1——勘正②）：暴伤 1.4；
-        敌数增伤 skill 桶活读 0.2×2（勘正⑥ stat_exprs，1015 Archer 先例）."""
+        """行迹2 单智识分支（count_team erudition==1——修正②）：暴伤 1.4；
+        敌数增伤 skill 桶活读 0.2×2（修正⑥ stat_exprs，1015 Archer 先例）."""
         eng = _make(compiled)
         st = _ax(eng)
         assert math.isclose(eng.pipeline.effective_stats(st)["crit_dmg"],
@@ -139,7 +117,7 @@ class TestBasicAndSkill:
         eng = _make(compiled)
         e1 = eng.state.actors["e1"]
         before = e1.current_hp
-        _cast(eng, "1405", "140501")
+        cast(eng, "1405", "140501")
         expected = ATK * 1.0 * (1 + WIND) * DEF_ZONE * UNBROKEN * CRIT
         assert math.isclose(before - e1.current_hp, expected, rel_tol=1e-9)
         assert math.isclose(_ax(eng).current_energy, 30.0), "普攻回能 20+行迹1 10"
@@ -151,7 +129,7 @@ class TestBasicAndSkill:
         eng = _make(compiled, initial_sp=3)
         e1, e2 = eng.state.actors["e1"], eng.state.actors["e2"]
         b1, b2 = e1.current_hp, e2.current_hp
-        _cast(eng, "1405", "140502")
+        cast(eng, "1405", "140502")
         seg = ATK * 0.7 * (1 + WIND + 0.4) * DEF_ZONE * UNBROKEN * CRIT
         assert math.isclose(b1 - e1.current_hp, 5 * seg, rel_tol=1e-9), "主段+4 弹射全吃 skill 桶"
         assert math.isclose(b2 - e2.current_hp, 0.0), "expected 弹射取首=e1，e2 无伤"
@@ -161,7 +139,7 @@ class TestBasicAndSkill:
 
 class TestUltimate:
     def test_sublimation_disclosure_and_damage(self, compiled):
-        """大招 lv10=1.6：apply_modifiers 预结算（勘正⑦）——升华 7 弱点/揭露/揭露增伤
+        """大招 lv10=1.6：apply_modifiers 预结算（修正⑦）——升华 7 弱点/揭露/揭露增伤
         同帧落地，本击即吃 +0.3：1210.8096×(1+0.224+0.3)×0.5×0.9×1.323 每敌."""
         eng = _make(compiled)
         e1, e2 = eng.state.actors["e1"], eng.state.actors["e2"]
@@ -172,7 +150,7 @@ class TestUltimate:
         assert math.isclose(b2 - e2.current_hp, expected, rel_tol=1e-9), "AoE 双敌同值"
         for e in (e1, e2):
             assert "SUBLIMATION" in e.modifiers and "QUALITATIVE_DISCLOSURE" in e.modifiers
-            assert len(eng.pipeline.effective_weakness(e)) == 7, "升华 7 弱点（weakness_add 收编）"
+            assert len(eng.pipeline.effective_weakness(e)) == 7, "升华 7 弱点（weakness_add 落地）"
         assert "QUALI_DMG_BOOST" in _ax(eng).modifiers
         assert math.isclose(eng.pipeline.effective_stats(_ax(eng))["dmg_bonus"]["all"],
                             0.3, rel_tol=1e-9)
@@ -195,7 +173,7 @@ class TestTalentAdditionalSkill:
         e1 = eng.state.actors["e1"]
         _ult(eng)
         before = e1.current_hp
-        _cast(eng, "1405", "140502")
+        cast(eng, "1405", "140502")
         seg = ATK * 0.7 * (1 + WIND + 0.4 + 0.3) * DEF_ZONE * UNBROKEN * CRIT
         assert math.isclose(before - e1.current_hp, 6 * seg, rel_tol=1e-9), (
             "追加战技吃 skill 桶+揭露增伤（伪行动 action_type skill）")
@@ -206,7 +184,7 @@ class TestTalentAdditionalSkill:
         e1 = eng.state.actors["e1"]
         _ult(eng)
         before = e1.current_hp
-        _cast(eng, "1405", "140501")
+        cast(eng, "1405", "140501")
         basic = ATK * 1.0 * (1 + WIND + 0.3) * DEF_ZONE * UNBROKEN * CRIT
         add = ATK * 0.7 * (1 + WIND + 0.4 + 0.3) * DEF_ZONE * UNBROKEN * CRIT
         assert math.isclose(before - e1.current_hp, basic + add, rel_tol=1e-9)
@@ -214,7 +192,7 @@ class TestTalentAdditionalSkill:
 
 class TestTrace1TurnStartEnergy:
     def test_gain_30_when_no_disclosure(self, compiled):
-        """行迹1②：回合开始无揭露 → 回 30 能（勘正⑩ gain_energy 收编；揭露在挂不回——代理条件）."""
+        """行迹1②：回合开始无揭露 → 回 30 能（修正⑩ gain_energy 落地；揭露在挂不回——代理条件）."""
         eng = _make(compiled)
         st = _ax(eng)
         eng.bus.emit("on_turn_start", {"actor": "1405"}, eng.state)
@@ -246,23 +224,23 @@ class TestTrace2DualBranch:
 
 class TestEidolons:
     def test_e1_first_skill_sp_and_def_down(self):
-        """E1：首次战技回 1 点（once_per_battle——勘正⑪）+ 主目标 def_pct −16%（勘正③——
+        """E1：首次战技回 1 点（once_per_battle——修正⑪）+ 主目标 def_pct −16%（修正③——
         def 1000→840，防御区 1−840/1840）；二次战技不再回点."""
         eng = _make(_compiled(eidolon=1), initial_sp=3)
         e1 = eng.state.actors["e1"]
-        _cast(eng, "1405", "140502")
+        cast(eng, "1405", "140502")
         assert math.isclose(eng.state.skill_points, 3.0), "3−1 耗 +1 回（首次）"
         assert math.isclose(eng.pipeline.effective_stats(e1)["def_"],
                             1000 * 0.84, rel_tol=1e-9)
         before = e1.current_hp
-        _cast(eng, "1405", "140502")
+        cast(eng, "1405", "140502")
         assert math.isclose(eng.state.skill_points, 2.0), "第二次不回点"
         seg = ATK * 0.7 * (1 + WIND + 0.4) * (1 - 840 / 1840) * UNBROKEN * CRIT
         assert math.isclose(before - e1.current_hp, 5 * seg, rel_tol=1e-9), (
             "减防在挂后五段全吃新防御区")
 
     def test_e2_no_live_effects(self):
-        """E2（勘正④）：两半全待收无活件——actor_enter 手工 emit 后敌人无任何 E2 修饰."""
+        """E2（修正④）：两半全未实现无活件——actor_enter 手工 emit 后敌人无任何 E2 修饰."""
         eng = _make(_compiled(eidolon=2))
         eng.bus.emit("actor_enter", {"actor": "e1", "actor_type": "monster"}, eng.state)
         assert not any(mid.startswith("E2_") for mid in eng.state.actors["e1"].modifiers)
@@ -272,7 +250,7 @@ class TestEidolons:
         eng = _make(_compiled(eidolon=3))
         e1 = eng.state.actors["e1"]
         before = e1.current_hp
-        _cast(eng, "1405", "140501")
+        cast(eng, "1405", "140501")
         basic = ATK * 1.1 * (1 + WIND) * DEF_ZONE * UNBROKEN * CRIT
         assert math.isclose(before - e1.current_hp, basic, rel_tol=1e-9)
         before = e1.current_hp
@@ -281,14 +259,14 @@ class TestEidolons:
         assert math.isclose(before - e1.current_hp, ult, rel_tol=1e-9), "lv12=index 11=1.76"
 
     def test_e4_atk_stacks(self):
-        """E4（勘正⑭ 单件 stat_exprs 活读）：一战技后 1 层 atk×1.3；二战技后 2 层 atk×1.6."""
+        """E4（修正⑭ 单件 stat_exprs 活读）：一战技后 1 层 atk×1.3；二战技后 2 层 atk×1.6."""
         eng = _make(_compiled(eidolon=4))
         st = _ax(eng)
-        _cast(eng, "1405", "140502")
+        cast(eng, "1405", "140502")
         assert math.isclose(st.modifiers["E4_ATK_STACKS"].stacks, 1.0)
         assert math.isclose(eng.pipeline.effective_stats(st)["atk"],
                             ATK * 1.3, rel_tol=1e-9)
-        _cast(eng, "1405", "140502")
+        cast(eng, "1405", "140502")
         assert math.isclose(st.modifiers["E4_ATK_STACKS"].stacks, 2.0)
         assert math.isclose(eng.pipeline.effective_stats(st)["atk"],
                             ATK * 1.6, rel_tol=1e-9), "至多 2 层"
@@ -301,12 +279,12 @@ class TestEidolons:
         assert math.isclose(eng.pipeline.effective_stats(_ax(eng))["dmg_bonus"]["all"],
                             0.324, rel_tol=1e-9), "天赋 lv12 揭露增伤随档"
         before = e1.current_hp
-        _cast(eng, "1405", "140502")
+        cast(eng, "1405", "140502")
         seg = ATK * 0.77 * (1 + WIND + 0.4 + 0.324) * DEF_ZONE * UNBROKEN * CRIT
         assert math.isclose(before - e1.current_hp, 6 * seg, rel_tol=1e-9)
 
     def test_e6_true_damage_and_trace2_both(self):
-        """E6：① 受击追加真伤 0.3×原伤害（勘正⑤ 防递归闸——测试跑完即证明不自激）；
+        """E6：① 受击追加真伤 0.3×原伤害（修正⑤ 防递归闸——测试跑完即证明不自激）；
         ② 行迹2 双效果常驻：暴伤 1.9 且全队增伤 0.5 同时在场."""
         eng = _make(_compiled(eidolon=6))
         st, ally = _ax(eng), eng.state.actors["ally"]
@@ -317,7 +295,7 @@ class TestEidolons:
                             0.5, rel_tol=1e-9)
         e1 = eng.state.actors["e1"]
         before = e1.current_hp
-        _cast(eng, "1405", "140501")   # E3 联动 → 普攻 lv7=1.1
+        cast(eng, "1405", "140501")   # E3 联动 → 普攻 lv7=1.1
         seg = ATK * 1.1 * (1 + WIND + 0.5) * DEF_ZONE * UNBROKEN * CRIT
         assert math.isclose(before - e1.current_hp, seg * 1.3, rel_tol=1e-9), (
             "普攻段 + E6 真伤 0.3×原伤害")
@@ -325,7 +303,7 @@ class TestEidolons:
 
 class TestTechnique:
     def test_pre_battle_wind_weakness_implant(self):
-        """秘技（勘正⑫ weakness_add 近似收编）：fire 弱假人入战获风弱点——
+        """秘技（修正⑫ weakness_add 近似落地）：fire 弱假人入战获风弱点——
         effective_weakness 含 wind（施放者=那刻夏风属性近似）."""
         eng = _make(_compiled(pre_battle=True, stage=_STAGE_FIRE))
         e1 = eng.state.actors["e1"]

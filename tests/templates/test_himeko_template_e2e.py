@@ -1,8 +1,8 @@
 """姬子 1003 模板端到端对轴（验收型批）：真模板 YAML → 编译 → Charge 三源（开战/击破/
-E4 待收）/满层追击清层/大招每杀回能/基准门控/星魂全链 → 手算全等.
+E4 未实现）/满层追击清层/大招每杀回能/基准门控/星魂全链 → 手算全等.
 
-过堂收编实证：天赋 Charge 击破加层 draft 误判 "DEFAULT_CONTRACT 无击破事件键"——
-on_break 已登记（载荷 {bar_index, element, source, target}），直接收编；粒度差异在案
+复核落地实证：天赋 Charge 击破加层 草稿误判 "DEFAULT_CONTRACT 无击破事件键"——
+on_break 已登记（载荷 {bar_index, element, source, target}），直接落地；粒度差异
 （on_break 按韧性条逐条发射，多血条精英非末条破亦 +1 层，待实测）。
 
 口径常数：姬子 atk 892.97208（白值 756.756×1.18——行迹 atk_pct 0.18 B-TR①
@@ -16,11 +16,7 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
-
+from tests._kit import compile_build, engine_from, stage
 HMK_ATK = 756.756 * 1.18   # 892.97208（行迹 atk_pct 0.18 回填——B-TR①）
 DEF_RES, UNBROKEN = 0.5, 0.9
 CRIT_EXP = 1 + 0.2 * 0.5   # 0.05 白值 + 0.15 基准（满血门控成立）
@@ -43,21 +39,18 @@ def _build(*, eidolon: int = 0):
 
 
 def _stage(toughness=9999):
-    return {"stage": {"stage_id": "s", "enemies": [
-        {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000,
-         "max_toughness": toughness, "weakness": ["fire"]},
-        {"actor_id": "e2", "name": "假人二", "hp": 1e9, "spd": 100, "atk": 1000,
-         "max_toughness": toughness, "weakness": ["fire"]}],
-        "termination": {"mode": "fixed_av", "max_action_value": 1500}}}
+    return stage({"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000,
+         "max_toughness": toughness, "weakness": ["fire"]}, {"actor_id": "e2", "name": "假人二", "hp": 1e9, "spd": 100, "atk": 1000,
+         "max_toughness": toughness, "weakness": ["fire"]})
 
 
 @pytest.fixture(scope="module")
 def compiled():
-    return compile_encounter(_build(), _stage(), template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_build(), _stage())
 
 
 def _make(compiled):
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED, initial_energy_ratio=0.0)
+    eng = engine_from(compiled)
     eng.setup()
     return eng
 
@@ -89,7 +82,7 @@ class TestHimekoCompile:
         assert acts["100302"].skill_point_cost == 1
         hooks = [h for h in compiled.hooks
                  if h.owner_id == "1003" and h.event == "on_break"]
-        assert hooks, "on_break 击破加层钩已收编（draft 误判通道缺，过堂勘正）"
+        assert hooks, "on_break 击破加层钩已落地（草稿误判通道缺，复核修正）"
 
 
 class TestChargeChain:
@@ -102,16 +95,15 @@ class TestChargeChain:
         assert math.isclose(eff["crit_rate"], 0.20), "基准满血生效：0.05+0.15"
 
     def test_break_grants_charge(self):
-        """击破加层（过堂收编）：战技主削 20 破 20 韧假人 → Charge 1→2（on_break 已登记）."""
-        compiled = compile_encounter(_build(), _stage(toughness=20),
-                                     template_roots=TEST_TEMPLATE_ROOTS)
+        """击破加层（复核落地）：战技主削 20 破 20 韧假人 → Charge 1→2（on_break 已登记）."""
+        compiled = compile_build(_build(), _stage(toughness=20))
         eng = _make(compiled)
         e1 = eng.state.actors["e1"]
         assert math.isclose(_hmk(eng).resources["charge"], 1.0)
         _cast(eng, "1003", "100302")
         assert e1.broken, "主削 20 = 满韧 20 → 弱点击破"
         assert math.isclose(_hmk(eng).resources["charge"], 2.0), (
-            "on_break → +1 层（draft 误判'无击破事件键'，过堂收编实证）")
+            "on_break → +1 层（草稿误判'无击破事件键'，复核落地实证）")
 
     def test_full_charge_triggers_followup_and_clears(self, compiled):
         """满 3 层：任一我方攻击 → 追击 100304（全体 lv10=1.4 对轴）+ 清空 Charge."""
@@ -151,8 +143,8 @@ class TestEidolons:
     def test_e1_speed_after_followup(self):
         """E1：天赋追击落地后速度 +20% 2 回合（官方 "After 'Victory Rush' is triggered"——
         100304 只经 trigger_action 插入执行（insert=True），旧闸 `!$event.insert` 恒假
-        =死件，2026-09-24 勘正摘除实证）."""
-        compiled = compile_encounter(_build(eidolon=1), _stage(), template_roots=TEST_TEMPLATE_ROOTS)
+        =死件，2026-09-24 修正摘除实证）."""
+        compiled = compile_build(_build(eidolon=1), _stage())
         eng = _make(compiled)
         m7 = _hmk(eng)
         m7.resources["charge"] = 3.0
@@ -163,7 +155,7 @@ class TestEidolons:
 
     def test_e2_low_hp_true_damage(self):
         """E2：受击后 HP≤50% → 追加真伤 0.15×原伤害（category true 跳乘区，雪地的圣女先例）."""
-        compiled = compile_encounter(_build(eidolon=2), _stage(), template_roots=TEST_TEMPLATE_ROOTS)
+        compiled = compile_build(_build(eidolon=2), _stage())
         eng = _make(compiled)
         e1 = eng.state.actors["e1"]
         e1.current_hp = 500.0   # 满值 1e9 下血档 ≤50% 恒成立（吃完原伤害仍存活）
@@ -175,7 +167,7 @@ class TestEidolons:
 
     def test_e6_random_segments_expected_first(self):
         """E6：大招后 2 段×原伤害 40% 随机单体——expected 确定化按序取首（e1 吃两段）."""
-        compiled = compile_encounter(_build(eidolon=6), _stage(), template_roots=TEST_TEMPLATE_ROOTS)
+        compiled = compile_build(_build(eidolon=6), _stage())
         eng = _make(compiled)
         m7 = _hmk(eng)
         m7.current_energy = 120.0

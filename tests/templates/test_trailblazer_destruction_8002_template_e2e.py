@@ -1,6 +1,6 @@
 """开拓者•毁灭 8002 模板端到端对轴（验收型批）：真模板 YAML → 编译 → 天赋击破
 叠层（stat_exprs 动态）/终结技双分支/蓄势/不灭三振/E1 闩链/E3/E5 实取档/E6 击杀
-叠层全链 + 斗志/E2/E4 待收负向钉 → 手算全等.
+叠层全链 + 斗志/E2/E4 未实现负向钉 → 手算全等.
 
 口径常数：atk 620.928（行迹 atk_pct 0.28 → 有效 794.78784）、hp 1203.048（行迹
 hp_pct 0.18 → 有效 1419.59664）、def 460.845（行迹 def_pct 0.125 → 有效
@@ -16,11 +16,7 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
-
+from tests._kit import compile_build, dummy, engine_from, stage
 ATK = 620.928
 HP = 1203.048
 DEF = 460.845
@@ -49,17 +45,11 @@ def _build(*, eidolon: int = 0, pre_battle: bool = False):
     return build
 
 
-_STAGE = {"stage": {"stage_id": "s", "enemies": [
-    {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000, "def": 1000,
-     "max_toughness": 100, "weakness": ["physical"]},
-    {"actor_id": "e2", "name": "假人二", "hp": 1e9, "spd": 100, "atk": 1000, "def": 1000,
-     "max_toughness": 100, "weakness": ["physical"]}],
-    "termination": {"mode": "fixed_av", "max_action_value": 1500}}}
+_STAGE = stage(dummy(1, weakness=["physical"], name="假人"), dummy(2, weakness=["physical"], name="假人二"))
 
 
 def _compiled(*, eidolon: int = 0, pre_battle: bool = False):
-    return compile_encounter(_build(eidolon=eidolon, pre_battle=pre_battle), _STAGE,
-                             template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_build(eidolon=eidolon, pre_battle=pre_battle), _STAGE)
 
 
 @pytest.fixture(scope="module")
@@ -68,8 +58,7 @@ def compiled():
 
 
 def _make(compiled, *, initial_sp: int = 3):
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED,
-                                     initial_energy_ratio=0.0, initial_sp=initial_sp)
+    eng = engine_from(compiled, initial_sp=initial_sp)
     eng.setup()
     return eng
 
@@ -125,7 +114,7 @@ class TestCompile:
                      if m.modifier_id == "TRACE_8002")
         assert math.isclose(trace.stat_effects["atk_pct"], 0.28)
         assert math.isclose(trace.stat_effects["hp_pct"], 0.18)
-        assert math.isclose(trace.stat_effects["def_pct"], 0.125), "勘正①：行迹属性节点聚合"
+        assert math.isclose(trace.stat_effects["def_pct"], 0.125), "修正①：行迹属性节点聚合"
 
 
 class TestTraces:
@@ -162,7 +151,7 @@ class TestBasicAndSkill:
         _cast(eng, "800202")
         assert math.isclose(hp1 - e1.current_hp, 1.25 * ATK_EFF * Z, rel_tol=1e-9), "主 1.25"
         assert math.isclose(hp2 - e2.current_hp, 1.25 * ATK_EFF * Z, rel_tol=1e-9), (
-            "相邻同倍率 1.25（官方同一 #1——斗志已摘除待收，无 +25%）")
+            "相邻同倍率 1.25（官方同一 #1——斗志已摘除未实现，无 +25%）")
         assert math.isclose(eng.state.skill_points, 2.0), "3-1 耗点"
         assert math.isclose(_tb(eng).current_energy, 45.0)
         assert e1.toughness == 80 and e2.toughness == 90, "主 100-20、邻 100-10"
@@ -238,7 +227,7 @@ class TestUltimate:
 
     def test_auto_ult_deterministic_default(self, compiled):
         """自动路径确定性缺省 = 声明序首件 800208 单体模式（同 instance_variants
-        恒取变体 0 口径；模式选择策略待实测在案）."""
+        恒取变体 0 口径；模式选择策略待实测）."""
         eng = _make(compiled)
         assert eng._ult_action_of(_tb(eng)).action_id == "800208"
 
@@ -271,13 +260,13 @@ class TestEidolons:
         assert math.isclose(st.current_energy, 15.0), "同一次攻击只触发 1 次"
 
     def test_e2_absent_no_heal(self):
-        """E2 待收负向钉：战技命中后不回血（has_weakness 查询通道缺——全命中
+        """E2 未实现负向钉：战技命中后不回血（has_weakness 查询通道缺——全命中
         落地=对非物理弱点敌静默多回，宁缺勿假摘除）."""
         eng = _make(_compiled(eidolon=2))
         st = _tb(eng)
         st.current_hp = 100.0
         _cast(eng, "800202")
-        assert math.isclose(st.current_hp, 100.0), "E2 待收——不许无过滤回血（勘正⑤）"
+        assert math.isclose(st.current_hp, 100.0), "E2 未实现——不许无过滤回血（修正⑤）"
 
     def test_e3_skill_talent_lv12(self):
         """E3 联动：战技 lv12=1.375（1.375×794.78784×0.46125=504.0693504）；天赋
@@ -296,7 +285,7 @@ class TestEidolons:
             "行迹坚韧 0.1 字面值不随档")
 
     def test_e5_ult_basic_level_chain(self):
-        """E5 联动（含 E3）：普攻 lv7=1.1（缺省 6+1——勘正⑨）；终结技 lv12 →
+        """E5 联动（含 E3）：普攻 lv7=1.1（缺省 6+1——修正⑨）；终结技 lv12 →
         800208=4.8（4.8×794.78784×0.46125=1759.66027776）."""
         eng = _make(_compiled(eidolon=5))
         assert _tb(eng).actor.skill_levels == {
@@ -325,7 +314,7 @@ class TestEidolons:
         assert math.isclose(st.current_energy, 35.0), "蓄势 15 + 普攻 20（E1 域外）"
 
     def test_e4_and_fighting_will_absent(self):
-        """E4/斗志待收负向钉：击破后攻击已击破敌——暴击率恒 0.05（scoped 暴击通道
+        """E4/斗志未实现负向钉：击破后攻击已击破敌——暴击率恒 0.05（scoped 暴击通道
         缺，不许错模件在场）；战技/终结技命中后无任何斗志件（指定目标限定不可
         表达整件摘除——dmg_skill_dmg_boost 桶恒 0）."""
         eng = _make(_compiled(eidolon=4))
@@ -336,9 +325,9 @@ class TestEidolons:
         assert e1.broken
         _cast(eng, "800202")   # 攻击已击破敌
         assert math.isclose(eng.pipeline.effective_stats(st)["crit_rate"], 0.05, rel_tol=1e-9), (
-            "E4 待收——目标条件暴击通道缺，不许错模近似")
+            "E4 未实现——目标条件暴击通道缺，不许错模近似")
         assert "E4_CRIT_BROKEN" not in st.modifiers
-        assert "FIGHTING_WILL" not in st.modifiers, "斗志整件待收（勘正④）"
+        assert "FIGHTING_WILL" not in st.modifiers, "斗志整件未实现（修正④）"
         eff = eng.pipeline.effective_stats(st)
         assert math.isclose(eff["dmg_bonus"].get("skill_dmg_boost", 0.0), 0.0), (
             "战技类型桶恒 0——语义改写法不许留")
@@ -346,14 +335,13 @@ class TestEidolons:
 
 class TestTechnique:
     def test_pre_battle_heal(self):
-        """秘技不灭三振：进战全体各回自身 Max HP 15%（$target 逐目标——勘正⑥）。
+        """秘技不灭三振：进战全体各回自身 Max HP 15%（$target 逐目标——修正⑥）。
         开局满血口径（B-TR① 引擎补口——hp% 初始件角色旧布场残血病已修，起手
         current_hp=有效上限 1419.59664）→ 开拓者拟回 212.939496=0.15×1419.59664
         全转 excess（实回 0）；辅手满血拟回全转 excess=450——两目标 excess 不同
         基数即证非施放者比例."""
         c = _compiled(pre_battle=True)
-        eng = CombatEngine.from_compiled(c, mode=MODE_EXPECTED,
-                                         initial_energy_ratio=0.0, initial_sp=3)
+        eng = engine_from(c, initial_sp=3)
         events = []
         eng.bus.subscribe("on_hp_increase",
                           lambda et, payload, state: events.append(payload))

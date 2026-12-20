@@ -17,11 +17,7 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
-
+from tests._kit import cast, compile_build, dummy, engine_from, stage
 ATK = 446.292
 DMG_ZONE = 1.144          # 行迹虚数增伤（0.032+0.048+0.064）
 BE_TRACE = 0.373          # 行迹击破特攻（0.053×2+0.08×2+0.107）
@@ -57,12 +53,7 @@ def _build(*, eidolon: int = 0, pre_battle: bool = False):
     return build
 
 
-_STAGE = {"stage": {"stage_id": "s", "enemies": [
-    {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000, "def": 1000,
-     "max_toughness": 100, "weakness": ["imaginary"]},
-    {"actor_id": "e2", "name": "假人2", "hp": 1e9, "spd": 100, "atk": 1000, "def": 1000,
-     "max_toughness": 100, "weakness": ["imaginary"]}],
-    "termination": {"mode": "fixed_av", "max_action_value": 1500}}}
+_STAGE = stage(dummy(1, weakness=["imaginary"], name="假人"), dummy(2, weakness=["imaginary"]))
 
 _STAGE_1 = {"stage": {"stage_id": "s1", "enemies": [
     {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000, "def": 1000,
@@ -71,8 +62,7 @@ _STAGE_1 = {"stage": {"stage_id": "s1", "enemies": [
 
 
 def _compiled(*, eidolon: int = 0, pre_battle: bool = False, stage=None):
-    return compile_encounter(_build(eidolon=eidolon, pre_battle=pre_battle),
-                             stage or _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_build(eidolon=eidolon, pre_battle=pre_battle), stage or _STAGE)
 
 
 @pytest.fixture(scope="module")
@@ -81,8 +71,7 @@ def compiled():
 
 
 def _make(compiled, *, initial_sp: int = 3):
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED,
-                                     initial_energy_ratio=0.0, initial_sp=initial_sp)
+    eng = engine_from(compiled, initial_sp=initial_sp)
     eng.setup()
     return eng
 
@@ -94,18 +83,6 @@ def _tb(eng):
 def _remaining(eng, aid):
     return eng.scheduler._remaining[eng.scheduler._handles[aid]]
 
-
-def _cast(eng, owner, aid, *, target=None):
-    st = eng.state.actors[owner]
-    a = next(x for x in eng.actions_by_actor[owner] if x.action_id == aid)
-    tgt = target or eng.state.actors["e1"]
-    eng.decision.select_target = lambda actor_state, action_type, candidates, engine: (
-        tgt if tgt in candidates else (candidates[0] if candidates else None))
-    eng._execute_action(st, a)
-    eng.bus.emit("on_action", {
-        "actor": owner, "action_type": a.action_type, "action_id": aid,
-        "target_type": a.target_type, "target": tgt.actor.actor_id,
-        "actor_type": st.actor.actor_type}, eng.state)
 
 
 def _ult(eng):
@@ -123,7 +100,7 @@ class TestTrailblazerCompile:
         assert decls["_e1_used"]["max"] == 1
 
     def test_trace_panels(self, compiled):
-        """行迹百分比节点：BE +0.373 / 效果抵抗 +0.10 / 虚数增伤 +0.144（勘正⑨）."""
+        """行迹百分比节点：BE +0.373 / 效果抵抗 +0.10 / 虚数增伤 +0.144（修正⑨）."""
         eng = _make(compiled)
         eff = eng.pipeline.effective_stats(_tb(eng))
         assert math.isclose(eff["break_effect"], BE_TRACE, rel_tol=1e-9)
@@ -172,7 +149,7 @@ class TestSkill:
         st = _tb(eng)
         tgt = eng.state.actors["e1"]
         hp = tgt.current_hp
-        _cast(eng, "8006", "800602")
+        cast(eng, "8006", "800602")
         assert math.isclose(hp - tgt.current_hp, 5 * SKILL_HIT, rel_tol=1e-6), (
             "首段 + 4 弹射同倍率（lv10 #1=0.5）")
         assert math.isclose(tgt.toughness, 60.0, rel_tol=1e-9), (
@@ -192,7 +169,7 @@ class TestBreakChain:
         tgt.toughness = 15.0
         before = _remaining(eng, "e1")
         hp = tgt.current_hp
-        _cast(eng, "8006", "800602")
+        cast(eng, "8006", "800602")
         assert tgt.broken, "首段 20 削韧击破"
         assert math.isclose(_remaining(eng, "e1") - before, 8500.0, rel_tol=1e-9), (
             "虚数禁锢 0.55（+5500）+ 剧院之帽 0.3（+3000）独立相加")
@@ -202,7 +179,7 @@ class TestBreakChain:
         assert math.isclose(hp - tgt.current_hp, chain, rel_tol=1e-6), (
             "首段直伤 117.75 + 击破 4727.34 + 4×(弹射直伤 130.83 + 超击破 3309.14) = 18604.95")
         hp2 = tgt.current_hp
-        _cast(eng, "ally", "ally_basic")
+        cast(eng, "ally", "ally_basic")
         assert math.isclose(hp2 - tgt.current_hp, ALLY_SB, rel_tol=1e-6), (
             "辅手直伤 768.75（已击破 1.0）+ 光环超击破 5142.71（BE 0.3×转化 1.4×增伤 1.5）= 5911.46")
 
@@ -224,21 +201,21 @@ class TestEidolons:
     def test_e1_first_skill_refund(self):
         """E1 您的最佳观众席：首次战技净耗 0（耗 1 返 1，_e1_used 闩）；第二次不返."""
         eng = _make(_compiled(eidolon=1))
-        _cast(eng, "8006", "800602")
+        cast(eng, "8006", "800602")
         assert math.isclose(eng.state.skill_points, 3.0), "首次战技耗 1 + 返 1 = 净 0"
         assert math.isclose(_tb(eng).resources["_e1_used"], 1.0)
-        _cast(eng, "8006", "800602")
+        cast(eng, "8006", "800602")
         assert math.isclose(eng.state.skill_points, 2.0), "闩已落——第二次只耗不返"
 
     def test_e2_err(self):
-        """E2 越狱的跨洋彩虹：开战 ERR +25%（energy_regen 1.0→1.25，勘正②键名）；
+        """E2 越狱的跨洋彩虹：开战 ERR +25%（energy_regen 1.0→1.25，修正②键名）；
         普攻回能 20×1.25 = 25."""
         eng = _make(_compiled(eidolon=2))
         st = _tb(eng)
         assert "E2_ERR" in st.modifiers
         assert math.isclose(eng.pipeline.effective_stats(st)["energy_regen"],
                             1.25, rel_tol=1e-9)
-        _cast(eng, "8006", "800601")
+        cast(eng, "8006", "800601")
         assert math.isclose(st.current_energy, 25.0, rel_tol=1e-9)
 
     def test_e3_skill_lv12_and_talent_lv12(self):
@@ -248,12 +225,12 @@ class TestEidolons:
         st = _tb(eng)
         tgt = eng.state.actors["e1"]
         hp = tgt.current_hp
-        _cast(eng, "8006", "800602")
+        cast(eng, "8006", "800602")
         assert math.isclose(hp - tgt.current_hp, 5 * SKILL_HIT_LV12, rel_tol=1e-6)
         assert math.isclose(tgt.toughness, 60.0, rel_tol=1e-9)
         st.current_energy = 0.0
         tgt.toughness = 15.0
-        _cast(eng, "8006", "800602")
+        cast(eng, "8006", "800602")
         assert math.isclose(st.current_energy, 30 * 1.25 + 11 * 1.25, rel_tol=1e-9), (
             "战技 30×1.25 + 天赋 lv12 11×1.25 = 51.25——等级轨联动取档")
 
@@ -274,7 +251,7 @@ class TestEidolons:
 
     def test_e5_ult_lv12_and_basic_lv7(self):
         """E5 包庇旧节拍的诗：伴舞 BE 实取 lv12 档 0.33（开拓者 0.703）；
-        普攻 6+1=7 档在表内（1.1——勘正⑪非钳表尾），单段 259.044."""
+        普攻 6+1=7 档在表内（1.1——修正⑪非钳表尾），单段 259.044."""
         eng = _make(_compiled(eidolon=5))
         st = _tb(eng)
         _ult(eng)
@@ -282,7 +259,7 @@ class TestEidolons:
                             BE_TRACE + 0.33, rel_tol=1e-9), "param(800603,3) lv12 = 0.33"
         tgt = eng.state.actors["e1"]
         hp = tgt.current_hp
-        _cast(eng, "8006", "800601")
+        cast(eng, "8006", "800601")
         assert math.isclose(hp - tgt.current_hp, BASIC_HIT_LV7, rel_tol=1e-6)
 
     def test_e6_six_bounces(self):
@@ -291,6 +268,6 @@ class TestEidolons:
         eng = _make(_compiled(eidolon=6))
         tgt = eng.state.actors["e1"]
         hp = tgt.current_hp
-        _cast(eng, "8006", "800602")
+        cast(eng, "8006", "800602")
         assert math.isclose(hp - tgt.current_hp, 7 * SKILL_HIT_LV12, rel_tol=1e-6)
         assert math.isclose(tgt.toughness, 50.0, rel_tol=1e-9)

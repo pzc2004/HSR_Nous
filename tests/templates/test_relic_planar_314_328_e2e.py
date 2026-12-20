@@ -1,7 +1,7 @@
 """位面饰品遗器族（314-328）e2e：staging→机制库验收批.
 
 15 套验收 fixture（data/library/relics/）→ 编译 → 2pc 面板与行为断言
-（手算对轴）；勘正条目见各 fixture 头注。本族全是位面饰品——**只有 2pc、无 4pc**
+（手算对轴）；修正条目见各 fixture 头注。本族全是位面饰品——**只有 2pc、无 4pc**
 （官方 desc 单条 + properties 单组，4pc 槽恒空）：「2 件/4 件分例」= 2 件触发 2pc、
 4 件无增量（面板/行为与 2 件全等）。
 
@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import math
 
-import pytest
 
 from hsr_nous.sim.compile import compile_encounter
 from hsr_nous.sim.engine import CombatEngine
@@ -203,7 +202,7 @@ class TestSet315:
 # ---------------------------------------------------------------------------
 class TestSet316:
     def test_2pc_spd_and_fire_weak_be(self):
-        """2 件：spd 100×1.06=106；件 B 已收编（2026-10-12——has_weakness 通道①）：
+        """2 件：spd 100×1.06=106；件 B 已落地（2026-10-12——has_weakness 通道①）：
         装备者击中有火弱点目标 → 击破特攻 +40% 1 回合."""
         eng = _make(_build([_inline_member("w", "316", 2)]))
         assert math.isclose(_eff(eng, "w")["spd"], 106.0, rel_tol=1e-9)
@@ -413,8 +412,8 @@ class TestSet321:
 # ---------------------------------------------------------------------------
 class TestSet322:
     def test_2pc_atk_only(self):
-        """2 件：atk 1000×1.12=1120；DoT 阈值档待收（桶通道已随快照切分落地，条件光环阈值档形态
-        待过堂）——高攻装备员亦不挂任何 DoT 件."""
+        """2 件：atk 1000×1.12=1120；DoT 阈值档未实现（桶通道已随快照切分落地，条件光环阈值档形态
+        待复核）——高攻装备员亦不挂任何 DoT 件."""
         eng = _make(_build([_inline_member("w", "322", 2, atk=4000)]))
         assert math.isclose(_eff(eng, "w")["atk"], 4000 * 1.12, rel_tol=1e-9)
         assert "SET_322_2PC_DOT_DMG_T1" not in _mods(eng, "w")

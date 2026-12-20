@@ -1,7 +1,7 @@
 """寒鸦 1215 模板端到端对轴（验收型批·组3）：真模板 YAML → 编译 → 承负全链/
 计数回点消散/罚恶真伤/终结技/星魂 → 手算全等.
 
-过堂勘正三件（fixture 头注同录）：Netherworld on_kill 目标写反死钩 /
+复核修正三件（fixture 头注同录）：Netherworld on_kill 目标写反死钩 /
 速度基数 stat_of 跨人翻案 / 计数三钩主目标带标收紧。
 
 口径常数：寒鸦白值 atk/spd 待模板（spd 110）；辅手 atk 1500、spd 90。
@@ -14,11 +14,7 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
-
+from tests._kit import compile_build, dummy, engine_from, stage
 ALLY_ATK = 1500.0
 HY_SPD = 110.0
 Z = 0.5 * 0.9 * 1.025
@@ -42,22 +38,16 @@ def _build(*, eidolon: int = 0, pre_battle: list | None = None):
     return {"build": b}
 
 
-_STAGE = {"stage": {"stage_id": "s", "enemies": [
-    {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000,
-     "max_toughness": 9999, "weakness": ["physical"]},
-    {"actor_id": "e2", "name": "假人二", "hp": 1e9, "spd": 100, "atk": 1000,
-     "max_toughness": 9999, "weakness": ["physical"]}],
-    "termination": {"mode": "fixed_av", "max_action_value": 1500}}}
+_STAGE = stage(dummy(1, def_=0, max_toughness=9999, weakness=["physical"], name="假人"), dummy(2, def_=0, max_toughness=9999, weakness=["physical"], name="假人二"))
 
 
 @pytest.fixture(scope="module")
 def compiled():
-    return compile_encounter(_build(), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_build(), _STAGE)
 
 
 def _make(compiled):
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED,
-                                     initial_energy_ratio=0.0, initial_sp=3)
+    eng = engine_from(compiled, initial_sp=3)
     eng.setup()
     return eng
 
@@ -111,11 +101,11 @@ class TestBurden:
         _cast_hy(eng, "121502", "e2")
         assert "HANYA_BURDEN" not in e1.modifiers, "后写覆盖：旧标摘除"
         assert "HANYA_BURDEN" in e2.modifiers
-        assert math.isclose(hy.resources["_burden_a"], 0.0), "新标新计数（归零读在案）"
+        assert math.isclose(hy.resources["_burden_a"], 0.0), "新标新计数（归零读）"
 
     def test_count_chain_and_dispel(self, compiled):
         """计数链：主目标无标不计 → 带标 +1 → 满 2 回 1 SP+A 归零 B+1+誊录官+回 2 能
-        → 再满 2 自动消散（快照 +1 双钩在案）."""
+        → 再满 2 自动消散（快照 +1 双钩）."""
         eng = _make(compiled)
         hy = _hy(eng)
         ally = eng.state.actors["ally"]
@@ -177,7 +167,7 @@ class TestUltimate:
 
 class TestTraces:
     def test_netherworld_kill_sp(self, compiled):
-        """Netherworld：带标敌被杀回 1 SP（目标=怪物——draft != monster 死钩已勘正）."""
+        """Netherworld：带标敌被杀回 1 SP（目标=怪物——draft != monster 死钩已修正）."""
         eng = _make(compiled)
         _cast_hy(eng, "121502", "e1")
         sp0 = eng.state.skill_points
@@ -189,8 +179,7 @@ class TestTraces:
 class TestEidolons:
     def test_e1_kill_advance_latch(self):
         """E1：持十王敕令队友击杀→寒鸦拉条 15%（每回合闩）."""
-        eng = _make(compile_encounter(_build(eidolon=1), _STAGE,
-                                      template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(eidolon=1), _STAGE))
         hy = _hy(eng)
         ally = eng.state.actors["ally"]
         from hsr_nous.sim.state import Modifier as _M
@@ -207,8 +196,7 @@ class TestEidolons:
 
     def test_e2_skill_spd(self):
         """E2：施放战技后 SPD+20% 1 回合."""
-        eng = _make(compile_encounter(_build(eidolon=2), _STAGE,
-                                      template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(eidolon=2), _STAGE))
         hy = _hy(eng)
         spd0 = eng.pipeline.effective_stats(hy)["spd"]
         _cast_hy(eng, "121502", "e1")
@@ -217,8 +205,7 @@ class TestEidolons:
 
     def test_e6_extra_true_dmg(self):
         """E6：罚恶额外真伤 0.1×原伤（与基础 0.3 并发）."""
-        eng = _make(compile_encounter(_build(eidolon=6), _STAGE,
-                                      template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(eidolon=6), _STAGE))
         ally = eng.state.actors["ally"]
         e1 = eng.state.actors["e1"]
         _cast_hy(eng, "121502", "e1")
@@ -233,9 +220,7 @@ class TestEidolons:
 class TestTechnique:
     def test_tech_burden(self):
         """秘技：开战随机 1 敌挂承负 + 计数归零 + 闩置 1."""
-        eng = _make(compile_encounter(
-            _build(pre_battle=[{"actor_id": "1215", "technique": "121507"}]),
-            _STAGE, template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(pre_battle=[{"actor_id": "1215", "technique": "121507"}]), _STAGE))
         hy = _hy(eng)
         e1, e2 = eng.state.actors["e1"], eng.state.actors["e2"]
         marked = ("HANYA_BURDEN" in e1.modifiers) or ("HANYA_BURDEN" in e2.modifiers)

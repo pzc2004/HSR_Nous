@@ -1,8 +1,8 @@
 """开拓者•存护 8004 模板端到端对轴（验收型批）：真模板 YAML → 编译 → 灼热意志叠层/
 换技能互斥/天赋盾/减伤+嘲讽/A2·A4·A6/星魂全链 → 手算全等.
 
-过堂十二件（fixture 头注同录）：星魂幻名六连 / forced_taunt 收编 / dmg_dmg_reduction
-双件收编 / 削韧三方对轴收编 / 行迹属性收编 / $self.def_ / shield param 随档 /
+复核十二件（fixture 头注同录）：星魂幻名六连 / forced_taunt 落地 / dmg_dmg_reduction
+双件落地 / 削韧三方对轴落地 / 行迹属性落地 / $self.def_ / shield param 随档 /
 E5 cap10 误读 / 灼热意志幻名 / modifier_type·damage_type / resource_gain 压缩 /
 available_if res_ 平铺误拼。
 
@@ -18,17 +18,13 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
-
+from tests._kit import cast, compile_build, dummy, engine_from, stage
 TB_ATK = 601.524
 TB_DEF = 606.375
 TB_HP = 1241.8560000000002
-EFF_ATK = TB_ATK * 1.18          # 行迹 atk_pct 0.18 收编
-EFF_DEF = TB_DEF * 1.35          # 行迹 def_pct 0.35 收编
-EFF_HP = TB_HP * 1.10            # 行迹 hp_pct 0.10 收编
+EFF_ATK = TB_ATK * 1.18          # 行迹 atk_pct 0.18 落地
+EFF_DEF = TB_DEF * 1.35          # 行迹 def_pct 0.35 落地
+EFF_HP = TB_HP * 1.10            # 行迹 hp_pct 0.10 落地
 Z = 0.5 * 0.9 * (1 + 0.05 * 0.5)           # 攻击侧：防御区×未击破×期望暴击（抗性 1.0）
 SHIELD10 = 0.06 * EFF_DEF + 80.0           # 天赋盾 lv10 = 6% DEF + 80
 
@@ -51,17 +47,11 @@ def _build(*, eidolon: int = 0, pre_battle: bool = False):
     return build
 
 
-_STAGE = {"stage": {"stage_id": "s", "enemies": [
-    {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000, "def": 1000,
-     "max_toughness": 9999, "weakness": ["fire"]},
-    {"actor_id": "e2", "name": "假人二", "hp": 1e9, "spd": 100, "atk": 1000, "def": 1000,
-     "max_toughness": 9999, "weakness": ["fire"]}],
-    "termination": {"mode": "fixed_av", "max_action_value": 1500}}}
+_STAGE = stage(dummy(1, max_toughness=9999, weakness=["fire"], name="假人"), dummy(2, max_toughness=9999, weakness=["fire"], name="假人二"))
 
 
 def _compiled(*, eidolon: int = 0, pre_battle: bool = False):
-    return compile_encounter(_build(eidolon=eidolon, pre_battle=pre_battle), _STAGE,
-                             template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_build(eidolon=eidolon, pre_battle=pre_battle), _STAGE)
 
 
 @pytest.fixture(scope="module")
@@ -70,8 +60,7 @@ def compiled():
 
 
 def _make(compiled, *, initial_sp: int = 4):
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED,
-                                     initial_energy_ratio=0.0, initial_sp=initial_sp)
+    eng = engine_from(compiled, initial_sp=initial_sp)
     eng.setup()
     return eng
 
@@ -83,18 +72,6 @@ def _tb(eng):
 def _act(eng, aid):
     return next(x for x in eng.actions_by_actor["8004"] if x.action_id == aid)
 
-
-def _cast(eng, owner, aid, *, target=None):
-    st = eng.state.actors[owner]
-    a = next(x for x in eng.actions_by_actor[owner] if x.action_id == aid)
-    tgt = target or eng.state.actors["e1"]
-    eng.decision.select_target = lambda actor_state, action_type, candidates, engine: (
-        tgt if tgt in candidates else (candidates[0] if candidates else None))
-    eng._execute_action(st, a)
-    eng.bus.emit("on_action", {
-        "actor": owner, "action_type": a.action_type, "action_id": aid,
-        "target_type": a.target_type, "target": tgt.actor.actor_id,
-        "actor_type": st.actor.actor_type}, eng.state)
 
 
 def _ult(eng):
@@ -124,7 +101,7 @@ class TestTrailblazerCompile:
                       "memosprite_skill": 6, "memosprite_talent": 6}
 
     def test_trace_stat_panel(self, compiled):
-        """行迹属性收编（勘正⑤）：atk×1.18 / def×1.35 / hp×1.10."""
+        """行迹属性落地（修正⑤）：atk×1.18 / def×1.35 / hp×1.10."""
         eng = _make(compiled)
         eff = eng.pipeline.effective_stats(_tb(eng))
         assert math.isclose(eff["atk"], EFF_ATK, rel_tol=1e-9)
@@ -141,7 +118,7 @@ class TestBasicAndStacks:
         e1 = eng.state.actors["e1"]
         sp0 = eng.state.skill_points
         hp1 = e1.current_hp
-        _cast(eng, "8004", "800401")
+        cast(eng, "8004", "800401")
         assert math.isclose(hp1 - e1.current_hp, 1.0 * EFF_ATK * Z, rel_tol=1e-9)
         assert math.isclose(st.resources["magma_will"], 1.0)
         assert math.isclose(st.current_energy, 20.0)
@@ -152,7 +129,7 @@ class TestBasicAndStacks:
         eng = _make(compiled)
         st = _tb(eng)
         for _ in range(4):
-            _cast(eng, "8004", "800401")
+            cast(eng, "8004", "800401")
         assert math.isclose(st.resources["magma_will"], 4.0)
         assert eng._available_if_ok(st, _act(eng, "800401")) is False
         assert eng._available_if_ok(st, _act(eng, "800408")) is True
@@ -168,7 +145,7 @@ class TestEnhancedBasic:
         st.current_hp = 100.0
         e1, e2 = eng.state.actors["e1"], eng.state.actors["e2"]
         hp1, hp2 = e1.current_hp, e2.current_hp
-        _cast(eng, "8004", "800408", target=e1)
+        cast(eng, "8004", "800408", target=e1)
         assert math.isclose(hp1 - e1.current_hp, 1.35 * EFF_ATK * Z, rel_tol=1e-9), "主目标"
         assert math.isclose(hp2 - e2.current_hp, 0.54 * EFF_ATK * Z, rel_tol=1e-9), "相邻"
         assert math.isclose(st.resources["magma_will"], 0.0), "耗 4 层"
@@ -183,13 +160,13 @@ class TestEnhancedBasic:
 
 class TestSkill:
     def test_dr_taunt_stack_sp(self, compiled):
-        """战技：耗 1 点/回能 30/+1 层；自体减伤 50%（dmg_dmg_reduction 收编）+
+        """战技：耗 1 点/回能 30/+1 层；自体减伤 50%（dmg_dmg_reduction 落地）+
         A2 全队 15%（乘算折叠 0.575）；嘲讽双假人 forced_taunt."""
         eng = _make(compiled)
         st = _tb(eng)
         ally = eng.state.actors["ally"]
         sp0 = eng.state.skill_points
-        _cast(eng, "8004", "800402")
+        cast(eng, "8004", "800402")
         assert math.isclose(eng.state.skill_points, sp0 - 1.0)
         assert math.isclose(st.current_energy, 30.0)
         assert math.isclose(st.resources["magma_will"], 1.0)
@@ -209,7 +186,7 @@ class TestSkill:
         减伤 → 天赋盾先吸 129.116375、溢出扣血."""
         eng = _make(compiled)
         st = _tb(eng)
-        _cast(eng, "8004", "800402")   # 减伤+A2+嘲讽+天赋盾 129.116375
+        cast(eng, "8004", "800402")   # 减伤+A2+嘲讽+天赋盾 129.116375
         from hsr_nous.sim_schema.action import Action
         eng.actions_by_actor = {**eng.actions_by_actor, "e1": [Action(
             action_id="e_hit", name="重击", action_type="basic", target_type="single",
@@ -242,7 +219,7 @@ class TestUltimate:
         assert eng._available_if_ok(st, _act(eng, "800401")) is False
         st.resources["magma_will"] = 0.0
         hp1 = e1.current_hp
-        _cast(eng, "8004", "800408", target=e1)
+        cast(eng, "8004", "800408", target=e1)
         assert math.isclose(hp1 - e1.current_hp, 1.35 * EFF_ATK * Z, rel_tol=1e-9)
         assert math.isclose(st.resources["magma_will"], 0.0), "免费强化不耗层"
         assert math.isclose(st.resources["_eb_free"], 0.0), "闩已清"
@@ -261,12 +238,12 @@ class TestTalent:
         assert math.isclose(st.resources["magma_will"], 8.0), "8 层封顶"
 
     def test_shield_refresh_not_stacked(self, compiled):
-        """护盾整换不叠（引擎现状口径 + KQM 'Shields do not stack' 同向——待收①在案）：
+        """护盾整换不叠（引擎现状口径 + KQM 'Shields do not stack' 同向——未实现①）：
         两次动作后盾池仍单实例、值为新烘."""
         eng = _make(compiled)
         st = _tb(eng)
-        _cast(eng, "8004", "800401")
-        _cast(eng, "8004", "800401")
+        cast(eng, "8004", "800401")
+        cast(eng, "8004", "800401")
         own = [s for s in st.shields if s.shield_id == "TB_FIRE_TALENT_SHIELD"]
         assert len(own) == 1 and math.isclose(own[0].remaining, SHIELD10, rel_tol=1e-9)
 
@@ -279,7 +256,7 @@ class TestTraceA6:
         st = _tb(eng)
         eng.bus.emit("on_turn_start", {"actor": "8004"}, eng.state)
         assert "TB_A6_ATK" not in st.modifiers, "无盾不触发"
-        _cast(eng, "8004", "800401")   # 天赋盾上身
+        cast(eng, "8004", "800401")   # 天赋盾上身
         eng.bus.emit("on_turn_start", {"actor": "8004"}, eng.state)
         assert "TB_A6_ATK" in st.modifiers
         assert math.isclose(eng.pipeline.effective_stats(st)["atk"],
@@ -302,26 +279,26 @@ class TestTechnique:
 class TestEidolons:
     def test_e1_additional_def_damage(self):
         """E1 大地芯髓的鸣动：普攻追加 25% DEF / 强化普攻追加 50% DEF 火伤
-        （category additional + $self.def_ 勘正实证）；强化段只打主目标."""
+        （category additional + $self.def_ 修正实证）；强化段只打主目标."""
         eng = _make(_compiled(eidolon=1))
         st = _tb(eng)
         e1, e2 = eng.state.actors["e1"], eng.state.actors["e2"]
         hp1 = e1.current_hp
-        _cast(eng, "8004", "800401")
+        cast(eng, "8004", "800401")
         assert math.isclose(hp1 - e1.current_hp,
                             (1.0 * EFF_ATK + 0.25 * EFF_DEF) * Z, rel_tol=1e-9)
         st.resources["magma_will"] = 4.0
         hp1, hp2 = e1.current_hp, e2.current_hp
-        _cast(eng, "8004", "800408", target=e1)
+        cast(eng, "8004", "800408", target=e1)
         assert math.isclose(hp1 - e1.current_hp,
                             (1.35 * EFF_ATK + 0.5 * EFF_DEF) * Z, rel_tol=1e-9), "主目标双段"
         assert math.isclose(hp2 - e2.current_hp, 0.54 * EFF_ATK * Z, rel_tol=1e-9), (
             "相邻不吃 E1 追加段")
 
     def test_e2_second_shield_layer(self):
-        """E2 古老寒铁的坚守：天赋盾外第二盾层 = 2% DEF + 27（独立分层建模在案）."""
+        """E2 古老寒铁的坚守：天赋盾外第二盾层 = 2% DEF + 27（独立分层建模）."""
         eng = _make(_compiled(eidolon=2))
-        _cast(eng, "8004", "800401")
+        cast(eng, "8004", "800401")
         ally = eng.state.actors["ally"]
         pool = {s.shield_id: s.remaining for s in ally.shields}
         assert math.isclose(pool["TB_FIRE_TALENT_SHIELD"], SHIELD10, rel_tol=1e-9)
@@ -332,7 +309,7 @@ class TestEidolons:
         自体减伤 lv12 = 52%."""
         eng = _make(_compiled(eidolon=3))
         st = _tb(eng)
-        _cast(eng, "8004", "800402")
+        cast(eng, "8004", "800402")
         assert math.isclose(st.shields[0].remaining, 0.064 * EFF_DEF + 89.0, rel_tol=1e-9)
         assert math.isclose(st.modifiers["TB_FIRE_SKILL_DR"].stat_effects["dmg_dmg_reduction"],
                             0.52, rel_tol=1e-9)
@@ -345,13 +322,13 @@ class TestEidolons:
         assert eng._available_if_ok(st, _act(eng, "800408")) is True
 
     def test_e5_ult_lv12_basic_lv7(self):
-        """E5：终结技 lv12 = 110% ATK + 165% DEF；普攻 lv7 = 110%（cap10 官方语义在案；
+        """E5：终结技 lv12 = 110% ATK + 165% DEF；普攻 lv7 = 110%（cap10 官方语义；
         eidolon=5 含 E1 → 普攻带 25% DEF 追加段）."""
         eng = _make(_compiled(eidolon=5))
         st = _tb(eng)
         e1 = eng.state.actors["e1"]
         hp1 = e1.current_hp
-        _cast(eng, "8004", "800401")
+        cast(eng, "8004", "800401")
         assert math.isclose(hp1 - e1.current_hp,
                             (1.1 * EFF_ATK + 0.25 * EFF_DEF) * Z, rel_tol=1e-9), "普攻 lv7+E1"
         hp1 = e1.current_hp
@@ -365,7 +342,7 @@ class TestEidolons:
         eng = _make(_compiled(eidolon=6))
         st = _tb(eng)
         e1 = eng.state.actors["e1"]
-        _cast(eng, "8004", "800408", target=e1)   # E4 开战 4 层 → 首次强化
+        cast(eng, "8004", "800408", target=e1)   # E4 开战 4 层 → 首次强化
         assert math.isclose(st.modifiers["TB_E6_STACKS"].stacks, 1.0)
         assert math.isclose(eng.pipeline.effective_stats(st)["def_"],
                             TB_DEF * (1.35 + 0.1), rel_tol=1e-9)
@@ -374,8 +351,8 @@ class TestEidolons:
         assert math.isclose(eng.pipeline.effective_stats(st)["def_"],
                             TB_DEF * (1.35 + 0.2), rel_tol=1e-9)
         st.resources["magma_will"] = 8.0
-        _cast(eng, "8004", "800408", target=e1)
-        _cast(eng, "8004", "800408", target=e1)
+        cast(eng, "8004", "800408", target=e1)
+        cast(eng, "8004", "800408", target=e1)
         assert math.isclose(st.modifiers["TB_E6_STACKS"].stacks, 3.0), "3 层封顶"
         assert math.isclose(eng.pipeline.effective_stats(st)["def_"],
                             TB_DEF * (1.35 + 0.3), rel_tol=1e-9)

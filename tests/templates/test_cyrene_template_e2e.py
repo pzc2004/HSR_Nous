@@ -23,15 +23,12 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.policy_api import legal_action_set
 from hsr_nous.sim.state import Modifier
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
+from tests._kit import compile_build, dummy, engine_from, stage, stats
 
 CYRENE_HP = 1397.088 * 1.1              # 1536.7968（行迹 hp_pct 0.1）
-CYRENE_HP_FULL = 1397.088 * 1.34        # 1872.09792（+德谬歌 24%——1141503 lv6 #1，忆灵槽勘正后）
+CYRENE_HP_FULL = 1397.088 * 1.34        # 1872.09792（+德谬歌 24%——1141503 lv6 #1，忆灵槽修正后）
 DEM_HP = CYRENE_HP_FULL                 # 1872.09792（R-CY1 收口 2026-09-23：白值×(1+HP_P%) 活同步
                                           # = 白值 1397.088×(1+0.1 行迹镜像+0.24 DEM_MAXHP lv6)——
                                           # 旧「定格 1536.7968×1.24」快照口径作废）
@@ -71,20 +68,16 @@ def _build(*, pre_battle=None):
 
 
 def _stage():
-    return {"stage": {"stage_id": "s", "enemies": [
-        {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000,
-         "max_toughness": 9999, "weakness": ["ice"]}],
-        "termination": {"mode": "fixed_av", "max_action_value": 1500}}}
+    return stage(dummy(1, def_=0, max_toughness=9999, weakness=["ice"], name="假人"))
 
 
 @pytest.fixture(scope="module")
 def compiled():
-    return compile_encounter(_build(), _stage(), template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_build(), _stage())
 
 
 def _make(compiled, *, initial_sp=10):
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED,
-                                     initial_energy_ratio=0.0, initial_sp=initial_sp)
+    eng = engine_from(compiled, initial_sp=initial_sp)
     eng.setup()
     return eng
 
@@ -188,9 +181,7 @@ class TestBattleStart:
             {"character_template": "1415", "level": 80},
         ] + allies, "policy": {"name": "p", "action_rules": [
             {"condition": "true", "action": "basic", "priority": 0}]}}}
-        eng = CombatEngine.from_compiled(
-            compile_encounter(build, _stage(), template_roots=TEST_TEMPLATE_ROOTS),
-            mode=MODE_EXPECTED, initial_energy_ratio=0.0, initial_sp=10)
+        eng = engine_from(compile_build(build, _stage()), initial_sp=10)
         eng.setup()
         cyr = _cyr(eng)
         assert eng._count_team_group(path="remembrance", group="faction:chrysos_heir") == 3.0, (
@@ -202,9 +193,7 @@ class TestBattleStart:
             {"character_template": "1415", "level": 80},
         ] + allies, "policy": {"name": "p", "action_rules": [
             {"condition": "true", "action": "basic", "priority": 0}]}}}
-        eng2 = CombatEngine.from_compiled(
-            compile_encounter(build2, _stage(), template_roots=TEST_TEMPLATE_ROOTS),
-            mode=MODE_EXPECTED, initial_energy_ratio=0.0, initial_sp=10)
+        eng2 = engine_from(compile_build(build2, _stage()), initial_sp=10)
         eng2.setup()
         assert math.isclose(_cyr(eng2).resources["recollection"], 2.0), (
             "对照组：非「记忆」非黄金裔不计入（除昔涟 N=1 → +2）")
@@ -344,7 +333,7 @@ class TestUltimateChain:
         _ult(eng)
         # 追忆：门槛 24 激活、实扣 12（非遐蝶全扣族）；+1 = 队友被激活的终结技=真实施放，
         # 消耗其持有【未来】回产 1 点（141504"take action"——on_action 全量含终结技，
-        # 与同句"昔涟行动后重授未来含终结技"同裁；含不含终结技 待实测在案）
+        # 与同句"昔涟行动后重授未来含终结技"同裁；含不含终结技 待实测）
         assert math.isclose(cyr.resources["recollection"], 13.0)
         # 德谬歌布场：白值 1397.088×(1+行迹 0.1 镜像+双方 24%（lv6）)=1872.09792
         #（R-CY1 收口 2026-09-23——白值×(1+HP_P%) 活同步，非召唤定格）
@@ -352,7 +341,7 @@ class TestUltimateChain:
         assert dem.alive
         assert math.isclose(eng.pipeline.effective_stats(dem)["hp"], DEM_HP, rel_tol=1e-9)
         assert math.isclose(eng.pipeline.effective_stats(cyr)["hp"], CYRENE_HP_FULL, rel_tol=1e-9)
-        # 召唤驱散全队控制 + 昔涟驱散自身非 buff 件（施放瞬间读法在案）
+        # 召唤驱散全队控制 + 昔涟驱散自身非 buff 件（施放瞬间读法）
         assert "FRZ" not in ally.modifiers, "1141505：被召唤时驱散全队控制类"
         assert "SHRED" not in cyr.modifiers, "141504：开大驱散自身全部负面"
         # activate_ultimate：0 能队友终结技照放（不耗能量）、编入 on_ultimate 广播
@@ -362,7 +351,7 @@ class TestUltimateChain:
         assert math.isclose(e1_hp0 - e1.current_hp, ally_ult_dmg, rel_tol=1e-6), (
             "首开无结界——队友大只结算自身伤害（真伤后续才挂）")
         assert math.isclose(ally.current_energy, 5.0), (
-            "不扣开大成本——只有终结技自身回能 5（v1 白嫖口径在案）")
+            "不扣开大成本——只有终结技自身回能 5（v1 白嫖口径）")
         # 涟漪态：标记 + 双方暴击 50%（德谬歌经继承快照）+ 结界转永续
         assert cyr.state_config is not None and cyr.state_config.state == "ripples"
         assert math.isclose(eng.pipeline.effective_stats(cyr)["crit_rate"], 0.55)
@@ -488,7 +477,7 @@ class TestStoryAutoMinuet:
         assert math.isclose(dem.resources["story"], 0.0), "Story 满 3 全耗"
         main = 0.6 * DEM_HP * TEAM * CRIT_RIP * DEF_RES * 1.0 * UNBROKEN
         assert math.isclose(hp0 - e1.current_hp, main * 2 * 1.24, rel_tol=1e-6), (
-            "自动施放 Minuet（额外回合+自动施放压缩为插入施放，在案）——主段+追加段全量")
+            "自动施放 Minuet（额外回合+自动施放压缩为插入施放）——主段+追加段全量")
 
 
 class TestOdePartial:
@@ -506,9 +495,7 @@ class TestOdePartial:
         build = {"build": {"team": [{"character_template": "1415", "level": 80}] + allies,
                            "policy": {"name": "p", "action_rules": [
                                {"condition": "true", "action": "basic", "priority": 0}]}}}
-        eng = CombatEngine.from_compiled(
-            compile_encounter(build, _stage(), template_roots=TEST_TEMPLATE_ROOTS),
-            mode=MODE_EXPECTED, initial_energy_ratio=0.0, initial_sp=10)
+        eng = engine_from(compile_build(build, _stage()), initial_sp=10)
         eng.setup()
         eng._gain_resource(eng.state.actors["1415"], "recollection", 18.0, source_id="ally")
         _ult(eng)
@@ -522,7 +509,7 @@ class TestOdePartial:
         _cast(eng, "1415_dem", "1141502", target="ally")
         mod = ally.modifiers["CYRENE_ODE_GENERIC"]
         assert math.isclose(mod.stat_effects["all_dmg"], 0.4) and mod.duration == 2, (
-            "泛用档：非黄金裔 +40% 增伤 2 回合（1141502 lv6 #2/#3——忆灵槽勘正后）")
+            "泛用档：非黄金裔 +40% 增伤 2 回合（1141502 lv6 #2/#3——忆灵槽修正后）")
 
     def test_ode_to_sky_cast_level(self):
         eng = self._ode_build_eng()
@@ -538,17 +525,17 @@ class TestOdePartial:
         _cast(eng, "1415_dem", "1141502", target="1413")
         assert "CYRENE_ODE_TIME" in eng.state.actors["1413"].modifiers, (
             "1141524：整战斗标记（忆质+1 已收——真模板对轴见 TestOdeRealTemplates；"
-            "光环暴伤半件待收；stub 队长夜不在场增伤件 no-op）")
+            "光环暴伤半件未实现；stub 队长夜不在场增伤件 no-op）")
         _cast(eng, "1415_dem", "1141502", target="1407")
         assert "CYRENE_ODE_LIFE_DEATH" in eng.state.actors["1407"].modifiers, (
-            "1141517：整件待收仅挂标记（新蕊溢出上限需 16.2 max_override——非跨 actor 写通道）")
+            "1141517：整件未实现仅挂标记（新蕊溢出上限需 16.2 max_override——非跨 actor 写通道）")
 
 
 class TestOdeRealTemplates:
     """Ode 本队三件正主对轴：昔涟 + 真 1409/1413（跨 actor 写通道三实例）。
 
     队伍序 1409/1413 前于 1415——1141519"同次施放先加账后消耗"依赖 1409 治疗 hook
-    注册序先于 1415 消耗 hook（模板注在案，§23.11 trigger_order 为显式闸）。
+    注册序先于 1415 消耗 hook（模板注，§23.11 trigger_order 为显式闸）。
     """
 
     def _real_eng(self):
@@ -558,9 +545,7 @@ class TestOdeRealTemplates:
             {"character_template": "1415", "level": 80},
         ], "policy": {"name": "p", "action_rules": [
             {"condition": "true", "action": "basic", "priority": 0}]}}}
-        eng = CombatEngine.from_compiled(
-            compile_encounter(build, _stage(), template_roots=TEST_TEMPLATE_ROOTS),
-            mode=MODE_EXPECTED, initial_energy_ratio=0.0, initial_sp=10)
+        eng = engine_from(compile_build(build, _stage()), initial_sp=10)
         eng.setup()
         # 除昔涟 2 记忆（1409/1413）→ 进战 +3（1415102 计数档）——凑 24 首开需再补 21
         eng._gain_resource(eng.state.actors["1415"], "recollection", 21.0, source_id="ally")
@@ -595,7 +580,7 @@ class TestOdeRealTemplates:
         assert ode.stacks == 1, "施放战技后消耗 1 层（adjust_stacks 跨 actor）"
         delta2, healed2 = _skill_tally_delta()
         assert math.isclose(delta2, healed2 * (1 + 0.72), rel_tol=1e-9), (
-            "最后 1 层：同次施放先加账后消耗（1409 治疗 hook 注册序先于 1415 消耗 hook——在案）")
+            "最后 1 层：同次施放先加账后消耗（1409 治疗 hook 注册序先于 1415 消耗 hook——）")
         assert ode.stacks == 0
         delta3, healed3 = _skill_tally_delta()
         assert math.isclose(delta3, healed3, rel_tol=1e-9), "0 层=视同无件：不再加账"
@@ -647,7 +632,7 @@ class TestOdeRealTemplates:
 
 class TestOdeLifeDeathFullChain:
     """1141517 献予「生死」之诗整件（真 1407+1415）：max_override 上限覆写 → 溢出消耗
-    → 晦翼倍率烘焙对轴（2026-09-10 收编）.
+    → 晦翼倍率烘焙对轴（2026-09-10 落地）.
 
     数值钉（lv6）：新蕊上限 34000→68000（#3=200%）；溢出 10200（=30%）→
     每 1% 烘焙 #2=0.0024，召唤时敌方 1 名 ≤#6=2 → 再 +#5=0.0048/1%——
@@ -660,9 +645,7 @@ class TestOdeLifeDeathFullChain:
             {"character_template": "1415", "level": 80},
         ], "policy": {"name": "p", "action_rules": [
             {"condition": "true", "action": "basic", "priority": 0}]}}}
-        eng = CombatEngine.from_compiled(
-            compile_encounter(build, _stage(), template_roots=TEST_TEMPLATE_ROOTS),
-            mode=MODE_EXPECTED, initial_energy_ratio=0.0, initial_sp=10)
+        eng = engine_from(compile_build(build, _stage()), initial_sp=10)
         eng.setup()
         eng._gain_resource(eng.state.actors["1415"], "recollection", 24.0, source_id="ally")
         _ult(eng)      # 141503 链：德谬歌入场 + activate_ultimate 免费开 1407 大（无标记不烘焙）
@@ -708,9 +691,7 @@ class TestOdeLifeDeathFullChain:
 class TestTechnique:
     def test_technique_prebattle_zone(self):
         build = _build(pre_battle=[{"actor_id": "1415", "technique": "141507"}])
-        eng = CombatEngine.from_compiled(
-            compile_encounter(build, _stage(), template_roots=TEST_TEMPLATE_ROOTS),
-            mode=MODE_EXPECTED, initial_energy_ratio=0.0)
+        eng = engine_from(compile_build(build, _stage()))
         eng.setup()
         zone = _cyr(eng).modifiers.get("CYRENE_ZONE")
         assert zone is not None and zone.duration == 2, (
@@ -739,7 +720,7 @@ class TestFullRunSmoke:
 def _compile_eidolon(n: int):
     b = _build()
     b["build"]["team"][0]["eidolon"] = n
-    return compile_encounter(b, _stage(), template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(b, _stage())
 
 
 class TestCyreneEidolons:
@@ -815,7 +796,7 @@ class TestCyreneEidolons:
         #（结界真伤 24% 属 141502 战技槽，E4 未含 E5 不随档，×1.24 维持）
         crit_rip_e3 = 1 + (0.05 + 0.55) * 0.873     # 1.5238（lv12 暴率档）
         team_e3 = 1.22                              # lv12 全队增伤档
-        # E3 忆灵技+1 → Minuet/真我段 lv7 0.66（E0 lv6 0.6——忆灵槽勘正后实值）
+        # E3 忆灵技+1 → Minuet/真我段 lv7 0.66（E0 lv6 0.6——忆灵槽修正后实值）
         main = 0.66 * DEM_HP * team_e3 * crit_rip_e3 * DEF_RES * 1.0 * UNBROKEN
         hp0 = e1.current_hp
         eng.trigger_action(dem, minuet, tag="test")       # 第 1 次：无 E4 追加，计数 →1

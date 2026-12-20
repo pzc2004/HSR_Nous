@@ -10,6 +10,7 @@ from hsr_nous.sim.compile.build_compiler import DEFAULT_TEMPLATE_ROOTS
 from hsr_nous.sim.compile.stage_compiler import StageCompiler
 from hsr_nous.sim_schema.encounter import TerminationConfig
 
+from tests._kit import compile_build, engine_from, stage, stats
 
 def test_hakushin_generate_write_and_compile_with_overrides(tmp_path):
     tpl = generate_stage_template("moc", "1035")
@@ -122,9 +123,6 @@ def test_enemy_resistance_compiled_from_template():
 def test_real_stage_engine_smoke_with_enemy_actions():
     """真实双波次关卡跑通：敌方真实技能执行、转波与击杀终止均留结构化证据."""
     from dataclasses import replace
-    from hsr_nous.sim.compile import compile_encounter
-    from hsr_nous.sim.engine import CombatEngine
-    from hsr_nous.sim.pipeline import MODE_EXPECTED
     from hsr_nous.sim.structured_log import StructuredLogger
 
     build = {"build": {
@@ -142,12 +140,10 @@ def test_real_stage_engine_smoke_with_enemy_actions():
             {"condition": "true", "action": "basic", "priority": 0},
         ]},
     }}
-    compiled = compile_encounter(
-        build, {"stage": {"stage_template": "moc_100_8_s1"}},
-        template_roots=["data/sim_templates"])
+    compiled = compile_build(build, {"stage": {"stage_template": "moc_100_8_s1"}}, template_roots=["data/sim_templates"])
     # smoke 只放宽 AV 预算让双波次跑完，不改编成、技能、速度或策略。
     compiled = replace(compiled, stage=replace(compiled.stage, max_action_value=5000.0))
-    engine = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED, initial_energy_ratio=0.0)
+    engine = engine_from(compiled)
     logger = StructuredLogger(engine)
     state = engine.run()
 

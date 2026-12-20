@@ -1,10 +1,10 @@
-"""托帕&账账 1112 全机制模板端到端对轴（打标 staging 过堂修正版）：真模板 YAML → 编译
+"""托帕&账账 1112 全机制模板端到端对轴（打标 staging 复核修正版）：真模板 YAML → 编译
 → 召唤/负债证明/战技结算/天赋推进/Windfall 循环/秘技门控/星魂全链 → 手算全等.
 
-过堂修正四件（打标稿实证 bug）：① A2 能量钩无 Windfall 门控（常态攻击误回 10）；
+复核修正四件（打标稿实证 bug）：① A2 能量钩无 Windfall 门控（常态攻击误回 10）；
 ② 秘技能量钩无 _tech_armed 门控（每次账账攻击误回 60）；③ 战技 hook 目标 pool+take1
 恒首敌（PoD 不在首敌时打错人）→ $event.target 精确；④ 战技基数白值烘焙 → $self.atk
-托帕实时面板。另：账账基础削韧 0→20 回填（fandom，Windfall 段 30 待收）。
+托帕实时面板。另：账账基础削韧 0→20 回填（fandom，Windfall 段 30 未实现）。
 
 口径常数：托帕白值 atk 620.928（无行迹攻击节点）= 账账基数（官方"Topaz's ATK"）；
 账账 spd 80（Talent #1 恒值）；假人 def 0 → 防御区 0.5、火弱点 → 抗性区 1.0、未击破 0.9；
@@ -16,11 +16,8 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.state import Modifier
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
+from tests._kit import compile_build, dummy, engine_from, stage, stats
 
 NUMBY_ATK = 620.928
 DEF_RES, UNBROKEN = 0.5, 0.9
@@ -50,21 +47,16 @@ def _build(*, eidolon: int = 0, pre_battle=None):
     return b
 
 
-_STAGE = {"stage": {"stage_id": "s", "enemies": [
-    {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000,
-     "max_toughness": 9999, "weakness": ["fire"]},
-    {"actor_id": "e2", "name": "假人二", "hp": 1e9, "spd": 100, "atk": 1000,
-     "max_toughness": 9999, "weakness": ["fire"]}],
-    "termination": {"mode": "fixed_av", "max_action_value": 1500}}}
+_STAGE = stage(dummy(1, def_=0, max_toughness=9999, weakness=["fire"], name="假人"), dummy(2, def_=0, max_toughness=9999, weakness=["fire"], name="假人二"))
 
 
 @pytest.fixture(scope="module")
 def compiled():
-    return compile_encounter(_build(), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_build(), _STAGE)
 
 
 def _make(compiled):
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED, initial_energy_ratio=0.0)
+    eng = engine_from(compiled)
     eng.setup()
     return eng
 
@@ -192,7 +184,7 @@ class TestWindfallCycle:
 
     def test_e6_cap_three_and_res_pen(self):
         """E6：阈值 2→3 + Windfall 期间账账火抗穿 10%（随退出链同摘）."""
-        compiled = compile_encounter(_build(eidolon=6), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+        compiled = compile_build(_build(eidolon=6), _STAGE)
         eng = _make(compiled)
         tp = _topaz(eng)
         tp.current_energy = 130.0
@@ -212,7 +204,7 @@ class TestTechniqueLatch:
     def test_tech_armed_first_attack_only(self):
         """秘技：账账首次攻击回 60（门控补正实证——第二次不回）."""
         b = _build(pre_battle=[{"actor_id": "1112", "technique": "111207"}])
-        compiled = compile_encounter(b, _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+        compiled = compile_build(b, _STAGE)
         eng = _make(compiled)
         tp = _topaz(eng)
         assert math.isclose(tp.resources["_tech_armed"], 1.0), "秘技进战武装"
@@ -227,7 +219,7 @@ class TestTechniqueLatch:
 class TestEidolon1And4:
     def test_e1_debtor_stacks_cap2(self):
         """E1：PoD 敌受追击 → Debtor 叠层（上限 2）——本件=纯层账本（死键已摘）."""
-        compiled = compile_encounter(_build(eidolon=1), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+        compiled = compile_build(_build(eidolon=1), _STAGE)
         eng = _make(compiled)
         eng.bus.emit("on_turn_start", {"actor": "ally"}, eng.state)
         holder = next(a for a in eng.state.actors.values() if "PROOF_OF_DEBT" in a.modifiers)
@@ -239,10 +231,10 @@ class TestEidolon1And4:
             "scoped 件，见 test_e1_debtor_crit_dmg_effect 效果钉）")
 
     def test_e1_debtor_crit_dmg_effect(self):
-        """E1 暴伤效果钉（B-TP② 收编实证）：队友追加攻击按 Debtor 层数 +25%/层 暴伤——
+        """E1 暴伤效果钉（B-TP② 落地实证）：队友追加攻击按 Debtor 层数 +25%/层 暴伤——
         攻击侧 scoped crit_dmg 通道（hit_condition follow_up + hit_stat_exprs 层数现值），
         0/1/2 层三点手算全等；托帕/队友/账账全员各挂."""
-        compiled = compile_encounter(_build(eidolon=1), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+        compiled = compile_build(_build(eidolon=1), _STAGE)
         eng = _make(compiled)
         for aid in ("1112", "ally", "1112_numby"):
             assert "E1_DEBTOR_CD" in eng.state.actors[aid].modifiers, (
@@ -265,7 +257,7 @@ class TestEidolon1And4:
 
     def test_e4_numby_turn_advances_topaz(self):
         """E4：账账回合开始 → 托帕行动提前 20%."""
-        compiled = compile_encounter(_build(eidolon=4), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+        compiled = compile_build(_build(eidolon=4), _STAGE)
         eng = _make(compiled)
         rem0 = eng.scheduler._remaining[eng.scheduler._handles["1112"]]
         eng.bus.emit("on_turn_start", {"actor": "1112_numby"}, eng.state)

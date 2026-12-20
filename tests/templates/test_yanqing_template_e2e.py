@@ -1,9 +1,9 @@
 """彦卿 1209 模板端到端对轴（验收型批·组3）：真模板 YAML → 编译 → Soulsteel Sync
 门控/追击冻结链/终结技 crit 双件/星魂归位全链 → 手算全等.
 
-过堂勘正六件（fixture 头注同录）：列幻视两件（大招 #3 列 3.5/追击 #4 列 0.50）/
+复核修正六件（fixture 头注同录）：列幻视两件（大招 #3 列 3.5/追击 #4 列 0.50）/
 星魂泄漏四件归位 eidolons / chance→mechanic_chance / 秘技真伤 damage_type 留源元素 /
-ULT_CRIT_DMG on_become_target 通道 / E6 refresh 近似在案。
+ULT_CRIT_DMG on_become_target 通道 / E6 refresh 近似。
 
 口径常数：彦卿白值 atk 679.14、spd 109、crit 0.05/0.5（期望暴击区 1.025）；行迹
 atk+28%/冰伤+14.4%（B-TR② 已回填——面板 869.2992、增伤池 1.144）；假人 def 0 →
@@ -17,11 +17,8 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.state import Modifier
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
+from tests._kit import compile_build, dummy, engine_from, stage
 
 YQ_ATK = 679.14
 YQ_EFF = YQ_ATK * 1.28                        # 869.2992（B-TR② 行迹 atk 0.28 回填后面板）
@@ -42,21 +39,16 @@ def _build(*, eidolon: int = 0, pre_battle: list | None = None):
     return {"build": b}
 
 
-_STAGE = {"stage": {"stage_id": "s", "enemies": [
-    {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000,
-     "max_toughness": 9999, "weakness": ["ice"]},
-    {"actor_id": "e2", "name": "假人二", "hp": 1e9, "spd": 100, "atk": 1000,
-     "max_toughness": 9999, "weakness": ["ice"]}],
-    "termination": {"mode": "fixed_av", "max_action_value": 1500}}}
+_STAGE = stage(dummy(1, def_=0, max_toughness=9999, weakness=["ice"], name="假人"), dummy(2, def_=0, max_toughness=9999, weakness=["ice"], name="假人二"))
 
 
 @pytest.fixture(scope="module")
 def compiled():
-    return compile_encounter(_build(), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_build(), _STAGE)
 
 
 def _make(compiled):
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED, initial_energy_ratio=0.0)
+    eng = engine_from(compiled)
     eng.setup()
     return eng
 
@@ -100,7 +92,7 @@ class TestSoulsteelSync:
                             (2.2 * YQ_EFF * Z * 1.025 + (0.5 + 0.3) * YQ_EFF * Z * 1.2) * BOOST,
                             rel_tol=1e-9)
         assert math.isclose(hp2 - e2.current_hp, 0.3 * YQ_EFF * Z * 1.2 * BOOST, rel_tol=1e-9), (
-            "Icing AoE 全体（冰弱点门控上位近似在案）")
+            "Icing AoE 全体（冰弱点门控上位近似）")
 
     def test_sync_gated_stats_and_strip(self, compiled):
         """Sync 门控件：暴击 0.25/暴伤 0.8 双态——受击（reason==hit）摘除即回基线."""
@@ -163,8 +155,7 @@ class TestFollowUpFreeze:
 class TestEidolons:
     def test_e1_frozen_bonus(self):
         """E1：攻击冻结目标追加 60% ATK（_e1_lock 递归闩）；E0 无此钩对照."""
-        eng = _make(compile_encounter(_build(eidolon=1), _STAGE,
-                                      template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(eidolon=1), _STAGE))
         e1 = eng.state.actors["e1"]
         e1.modifiers["FREEZE"] = Modifier(
             modifier_id="FREEZE", name="Frozen", modifier_type="debuff", duration=1)
@@ -174,16 +165,14 @@ class TestEidolons:
         assert math.isclose(hp1 - e1.current_hp, 0.6 * YQ_EFF * Z * 1.025 * BOOST, rel_tol=1e-9), (
             "E1 追加段（Sync 未挂 crit 1.025；B-TR② 冰伤池 1.144）")
         assert math.isclose(_yq(eng).resources["_e1_lock"], 0.0), "闩复位（递归防御）"
-        eng0 = _make(compiled := compile_encounter(_build(), _STAGE,
-                                                   template_roots=TEST_TEMPLATE_ROOTS))
+        eng0 = _make(compiled := compile_build(_build(), _STAGE))
         evs = [h.event for h in compiled.hooks if h.owner_id == "1209"]
         assert len(evs) == 9, "E0 无 E1 钩（归位实证）"
         _ = eng0
 
     def test_e2_err_gated(self):
         """E2：Sync 期 ERR +10% 门控双态."""
-        eng = _make(compile_encounter(_build(eidolon=2), _STAGE,
-                                      template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(eidolon=2), _STAGE))
         yq = _yq(eng)
         assert math.isclose(
             eng.pipeline.effective_stats(yq).get("energy_regen", 0.0), 1.0), "无 Sync 基线 1.0"
@@ -193,21 +182,20 @@ class TestEidolons:
 
     def test_e4_res_pen_gated(self):
         """E4：血线 ≥80% 冰抗穿 +12% 双态；E0 面板无 res_pen（泄漏修复实证）."""
-        eng = _make(compile_encounter(_build(eidolon=4), _STAGE,
-                                      template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(eidolon=4), _STAGE))
         yq = _yq(eng)
         assert math.isclose(
             eng.pipeline.effective_stats(yq).get("res_pen", 0.0), 0.12, rel_tol=1e-9)
         yq.current_hp = yq.current_hp * 0.5
         assert math.isclose(
             eng.pipeline.effective_stats(yq).get("res_pen", 0.0), 0.0), "血线跌破即失效"
-        eng0 = _make(compile_encounter(_build(), _STAGE, template_roots=TEST_TEMPLATE_ROOTS))
+        eng0 = _make(compile_build(_build(), _STAGE))
         assert math.isclose(
             eng0.pipeline.effective_stats(_yq(eng0)).get("res_pen", 0.0), 0.0), "E0 无泄漏"
 
     def test_e6_kill_refresh(self):
-        """E6：击杀→Sync/ULT crit 双件 refresh 续时（近似在案）；E0 无 on_kill 钩."""
-        c6 = compile_encounter(_build(eidolon=6), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+        """E6：击杀→Sync/ULT crit 双件 refresh 续时（近似）；E0 无 on_kill 钩."""
+        c6 = compile_build(_build(eidolon=6), _STAGE)
         evs6 = [h.event for h in c6.hooks if h.owner_id == "1209"]
         assert evs6.count("on_kill") == 3, "E6 三件 on_kill 归位"
         eng = _make(c6)
@@ -216,15 +204,13 @@ class TestEidolons:
         yq.modifiers["SOULSTEEL_SYNC"].duration = 1
         eng.bus.emit("on_kill", {"source": "1209", "target": "e1",
                                  "action_id": "120902"}, eng.state)
-        assert "SOULSTEEL_SYNC" in yq.modifiers, "击杀 refresh（近似在案）"
+        assert "SOULSTEEL_SYNC" in yq.modifiers, "击杀 refresh（近似）"
 
 
 class TestTechnique:
     def test_tech_mark_true_dmg(self):
         """秘技：HP≥50% 敌挂 TECH_MARK + 彦卿攻击标记目标附加真伤 30%×原伤."""
-        eng = _make(compile_encounter(
-            _build(pre_battle=[{"actor_id": "1209", "technique": "120907"}]),
-            _STAGE, template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(pre_battle=[{"actor_id": "1209", "technique": "120907"}]), _STAGE))
         e1 = eng.state.actors["e1"]
         assert "TECH_MARK" in e1.modifiers
         hp1 = e1.current_hp

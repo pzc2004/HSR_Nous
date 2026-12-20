@@ -1,9 +1,9 @@
 """灵砂 1222 模板端到端对轴（验收型批·组3）：真模板 YAML → 编译 → 浮元召唤/
 行动次数账挂忆师/治疗 ATK 基数/BEFOG scoped/余烬回响/星魂全链 → 手算全等.
 
-过堂勘正六件（fixture 头注同录）：BEFOG vulnerability+break scoped / E1 效率
+复核修正六件（fixture 头注同录）：BEFOG vulnerability+break scoped / E1 效率
 翻案 / 治疗 ATK 基数表达式展开×4 / 浮元账挂忆师 / 白值动态化 / 余烬回响
-血线近似在案。
+血线近似。
 
 口径常数：灵砂白值 atk 679.14 ×（1+行迹攻 0.10+朱殷焚心转化 0.09325）（B-TR④
 回填——BE 0.373 平铺 base_stats/生命 0.18/攻 0.10 官方十节点聚合；转化=min(
@@ -20,11 +20,7 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
-
+from tests._kit import compile_build, dummy, engine_from, stage
 LS_ATK = 679.14
 LS_ATK_E = LS_ATK * (1 + 0.10 + 0.09325)   # 810.3838（行迹 atk_pct 0.10+朱殷焚心转化——B-TR④）
 LS_HEAL_B = 1.0373                          # 朱殷焚心治疗量转化（min(0.10×0.373, 0.2)）
@@ -49,21 +45,16 @@ def _build(*, eidolon: int = 0, pre_battle: list | None = None):
     return {"build": b}
 
 
-_STAGE = {"stage": {"stage_id": "s", "enemies": [
-    {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000,
-     "max_toughness": 9999, "weakness": ["fire"]},
-    {"actor_id": "e2", "name": "假人二", "hp": 1e9, "spd": 100, "atk": 1000,
-     "max_toughness": 9999, "weakness": ["fire"]}],
-    "termination": {"mode": "fixed_av", "max_action_value": 1500}}}
+_STAGE = stage(dummy(1, def_=0, max_toughness=9999, weakness=["fire"], name="假人"), dummy(2, def_=0, max_toughness=9999, weakness=["fire"], name="假人二"))
 
 
 @pytest.fixture(scope="module")
 def compiled():
-    return compile_encounter(_build(), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_build(), _STAGE)
 
 
 def _make(compiled):
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED, initial_energy_ratio=0.0)
+    eng = engine_from(compiled)
     eng.setup()
     return eng
 
@@ -100,7 +91,7 @@ class TestLingshaCompile:
         decls = compiled.resource_decls_by_actor["1222"]
         assert {"_fy_count", "_echo_cd"} <= set(decls)
         assert decls["_fy_count"]["max"] == 5
-        assert "_fy_on_field" not in decls, "在场闩已绝育——actor_alive 谓词收编（2026-09-17）"
+        assert "_fy_on_field" not in decls, "在场闩已绝育——actor_alive 谓词落地（2026-09-17）"
 
 
 class TestSkill:
@@ -201,15 +192,13 @@ class TestEcho:
 class TestEidolons:
     def test_e1_efficiency(self):
         """E1：自身击破效率 +50%（永续件）."""
-        eng = _make(compile_encounter(_build(eidolon=1), _STAGE,
-                                      template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(eidolon=1), _STAGE))
         m = _ls(eng).modifiers["E1_SELF_EFFICIENCY"]
         assert math.isclose(m.stat_effects["break_efficiency_boost"], 0.5)
 
     def test_e2_team_be(self):
         """E2：终结技全队击破特攻 +40% 3 回合."""
-        eng = _make(compile_encounter(_build(eidolon=2), _STAGE,
-                                      template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(eidolon=2), _STAGE))
         ls = _ls(eng)
         ls.current_energy = 110.0
         ally = eng.state.actors["ally"]
@@ -220,8 +209,7 @@ class TestEidolons:
 
     def test_e4_fuyuan_heal_lowest(self):
         """E4：浮元行动时奶当前 HP 最低队友 0.4×atk."""
-        eng = _make(compile_encounter(_build(eidolon=4), _STAGE,
-                                      template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(eidolon=4), _STAGE))
         _cast_skill(eng)
         ls = _ls(eng)
         ally = eng.state.actors["ally"]
@@ -240,9 +228,7 @@ class TestEidolons:
 class TestTechnique:
     def test_tech_summon_befog(self):
         """秘技：进战召唤浮元+3 次 + 全体 BEFOG 2 回合."""
-        eng = _make(compile_encounter(
-            _build(pre_battle=[{"actor_id": "1222", "technique": "122207"}]),
-            _STAGE, template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(pre_battle=[{"actor_id": "1222", "technique": "122207"}]), _STAGE))
         ls = _ls(eng)
         e1 = eng.state.actors["e1"]
         assert "1222_fuyuan" in eng.state.actors

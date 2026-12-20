@@ -1,9 +1,9 @@
 """绯英 1505 模板端到端对轴（验收型批·欢愉体系首租——迁移版）：真模板 YAML →
 编译 → 双向转化/狐狸老师/欢愉伤害真路由/弹射/行迹/星魂全链 → 手算全等（欢愉体系迁移记
-⓵-⓼ 见 fixture 头注——勘正⑧⑨⑫⑭ 翻案在案）.
+⓵-⓼ 见 fixture 头注——修正⑧⑨⑫⑭ 翻案）.
 
 口径常数：绯英 atk 737.352、crit_rate 0.05+行迹 0.487=0.537、crit_dmg 0.5（E2 起 0.86）、
-spd 104+5、max_energy 480（终结技耗能 240——米游社/fandom 双源，勘正②）。
+spd 104+5、max_energy 480（终结技耗能 240——米游社/fandom 双源，修正②）。
 欢愉伤害真路由（迁移记⓸——category elation 引擎消费 02 §2.14/08 §8.1）：7535.107(lv80)
 ×纯倍率×(1+elation面板)×(1+5X/(X+240))×期望暴击区×防御区×抗性区×0.9×易伤×(1+增笑)；
 elation 面板=行迹欢愉度强化 0.18+天赋 #5×暴伤（迁移记⓹——旧「欢愉增伤 1.18 折入」误读
@@ -14,7 +14,7 @@ elation 面板=行迹欢愉度强化 0.18+天赋 #5×暴伤（迁移记⓹——
 欢愉技 150520 正身 action_type=elation_skill（合法行动集引擎排除手动施放——阿哈时刻
 /E1 代放驱动，迁移记⓵⓺）；进战发放 2026-10-11 事件化（忘却之庭实测终审）——
 初始能量经 _grant_energy 真事件补发（source/reason="initial_energy"、err_exempt=True）
-+ 阿哈两笔发放走订阅后模块钩（2026-10-12 自 _init_aha 收编 system/paths/elation.yaml，
++ 阿哈两笔发放走订阅后模块钩（2026-10-12 自 _init_aha 落地 system/paths/elation.yaml，
 挂 before_battle_start），天赋①②③ 开局自然引燃（原 ⓼ 镜像钩退役，见
 TestBattleStartChain 开局链对轴）。
 假人 def 1000 → 防御区 0.5（E4 起无视 15% → 1000/1850）；弱点匹配 → 抗性区 1.0
@@ -29,12 +29,9 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.policy_api import legal_action_set
 from hsr_nous.sim.state import Modifier
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
+from tests._kit import compile_build, dummy, engine_from, stage
 
 ATK = 737.352
 CRIT_E0 = 1 + 0.537 * 0.5              # 1.2685（E0-1 期望暴击区）
@@ -72,17 +69,11 @@ def _build(*, eidolon: int = 0, pre_battle: bool = False):
     return build
 
 
-_STAGE = {"stage": {"stage_id": "s", "enemies": [
-    {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000, "def": 1000,
-     "max_toughness": 100, "weakness": ["physical"]},
-    {"actor_id": "e2", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000, "def": 1000,
-     "max_toughness": 100, "weakness": ["physical"]}],
-    "termination": {"mode": "fixed_av", "max_action_value": 1500}}}
+_STAGE = stage(dummy(1, weakness=["physical"], name="假人"), dummy(2, weakness=["physical"], name="假人"))
 
 
 def _compiled(*, eidolon: int = 0, pre_battle: bool = False):
-    return compile_encounter(_build(eidolon=eidolon, pre_battle=pre_battle), _STAGE,
-                             template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_build(eidolon=eidolon, pre_battle=pre_battle), _STAGE)
 
 
 @pytest.fixture(scope="module")
@@ -91,8 +82,7 @@ def compiled():
 
 
 def _make(compiled):
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED,
-                                     initial_energy_ratio=0.0, initial_sp=3)
+    eng = engine_from(compiled, initial_sp=3)
     eng.setup()
     return eng
 
@@ -133,16 +123,16 @@ class TestCompile:
     def test_actions_resources_and_costs(self, compiled):
         acts = {a.action_id: a for a in compiled.actions_by_actor["1505"]}
         assert set(acts) == {"150501", "150502", "150503", "150520"}, (
-            "欢愉技 150520 正身落 actions（迁移记⓵——勘正⑨翻案）")
+            "欢愉技 150520 正身落 actions（迁移记⓵——修正⑨翻案）")
         assert acts["150520"].action_type == "elation_skill", "欢愉技 action_type 正身（迁移记⓵）"
         assert math.isclose(acts["150520"].scaling[9]["elation"], 1.1), (
             "欢愉技 lv10 #2=1.1 纯倍率（elation 行键路由）")
         ult = acts["150503"]
-        assert ult.energy_cost == 240, "终结技耗能 240（勘正②——上限 480 另物）"
+        assert ult.energy_cost == 240, "终结技耗能 240（修正②——上限 480 另物）"
         skill = acts["150502"]
-        assert math.isclose(skill.scaling[9]["atk"], 3.0), "战技 lv10 主目标 #2=3.0（勘正①错列）"
+        assert math.isclose(skill.scaling[9]["atk"], 3.0), "战技 lv10 主目标 #2=3.0（修正①错列）"
         assert math.isclose(skill.scaling_blast[9]["atk"], 1.5)
-        assert math.isclose(skill.resource_gain["punchline"], 10.0), "战技 #4=笑点 10（勘正③）"
+        assert math.isclose(skill.resource_gain["punchline"], 10.0), "战技 #4=笑点 10（修正③）"
         decls = compiled.resource_decls_by_actor["1505"]
         assert set(decls) == {"_fox_meter", "_e6_n", "banger_turns"}, (
             "自制 banger/punchline decl 摘除——条目列表/队伍账引擎原生（迁移记⓶⓷）")
@@ -185,12 +175,12 @@ class TestBattleStartChain:
     initial_energy_ratio=0.5，全链手算对轴.
 
     级联序（engine._grant_initial_energy → before_battle_start（命途模块钩发放——
-    2026-10-12 自 _init_aha_grants 收编）→ on_battle_start；就地结算
-    不设延后队列——级联读序在案：级联途经点尚未挂 on_battle_start 件（TALENT_ELATION/
+    自 _init_aha_grants 落地）→ on_battle_start；就地结算
+    不设延后队列——级联读序：级联途经点尚未挂 on_battle_start 件（TALENT_ELATION/
     光锥件），池/面板读级联时点现值）：
     ① 初始能量 480×0.5=240（err_exempt——忘却 50% 不吃 ERR；事件载荷 source/reason=
-       "initial_energy"）→ 天赋① +240 好活（能量→好活**无**单次上限，勘正④）→
-       天赋② 镜像 +min(240,240)=240 累计 → **满 240 狐狸老师即触发**（勘正⑦ $event.current
+       "initial_energy"）→ 天赋① +240 好活（能量→好活**无**单次上限，修正④）→
+       天赋② 镜像 +min(240,240)=240 累计 → **满 240 狐狸老师即触发**（修正⑦ $event.current
        阈值）：欢愉段 #2=0.25（X=①后合并值 240——7535.107×0.25×1.18×3.5×0.5×1.2×0.9
        ×1.2685=5329.2208/敌；elation 面板=行迹 0.18——TALENT_ELATION 未挂）→ 物理 #1
        全体（737.352×0.5×1.2×0.9×1.2685=505.0787/敌——行裁断伤害后挂本段不吃）→
@@ -202,15 +192,15 @@ class TestBattleStartChain:
     ② 阿哈进战发放：+1 笑点；+20 好活 → ③ +20×1.402=28.04（② +20）
     ③ on_battle_start：TALENT_ELATION 挂载（其后面板 1.28）
     终态：E=240+14.02+7.01+14.02+28.04=303.09；B=240+10+5+10+20=285；meter=10+5+10+20=45；
-    池=1。与实测 313/298 残差挂账（逐项在案，非 ±3——任务书估值修正）：
+    池=1。与实测 313/298 残差挂账（逐项，非 ±3——任务书估值修正）：
     - E −10.00：行迹 1505101 #5（参演编号较低队友获得好活当赏时转化 50%）未实装
-      （fixture 待收③——配平「行迹#5偷队友系统20，不吃ERR」+10）
+      （fixture 未实现③——配平「行迹#5偷队友系统20，不吃ERR」+10）
     - B −14.02：同行迹#5 −10 + 天赋①回能预 ERR 口径 −4.02（狐狸 10 按 $event.amount
-      预 ERR 计 10；实测=后 ERR 计 14.02——待实测⑩ 在案，机制实现一字不动不在本次
+      预 ERR 计 10；实测=后 ERR 计 14.02——待实测⑩ ，机制实现一字不动不在本次
       范围）±1 显示取整水位
     ERR 140.2% 构成：专武 23058 叠一 0.208 + 充能绳 19.4%——本测试直写 ERR stat
     （测试注入初始件）：专武 ERR 钩挂 on_battle_start（级联之后才挂——开局级联吃不到
-    的时序缺口在案挂账），直写保证级联全程 1.402、可维护。
+    的时序缺口挂账），直写保证级联全程 1.402、可维护。
     """
 
     @staticmethod
@@ -225,9 +215,8 @@ class TestBattleStartChain:
                 modifier_id="TEST_ERR_INJECT", name="测试注入·开局 ERR（专武23058+充能绳代行）",
                 modifier_type="buff", duration=0, dispellable=False,
                 stat_effects={"energy_regen": 0.402})]})
-        eng = CombatEngine.from_compiled(c, mode=MODE_EXPECTED,
-                                         initial_energy_ratio=0.5, initial_sp=3)
-        # 事件记录仪（setup 前订阅——级联全程在案；waterfall 只读观察返回 None）
+        eng = engine_from(c, initial_energy_ratio=0.5, initial_sp=3)
+        # 事件记录仪（setup 前订阅——级联全程；waterfall 只读观察返回 None）
         energy_log, res_log, act_log = [], [], []
         eng.bus.subscribe_waterfall(
             "on_gain_energy", lambda et, p, s: energy_log.append(dict(p)))
@@ -250,7 +239,7 @@ class TestBattleStartChain:
             (20.0, "1505", "effect", False),                     # ③：系统统发 20 好活转化
         ]
         # 资源获得流（1505 账）：①240 → ②240（满档触发）→ 消耗 240 → ①10 → ②10 →
-        # 欢愉技 5 → ②5 → E1 10 → ②10 → 池 +1 → 系统 20 → ②20——②④ 链逐笔在案
+        # 欢愉技 5 → ②5 → E1 10 → ②10 → 池 +1 → 系统 20 → ②20——②④ 链逐笔
         seq = [(p["resource_id"], round(p["amount"], 4), round(p["current"], 4))
                for p in res_log if p["actor"] == "1505"]
         assert seq == [
@@ -275,14 +264,14 @@ class TestBattleStartChain:
         assert math.isclose(eng.pipeline.effective_stats(st)["energy_regen"], 1.402, rel_tol=1e-9)
 
     def test_opening_chain_triggers(self):
-        """狐狸老师与 E1 欢愉技开局即触发（实测对齐）：代放事件/伤害/行裁断逐件在案."""
+        """狐狸老师与 E1 欢愉技开局即触发（实测对齐）：代放事件/伤害/行裁断逐件."""
         eng, _, _, act_log = self._make_e1_err()
         st = _fx(eng)
         # E1 欢愉技开局触发：150520 insert 代放（tag=hook——E1 trigger_action 真路由）
         es = [p for p in act_log if p["action_id"] == "150520"]
         assert len(es) == 1 and es[0]["insert"] is True and es[0]["tag"] == "hook"
         # 狐狸开局触发：欢愉段 X=240（①后合并值——系统 20 未发放）+ 物理段（行裁断后挂）
-        # + E1 欢愉技（池 0 乘区 1.0、行裁断 1.12 入网）——级联读序在案（类注）
+        # + E1 欢愉技（池 0 乘区 1.0、行裁断 1.12 入网）——级联读序（类注）
         e1, e2 = eng.state.actors["e1"], eng.state.actors["e2"]
         fox_el = 7535.107 * 0.25 * 1.18 * 3.5 * 0.5 * 1.2 * 0.9 * 1.2685       # 5329.2208
         fox_phys = ATK * 0.5 * 1.2 * 0.9 * 1.2685                              # 505.0787
@@ -407,7 +396,7 @@ class TestFoxChain:
 
 class TestConversionCaps:
     def test_cap_direction_and_lock(self, compiled):
-        """勘正④⑤：能量→好活当赏**无**单次上限（150 全计）；好活当赏→能量单次 ≤100；
+        """修正④⑤：能量→好活当赏**无**单次上限（150 全计）；好活当赏→能量单次 ≤100；
         CONV_LOCK 互锁单步（转化产物不再转化——合并值 320 而非 420）."""
         eng = _make(compiled)
         st = _fx(eng)
@@ -449,9 +438,8 @@ class TestBounceBranches:
             "termination": {"mode": "fixed_av", "max_action_value": 1500}}}
 
     def _ult_n(self, n: int):
-        c = compile_encounter(_build(), self._stage_n(n), template_roots=TEST_TEMPLATE_ROOTS)
-        eng = CombatEngine.from_compiled(c, mode=MODE_EXPECTED,
-                                         initial_energy_ratio=0.0, initial_sp=3)
+        c = compile_build(_build(), self._stage_n(n))
+        eng = engine_from(c, initial_sp=3)
         eng.setup()
         st = _fx(eng)
         st.current_energy = 240.0
@@ -479,7 +467,7 @@ class TestElationSkill:
     def test_manual_axis(self, compiled):
         """欢愉技 lv10（手动对轴——体系触发行动不走合法集，直施对轴）：AoE #2=1.1 欢愉
         真路由（X=笑点池实时值=进战 1）→ 获得 #1=5 好活当赏（on_action 发放——文本序
-        伤害在先获得在后）→ 转化 5 能/5 累计；不耗点不产点；削韧 0（待收⑪）."""
+        伤害在先获得在后）→ 转化 5 能/5 累计；不耗点不产点；削韧 0（未实现⑪）."""
         eng = _make(compiled)
         st = _fx(eng)
         h1, h2 = _hp(eng, "e1"), _hp(eng, "e2")
@@ -492,7 +480,7 @@ class TestElationSkill:
         assert math.isclose(st.resources["_fox_meter"], 25.0)
         assert math.isclose(eng.state.skill_points, 3.0), "不耗不产"
         assert math.isclose(eng.state.punchline, 1.0), "手动对轴不经阿哈清池"
-        assert math.isclose(eng.state.actors["e1"].toughness, 100.0), "削韧保守 0（待收⑪）"
+        assert math.isclose(eng.state.actors["e1"].toughness, 100.0), "削韧保守 0（未实现⑪）"
 
 
 class TestE1:
@@ -537,7 +525,7 @@ class TestE6Fox:
     def test_merrymake_scoped_and_rebake(self):
         """E6 增笑（merrymake 真键 stat_exprs 现场求值——迁移记⓻）：开战 0.154（合并值 20）；
         狐狸链中随合并值重估——狐狸欢愉段 m=1.158（40）、E1 代放欢愉技 m=1.16（50）且吃
-        易伤；物理段不吃增笑（merrymakeMulti 是欢愉专属乘区，勘正⑫ 翻案）."""
+        易伤；物理段不吃增笑（merrymakeMulti 是欢愉专属乘区，修正⑫ 翻案）."""
         eng = _make(_compiled(eidolon=6))
         st = _fx(eng)
         assert math.isclose(eng.pipeline.effective_stats(st)["merrymake"],
@@ -588,7 +576,7 @@ class TestE6Ult:
                             0.15 + 0.02 * 1.45, rel_tol=1e-9)
 
     def test_every_four_ults_cadence(self):
-        """E6 节拍=第 1/5/9… 次终结技（勘正⑬ %4 闩）：能量序 125/5/5/5/125
+        """E6 节拍=第 1/5/9… 次终结技（修正⑬ %4 闩）：能量序 125/5/5/5/125
         （第 5 次前置镜像清零——隔开狐狸阈值链，专验回能节拍）."""
         eng = _make(_compiled(eidolon=6))
         st = _fx(eng)
@@ -604,7 +592,7 @@ class TestE6Ult:
 
 
 class TestBangerExpireConversion:
-    """行迹 1505103「开不败」（2026-10-11 收编——on_banger_expire 到期事件通道落地）：
+    """行迹 1505103「开不败」（2026-10-11 落地——on_banger_expire 到期事件通道落地）：
     队友好活当赏条目计时尽 → 引擎逐条目发射（载荷 actor/value/除名后合并值）→ 50%
     转化为自身好活当赏；到期仅消失不转化笑点（游戏内实测裁定——mechanics 08 §8.4 结案）."""
 
@@ -623,8 +611,7 @@ class TestBangerExpireConversion:
                 {"condition": "true", "action": "basic", "priority": 0}]}}}
 
     def _make_team(self, *, eidolon: int = 0):
-        c = compile_encounter(self._team_build(eidolon=eidolon), _STAGE,
-                              template_roots=TEST_TEMPLATE_ROOTS)
+        c = compile_build(self._team_build(eidolon=eidolon), _STAGE)
         return _make(c)
 
     def test_teammate_expire_converts_50(self):
@@ -666,7 +653,7 @@ class TestBangerExpireConversion:
         assert math.isclose(_banger(eng), banger0 - 20.0), "无自我转化（队友限定）"
 
     def test_e2_expire_converts_double(self):
-        """E2（开不败半 2026-10-11 收编）：额外获得本次 100%——基础 10 + 额外 10 = 合计 20
+        """E2（开不败半 2026-10-11 落地）：额外获得本次 100%——基础 10 + 额外 10 = 合计 20
         （两笔独立条目各自单步转化，天赋③ +10+10）."""
         eng = self._make_team(eidolon=2)
         st = _fx(eng)

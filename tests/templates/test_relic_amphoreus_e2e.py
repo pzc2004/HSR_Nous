@@ -1,7 +1,7 @@
 """翁法罗斯遗器族（123/124/125/126/127/130）e2e：staging→机制库验收批.
 
 六套验收 fixture（data/library/relics/）→ 编译 → 2pc/4pc 面板与行为断言
-（手算对轴）；勘正条目见各 fixture 头注。
+（手算对轴）；修正条目见各 fixture 头注。
 
 口径常数：inline 装备员 atk 1000 / spd 100 / hp 3000 / crit 0.05/0.5；
 景元 1204 atk 698.544 / spd 99 / hp 1164.24 / crit 0.05/0.5（行迹平铺空表——面板=白值）、
@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import math
 
-import pytest
 
 from hsr_nous.sim.compile import compile_encounter
 from hsr_nous.sim.engine import CombatEngine
@@ -222,7 +221,7 @@ class TestSet125:
         assert math.isclose(_eff(eng, "a")["crit_dmg"], 0.65, rel_tol=1e-9), "光环辐射队友"
 
     def test_4pc_lock_blocks_retrigger(self):
-        """4 件：锁期内再治疗不重复触发（stacks 仍 1、速度不二次叠加——勘正②）."""
+        """4 件：锁期内再治疗不重复触发（stacks 仍 1、速度不二次叠加——修正②）."""
         eng = _make(_build([_inline_member("w", "125", 4), _inline_member("a")]))
         _heal(eng, "w", "a")
         _heal(eng, "w", "a")
@@ -282,7 +281,7 @@ class TestSet126:
         assert "SET_126_HELP_STACK" not in _mods(eng, "w"), "2 件不触发 4pc"
 
     def test_4pc_help_stacks_cap(self):
-        """4 件：队友三指 → 1/2/2 层（cap 2——勘正②）；装备者自身行动/敌方目标不叠."""
+        """4 件：队友三指 → 1/2/2 层（cap 2——修正②）；装备者自身行动/敌方目标不叠."""
         eng = _make(_126_build(4))
         _cast(eng, "a", "a_buff", target_id="w")
         assert math.isclose(_mods(eng, "w")["SET_126_HELP_STACK"].stacks, 1.0)
@@ -294,7 +293,7 @@ class TestSet126:
 
     def test_4pc_ultimate_consume_and_atk(self):
         """4 件：2 层助力 + 终结技 → 消耗助力、atk +48%（1000×1.48=1480）duration 1；
-        终结技自身不吃（挂点在伤害结算后——待实测在案）：1000×1.0×0.5×0.9×1.033=464.85；
+        终结技自身不吃（挂点在伤害结算后——待实测）：1000×1.0×0.5×0.9×1.033=464.85；
         后续普攻吃：1480×0.5×0.9×1.033=687.258."""
         eng = _make(_126_build(4))
         e1 = eng.state.actors["e1"]
@@ -340,13 +339,13 @@ class TestSet127:
         _cast(eng, "1204", "120401")
         assert math.isclose(_eff(eng, "1204")["hp"], JY_HP * 1.24, rel_tol=1e-9), "装备者 +24%"
         assert math.isclose(_eff(eng, "1204_lord")["hp"], JY_HP * 1.24, rel_tol=1e-9), (
-            "「及其忆灵」生命上限（勘正③）")
+            "「及其忆灵」生命上限（修正③）")
         for aid in ("1204", "1204_lord", "a"):
             assert math.isclose(_eff(eng, aid)["dmg_bonus"]["all"], 0.15, rel_tol=1e-9), (
                 f"我方全体增伤（{aid}）")
 
     def test_4pc_refresh_not_stack(self):
-        """4 件：再战技 = 摘除+重挂（刷新）——生命仍 ×1.24 不翻倍（勘正② A→B 声明序）."""
+        """4 件：再战技 = 摘除+重挂（刷新）——生命仍 ×1.24 不翻倍（修正② A→B 声明序）."""
         eng = _make(_jy("127", 4))
         _cast(eng, "1204", "120401")
         _cast(eng, "1204", "120402")
@@ -355,7 +354,7 @@ class TestSet127:
 
     def test_4pc_expires_without_memosprite(self):
         """4 件：忆灵离场后施放普攻 → 旧件纯摘除（「持续至下次施放后」到期语义——
-        staging 单钩滞留 bug 勘正②）：生命/增伤回落."""
+        staging 单钩滞留 bug 修正②）：生命/增伤回落."""
         eng = _make(_jy("127", 4, allies=[_inline_member("a")]))
         _cast(eng, "1204", "120401")
         eng.dismiss_summon_actor("1204_lord")

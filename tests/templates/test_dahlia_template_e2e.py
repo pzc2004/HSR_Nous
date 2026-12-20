@@ -12,11 +12,7 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
-
+from tests._kit import cast, compile_build, dummy, engine_from, stage
 ATK = 679.14
 CRIT = 1.025            # 期望暴击区 1 + 0.05×0.5
 DEF_HALF = 0.5          # 假人 def 1000、攻击方 lv80 → 1000/(1000+1000)
@@ -49,17 +45,11 @@ def _build(*, eidolon: int = 0, pre_battle: bool = False):
     return build
 
 
-_STAGE = {"stage": {"stage_id": "s", "enemies": [
-    {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000, "def": 1000,
-     "max_toughness": 100, "weakness": ["fire"]},
-    {"actor_id": "e2", "name": "假人二", "hp": 1e9, "spd": 100, "atk": 1000, "def": 1000,
-     "max_toughness": 100, "weakness": ["fire"]}],
-    "termination": {"mode": "fixed_av", "max_action_value": 1500}}}
+_STAGE = stage(dummy(1, weakness=["fire"], name="假人"), dummy(2, weakness=["fire"], name="假人二"))
 
 
 def _compiled(*, eidolon: int = 0, pre_battle: bool = False):
-    return compile_encounter(_build(eidolon=eidolon, pre_battle=pre_battle), _STAGE,
-                             template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_build(eidolon=eidolon, pre_battle=pre_battle), _STAGE)
 
 
 @pytest.fixture(scope="module")
@@ -68,8 +58,7 @@ def compiled():
 
 
 def _make(compiled, *, initial_sp: int = 3):
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED,
-                                     initial_energy_ratio=0.0, initial_sp=initial_sp)
+    eng = engine_from(compiled, initial_sp=initial_sp)
     eng.setup()
     return eng
 
@@ -81,18 +70,6 @@ def _dahlia(eng):
 def _remaining(eng, aid):
     return eng.scheduler._remaining[eng.scheduler._handles[aid]]
 
-
-def _cast(eng, owner, aid, *, target=None):
-    st = eng.state.actors[owner]
-    a = next(x for x in eng.actions_by_actor[owner] if x.action_id == aid)
-    tgt = target or eng.state.actors["e1"]
-    eng.decision.select_target = lambda actor_state, action_type, candidates, engine: (
-        tgt if tgt in candidates else (candidates[0] if candidates else None))
-    eng._execute_action(st, a)
-    eng.bus.emit("on_action", {
-        "actor": owner, "action_type": a.action_type, "action_id": aid,
-        "target_type": a.target_type, "target": tgt.actor.actor_id,
-        "actor_type": st.actor.actor_type}, eng.state)
 
 
 def _ult(eng):
@@ -113,7 +90,7 @@ class TestCompile:
         assert set(acts) == {"132101", "132102", "132103", "132104"}
         assert acts["132104"].action_type == "follow_up"
         assert acts["132104"].instances == 5, "天赋 FUA 5 段（官方 params #2 全档恒 5）"
-        assert acts["132103"].split == "even", "终结技均分（勘正⑦）"
+        assert acts["132103"].split == "even", "终结技均分（修正⑦）"
         decls = compiled.resource_decls_by_actor["1321"]
         assert decls["_fua_turns"]["max"] == 1
         assert decls["_fua_sp_count"]["max"] == 2
@@ -135,10 +112,10 @@ class TestBaseAndTraces:
         assert math.isclose(eff["spd"], 101.0, rel_tol=1e-9)
         assert math.isclose(eff["break_effect"], 0.373, rel_tol=1e-9)
         assert math.isclose(eff["effect_res"], 0.18, rel_tol=1e-9)
-        assert math.isclose(st.current_energy, 35.0), "天赋入战 +35 能（勘正⑤）"
+        assert math.isclose(st.current_energy, 35.0), "天赋入战 +35 能（修正⑤）"
 
     def test_partner_binding_and_conversion_pool(self, compiled):
-        """共舞者 = 最高 BE 队友（order_by 降序勘正①）：ally 中、ally2 不中；
+        """共舞者 = 最高 BE 队友（order_by 降序修正①）：ally 中、ally2 不中；
         转化池 #5=0.6 挂自身+共舞者."""
         eng = _make(compiled)
         assert "DANCE_PARTNER" in eng.state.actors["ally"].modifiers
@@ -166,7 +143,7 @@ class TestBasicSkill:
         st = _dahlia(eng)
         e1 = eng.state.actors["e1"]
         hp0 = e1.current_hp
-        _cast(eng, "1321", "132101")
+        cast(eng, "1321", "132101")
         assert math.isclose(hp0 - e1.current_hp, 313.253325, rel_tol=1e-9)
         assert math.isclose(eng.state.skill_points, 4.0), "普攻产 1 点（3→4）"
         assert math.isclose(st.current_energy, 35.0 + 20.0)
@@ -178,7 +155,7 @@ class TestBasicSkill:
         st = _dahlia(eng)
         e1, e2 = eng.state.actors["e1"], eng.state.actors["e2"]
         hp1, hp2 = e1.current_hp, e2.current_hp
-        _cast(eng, "1321", "132102")
+        cast(eng, "1321", "132102")
         for e, hp0 in ((e1, hp1), (e2, hp2)):
             assert math.isclose(hp0 - e.current_hp, 501.20532, rel_tol=1e-9)
         assert "SKILL_ZONE" in st.modifiers
@@ -217,7 +194,7 @@ class TestTalentFUA:
         st = _dahlia(eng)
         e1 = eng.state.actors["e1"]
         hp0 = e1.current_hp
-        _cast(eng, "ally", "ally_basic")   # 辅手普攻 691.875 + FUA 5×93.976
+        cast(eng, "ally", "ally_basic")   # 辅手普攻 691.875 + FUA 5×93.976
         assert math.isclose(hp0 - e1.current_hp,
                             691.875 + 5 * 93.9759975, rel_tol=1e-9)
         assert math.isclose(st.current_energy, 35.0 + 2.0), "FUA 回能 2"
@@ -225,12 +202,12 @@ class TestTalentFUA:
         assert math.isclose(st.resources["_fua_sp_count"], 1.0), "行迹2 计数 1"
         assert math.isclose(eng.state.skill_points, 2.0), "辅手普攻 +1（1→2），行迹2 未产"
         hp0 = e1.current_hp
-        _cast(eng, "ally", "ally_basic")   # 同回合闩挡：无 FUA
+        cast(eng, "ally", "ally_basic")   # 同回合闩挡：无 FUA
         assert math.isclose(hp0 - e1.current_hp, 691.875, rel_tol=1e-9)
         assert math.isclose(eng.state.skill_points, 3.0)
         eng.bus.emit("on_turn_start", {"actor": "1321"}, eng.state)   # 闩归零
         hp0 = e1.current_hp
-        _cast(eng, "ally", "ally_basic")   # 第 2 次 FUA → 行迹2 产 1 点 + 计数清零
+        cast(eng, "ally", "ally_basic")   # 第 2 次 FUA → 行迹2 产 1 点 + 计数清零
         assert math.isclose(hp0 - e1.current_hp,
                             691.875 + 5 * 93.9759975, rel_tol=1e-9)
         assert math.isclose(eng.state.skill_points, 5.0), "4（辅手普攻后）+1（行迹2）"
@@ -241,21 +218,21 @@ class TestTalentFUA:
         eng = _make(compiled)
         e1 = eng.state.actors["e1"]
         hp0 = e1.current_hp
-        _cast(eng, "ally2", "ally2_basic")   # 1200×0.5×0.9×1.025 = 553.5
+        cast(eng, "ally2", "ally2_basic")   # 1200×0.5×0.9×1.025 = 553.5
         assert math.isclose(hp0 - e1.current_hp, 553.5, rel_tol=1e-9)
         assert math.isclose(_dahlia(eng).resources["_fua_turns"], 0.0)
 
 
 class TestSuperBreak:
     def test_fua_super_break_window(self, compiled):
-        """已击破目标：FUA 窗口抬池 #5 0.6→#3 2.0（勘正③）——逐段超击破
+        """已击破目标：FUA 窗口抬池 #5 0.6→#3 2.0（修正③）——逐段超击破
         376.75533×3 ×1.373(BE) ×2.0 ×0.5 = 1551.855204；共舞者辅手同吃转化
         （池 0.6、BE 1.58952——普攻削韧 10）；窗后即摘（池回落 0.6）."""
         eng = _make(compiled)
         e1 = eng.state.actors["e1"]
         e1.broken = True
         hp0 = e1.current_hp
-        _cast(eng, "ally", "ally_basic")
+        cast(eng, "ally", "ally_basic")
         ally_dmg = 1500 * 0.5 * 1.0 * CRIT                      # 已击破 1.0 区
         ally_sb = 376.75533 * 10 * (1 + 1.58952) * 0.6 * 0.5    # 共舞者转化 #5=0.6
         fua_seg = ATK * 0.3 * 0.5 * 1.0 * CRIT                  # 本体段
@@ -272,7 +249,7 @@ class TestSuperBreak:
         e1 = eng.state.actors["e1"]
         e1.broken = True
         hp0 = e1.current_hp
-        _cast(eng, "1321", "132101")
+        cast(eng, "1321", "132101")
         basic = ATK * 1.0 * 0.5 * 1.0 * CRIT
         sb = 376.75533 * 10 * 1.373 * 0.6 * 0.5
         assert math.isclose(hp0 - e1.current_hp, basic + sb, rel_tol=1e-9)
@@ -299,7 +276,7 @@ class TestEidolons:
         assert e1.modifiers["WILT"].duration == 3
         assert math.isclose(eng.pipeline.effective_stats(e1)["def_"], 820.0, rel_tol=1e-9)
         hp0 = e1.current_hp
-        _cast(eng, "ally", "ally_basic")
+        cast(eng, "ally", "ally_basic")
         ally_dmg = 1500 * WILT_DEF * 0.9 * CRIT * 1.2
         # FUA 同吃：Wilt 减防 + res_pen（区 1.2）
         fua_seg = ATK * 0.3 * WILT_DEF * 0.9 * CRIT * 1.2
@@ -308,14 +285,14 @@ class TestEidolons:
     def test_e4_extra_segments_and_vuln(self):
         """E4：FUA 追加 5 段 + 敌方全体易伤 12% 持续 2 回合。eidolon=4 联动：
         E2 入场 Wilt 按 ult lv12 取档 -20%（def 800 → 区 1000/1800）+ res_pen 0.2（区 1.2）；
-        天赋仍 lv10（E5 未激活）0.3/段；E4 段吃易伤（事件序 artifact 在案）."""
+        天赋仍 lv10（E5 未激活）0.3/段；E4 段吃易伤（事件序 artifact ）."""
         eng = _make(_compiled(eidolon=4))
         e1, e2 = eng.state.actors["e1"], eng.state.actors["e2"]
         assert math.isclose(eng.pipeline.effective_stats(e1)["def_"], 800.0,
                             rel_tol=1e-9), "E3 联动：Wilt 实取 lv12（-20%）"
         lv12_def = 1000 / 1800
         hp0 = e1.current_hp
-        _cast(eng, "ally", "ally_basic")
+        cast(eng, "ally", "ally_basic")
         ally_dmg = 1500 * lv12_def * 0.9 * CRIT * 1.2
         fua_seg = ATK * 0.3 * lv12_def * 0.9 * CRIT * 1.2
         e4_seg = fua_seg * 1.12
@@ -343,21 +320,21 @@ class TestEidolons:
         lv12_def = 1000 / 1800
         hp0 = e1.current_hp
         rem_self, rem_ally = _remaining(eng, "1321"), _remaining(eng, "ally")
-        _cast(eng, "ally", "ally_basic")
+        cast(eng, "ally", "ally_basic")
         ally_dmg = 1500 * lv12_def * 0.9 * CRIT * 1.2
         fua_seg = ATK * 0.33 * lv12_def * 0.9 * CRIT * 1.2
         e4_seg = fua_seg * 1.12
         assert math.isclose(hp0 - e1.current_hp,
                             ally_dmg + 5 * fua_seg + 5 * e4_seg, rel_tol=1e-9)
         assert math.isclose(rem_self - _remaining(eng, "1321"), 2000.0, rel_tol=1e-9), (
-            "E6 自身提前 20%（勘正⑪）")
+            "E6 自身提前 20%（修正⑪）")
         assert math.isclose(rem_ally - _remaining(eng, "ally"), 2000.0, rel_tol=1e-9), (
             "E6 共舞者提前 20%")
 
 
 class TestTechnique:
     def test_pre_battle_zone(self):
-        """秘技：进战立即部署战技结界本体（3 回合——勘正⑨），全队 WBE +0.5."""
+        """秘技：进战立即部署战技结界本体（3 回合——修正⑨），全队 WBE +0.5."""
         eng = _make(_compiled(pre_battle=True))
         st = _dahlia(eng)
         assert "SKILL_ZONE" in st.modifiers

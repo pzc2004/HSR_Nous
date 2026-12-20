@@ -1,7 +1,7 @@
 """遗器 101-109 族（开服洞穴遗器第一批）e2e：staging→机制库验收批.
 
 9 套（101/102/103/104/105/106/107/108/109），每套 2 件/4 件分例——2 件只触发 2pc、
-4 件全触发。fixture 勘正条目见各 fixture 头注。
+4 件全触发。fixture 修正条目见各 fixture 头注。
 
 口径常数（手算对轴）：装备员 atk 1000 / spd 100 / hp 3000，inline 行动 scaling atk 1.0；
 假人 def 1000 → 防御区 0.5（lv80：1000/(1000+1000)），弱点全配 → 抗性区 1.0，
@@ -11,7 +11,6 @@
 """
 from __future__ import annotations
 
-import math
 
 import pytest
 
@@ -255,7 +254,7 @@ class TestRelic107Firesmith:
 
 class TestRelic108GeniusOfStars:
     """繁星璀璨的天才（108）：2pc 量子+10%；4pc 无条件无视 10% 防御 + 量子弱点额外 10%
-    （2026-10-12 收编——has_weakness 通道① + scoped def_pen 命中域）."""
+    （2026-10-12 落地——has_weakness 通道① + scoped def_pen 命中域）."""
 
     def test_2pc_quantum_no_def_pen(self):
         eng = _make("108", pieces=2, dmg_type="quantum")
@@ -270,10 +269,10 @@ class TestRelic108GeniusOfStars:
         assert _panel(eng)["def_pen"] == pytest.approx(0.1)
         assert _cast(eng, "t_basic") == pytest.approx(
             1000.0 * 1.1 * (1000.0 / 1800.0) * 0.9 * CZ), (
-            "量子普攻 = 1100×(1000/1800)×0.9×1.025（量子弱点额外 0.1 已收编）")
+            "量子普攻 = 1100×(1000/1800)×0.9×1.025（量子弱点额外 0.1 已落地）")
 
     def test_4pc_scoped_def_pen_gate(self):
-        """弱点门控两侧（2026-10-12 收编钉）：目标有量子弱点 → 额外 0.1（def 区 1000/1800）；
+        """弱点门控两侧（2026-10-12 落地钉）：目标有量子弱点 → 额外 0.1（def 区 1000/1800）；
         无量子弱点 → 只无条件 0.1（def 区 1000/1900）。火普攻隔离增伤区（2pc 量子伤不命中，
         条件只读目标弱点列表、与攻击属性无关）。"""
         eng = _make("108", pieces=4)   # 火普攻；假人全弱点含量子
@@ -309,7 +308,7 @@ class TestRelic109SizzlingThunder:
             "当次战技在 on_action（结算后）前出手——不自吃加攻（时序待实测见 fixture 头注）")
         mod = eng.state.actors["w"].modifiers.get("SET_109_4PC_ATK")
         assert mod is not None and mod.duration == 2, (
-            "加攻 buff 已挂（duration 2 owner_turn_end = 覆盖至下回合末，勘正②）")
+            "加攻 buff 已挂（duration 2 owner_turn_end = 覆盖至下回合末，修正②）")
         assert _panel(eng)["atk"] == pytest.approx(1200.0), "atk = 1000×1.20"
         assert _cast(eng, "t_basic") == pytest.approx(1200.0 * 1.1 * Z), (
             "buff 后普攻 = 1200×1.1×0.5×0.9×1.025 = 608.85")

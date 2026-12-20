@@ -10,10 +10,6 @@ from pathlib import Path
 import pytest
 import yaml
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
-
 from tests._data_env import (
     data_skip_reason,
     generated_skip_reason,
@@ -21,6 +17,7 @@ from tests._data_env import (
     starrailres_available,
 )
 
+from tests._kit import compile_build, engine_from, stage
 pytestmark = pytest.mark.skipif(not starrailres_available(), reason=data_skip_reason())
 _need_gen = pytest.mark.skipif(not sim_templates_available(), reason=generated_skip_reason())
 
@@ -76,22 +73,18 @@ class TestTemplateToEngine:
         }
 
     def _stage(self):
-        return {"stage": {"stage_id": "s", "enemies": [
-            {"actor_id": "e", "name": "假人", "hp": 1e9, "spd": 100, "max_toughness": 9999, "weakness": ["wind"]},
-        ], "termination": {"mode": "fixed_av", "max_action_value": 200}}}
+        return stage({"actor_id": "e", "name": "假人", "hp": 1e9, "spd": 100, "max_toughness": 9999, "weakness": ["wind"]}, max_av=200)
 
     def test_template_ref_compiles(self, dan_heng_template):
         """character_template 引用路径打通."""
-        compiled = compile_encounter(self._build(), self._stage(),
-                                     template_roots=self._GEN_ROOTS)
+        compiled = compile_build(self._build(), self._stage(), template_roots=self._GEN_ROOTS)
         assert compiled.build_team[0].actor_id == DAN_HENG_ID
         assert len(compiled.actions_by_actor[DAN_HENG_ID]) == 3
 
     def test_real_character_damage_hand_calc(self, dan_heng_template):
         """真丹恒打风弱假人：伤害 = atk×0.5×0.5×0.9×crit期望（普攻 lvl1，期望模式）."""
-        compiled = compile_encounter(self._build(), self._stage(),
-                                     template_roots=self._GEN_ROOTS)
-        engine = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED, initial_energy_ratio=0.0)
+        compiled = compile_build(self._build(), self._stage(), template_roots=self._GEN_ROOTS)
+        engine = engine_from(compiled)
         state = engine.run()
 
         base = dan_heng_template["base_stats"]
@@ -168,7 +161,7 @@ class TestLightConeTemplate:
         assert "param_3" not in tpl["lookup_tables"]
         # bindings 与表一一对应
         assert len(tpl["variable_bindings"]) == len(tpl["lookup_tables"])
-        assert tpl["notes"], "机制 desc 应留存 notes 待收编"
+        assert tpl["notes"], "机制 desc 应留存 notes 待落地"
 
 
 class TestRelicSetTemplate:
@@ -291,10 +284,8 @@ class TestPropMapConsumerAnchor:
 
     @staticmethod
     def _stage():
-        return {"stage": {"stage_id": "s", "enemies": [
-            {"actor_id": "e", "name": "假人", "hp": 1e9, "spd": 100,
-             "max_toughness": 9999, "weakness": ["fire"]}],
-            "termination": {"mode": "fixed_av", "max_action_value": 100}}}
+        return stage({"actor_id": "e", "name": "假人", "hp": 1e9, "spd": 100,
+             "max_toughness": 9999, "weakness": ["fire"]}, max_av=100)
 
     @staticmethod
     def _build(set_id):
@@ -322,9 +313,7 @@ class TestPropMapConsumerAnchor:
             "生成键=消费键字面钉（治疗管线读顶层 heal_bonus，pipeline.heal）")
         assert verifier.verify_relic_set_template("101", roots=[str(root)]) == []
 
-        eng = CombatEngine.from_compiled(
-            compile_encounter(self._build("101"), self._stage(), template_roots=[str(root)]),
-            mode=MODE_EXPECTED, initial_energy_ratio=0.0)
+        eng = engine_from(compile_build(self._build("101"), self._stage(), template_roots=[str(root)]))
         eng.setup()
         st = eng.state.actors["w"]
         eff = eng.pipeline.effective_stats(st)
@@ -348,9 +337,7 @@ class TestPropMapConsumerAnchor:
         assert doc["set_2pc"]["stat_effects"] == {"elation": 0.08}
         assert verifier.verify_relic_set_template("325", roots=[str(root)]) == []
 
-        eng = CombatEngine.from_compiled(
-            compile_encounter(self._build("325"), self._stage(), template_roots=[str(root)]),
-            mode=MODE_EXPECTED, initial_energy_ratio=0.0)
+        eng = engine_from(compile_build(self._build("325"), self._stage(), template_roots=[str(root)]))
         eng.setup()
         eff = eng.pipeline.effective_stats(eng.state.actors["w"])
         assert math.isclose(eff["elation"], 0.08, rel_tol=1e-9), "elation 面板键消费"

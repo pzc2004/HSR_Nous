@@ -1,7 +1,7 @@
 """娜塔莎 1105 模板端到端对轴（验收型批·组2）：真模板 YAML → 编译 → 治疗链/
 HoT/天赋门控/行迹/星魂全链 → 手算全等.
 
-过堂五件（fixture 头注同录）：ally_single 勘正 / 指定目标 $event.target /
+复核五件（fixture 头注同录）：ally_single 修正 / 指定目标 $event.target /
 outgoing_heal→heal_bonus 死键 / 天赋 hit_condition 正主 / E6 同目标。
 
 口径常数：娜塔莎 atk 476.28、hp 1490.2272（白值 1164.24×1.28——行迹 hp_pct 0.28
@@ -15,11 +15,8 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.state import Modifier
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
+from tests._kit import cast, compile_build, dummy, engine_from, stage
 
 NA_ATK = 476.28
 NA_HP = 1164.24 * 1.28     # 1490.2272（行迹 hp_pct 0.28 回填——B-TR①）
@@ -42,21 +39,16 @@ def _build(*, eidolon: int = 0):
             {"condition": "true", "action": "basic", "priority": 0}]}}}
 
 
-_STAGE = {"stage": {"stage_id": "s", "enemies": [
-    {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000,
-     "max_toughness": 9999, "weakness": ["physical"]},
-    {"actor_id": "e2", "name": "假人二", "hp": 1e9, "spd": 100, "atk": 1000,
-     "max_toughness": 9999, "weakness": ["physical"]}],
-    "termination": {"mode": "fixed_av", "max_action_value": 1500}}}
+_STAGE = stage(dummy(1, def_=0, max_toughness=9999, weakness=["physical"], name="假人"), dummy(2, def_=0, max_toughness=9999, weakness=["physical"], name="假人二"))
 
 
 @pytest.fixture(scope="module")
 def compiled():
-    return compile_encounter(_build(), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_build(), _STAGE)
 
 
 def _make(compiled):
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED, initial_energy_ratio=0.0)
+    eng = engine_from(compiled)
     eng.setup()
     return eng
 
@@ -65,31 +57,19 @@ def _na(eng):
     return eng.state.actors["1105"]
 
 
-def _cast(eng, owner, aid, *, target=None):
-    st = eng.state.actors[owner]
-    a = next(x for x in eng.actions_by_actor[owner] if x.action_id == aid)
-    tgt = target or eng.state.actors["e1"]
-    eng.decision.select_target = lambda actor_state, action_type, candidates, engine: (
-        tgt if tgt in candidates else (candidates[0] if candidates else None))
-    eng._execute_action(st, a)
-    eng.bus.emit("on_action", {
-        "actor": owner, "action_type": a.action_type, "action_id": aid,
-        "target_type": a.target_type, "target": tgt.actor.actor_id,
-        "actor_type": st.actor.actor_type}, eng.state)
-
 
 class TestNatashaCompile:
     def test_ally_single_and_heal_bonus(self, compiled):
         acts = {a.action_id: a for a in compiled.actions_by_actor["1105"]}
-        assert acts["110502"].target_type == "ally_single", "治疗技目标池勘正实证"
+        assert acts["110502"].target_type == "ally_single", "治疗技目标池修正实证"
         eng = _make(compiled)
         assert math.isclose(eng.pipeline.effective_stats(_na(eng))["heal_bonus"], 0.10), (
-            "医者 heal_bonus（outgoing_heal 死键勘正）")
+            "医者 heal_bonus（outgoing_heal 死键修正）")
 
 
 class TestSkillHeal:
     def test_heal_hot_cleanse_designated(self, compiled):
-        """战技：指定目标（$event.target 勘正实证）治疗 (0.07×HP+280)×1.1 + HoT 3 回合
+        """战技：指定目标（$event.target 修正实证）治疗 (0.07×HP+280)×1.1 + HoT 3 回合
         + 驱散 LIFO 新先摘."""
         eng = _make(compiled)
         ally = eng.state.actors["ally"]
@@ -98,7 +78,7 @@ class TestSkillHeal:
             modifier_id="D1", name="旧负面", modifier_type="debuff", duration=2))
         eng._apply_modifier(ally, Modifier(
             modifier_id="D2", name="新负面", modifier_type="debuff", duration=2))
-        _cast(eng, "1105", "110502", target=ally)
+        cast(eng, "1105", "110502", target=ally)
         heal = (0.105 * NA_HP + 280.0) * HB   # lv10 param(110502,1/4)=0.105/280
         assert math.isclose(ally.current_hp, 2000.0 + heal, rel_tol=1e-9)
         assert "NATASHA_HOT" in ally.modifiers and ally.modifiers["NATASHA_HOT"].duration == 3
@@ -114,7 +94,7 @@ class TestSkillHeal:
         eng = _make(compiled)
         ally = eng.state.actors["ally"]
         ally.current_hp = 800.0   # 20% ≤ 30%
-        _cast(eng, "1105", "110502", target=ally)
+        cast(eng, "1105", "110502", target=ally)
         heal = (0.105 * NA_HP + 280.0) * (HB + 0.5)
         assert math.isclose(ally.current_hp, 800.0 + heal, rel_tol=1e-9)
 
@@ -141,7 +121,7 @@ class TestEidolons:
         """E1：受击且 HP≤30% → 自疗 (0.15×HP+400)×(1+0.1+0.5 天赋命中域)，单场 1 次.
         行迹 hp 回填后 30% 档不再超顶（372.6+997.7=1370.2<1490.2——定档量不变，
         clamp 分支本档离线）."""
-        compiled = compile_encounter(_build(eidolon=1), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+        compiled = compile_build(_build(eidolon=1), _STAGE)
         eng = _make(compiled)
         a = _na(eng)
         a.current_hp = 0.25 * NA_HP
@@ -161,8 +141,8 @@ class TestEidolons:
     def test_e2_ult_hot_and_e4_hit_energy(self):
         """E2：大招对 ≤30% 队友附加 HoT（同事件后位求值——治疗先落：本例 50→
         967.8/4000=24.2% 仍 ≤30% 挂得上；800→1717.8/4000=42.9% 抬过阈即不挂，
-        官方未写时点双态在案）；E4：受击 +5 能."""
-        compiled = compile_encounter(_build(eidolon=4), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+        官方未写时点双态）；E4：受击 +5 能."""
+        compiled = compile_build(_build(eidolon=4), _STAGE)
         eng = _make(compiled)
         ally = eng.state.actors["ally"]
         ally.current_hp = 50.0   # 治疗 (0.138×HP+368)×1.6(天赋命中域)=917.8 → 967.8 仍 ≤30%
@@ -183,8 +163,8 @@ class TestEidolons:
 
     def test_e2_ordering_countercase(self):
         """E2 反例（时点钉死）：队友 800/4000=20% 开战低血，但同发治疗先抬到
-        42.9% → 不挂（同事件后位求值——官方时点未写在案）."""
-        compiled = compile_encounter(_build(eidolon=4), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+        42.9% → 不挂（同事件后位求值——官方时点未写）."""
+        compiled = compile_build(_build(eidolon=4), _STAGE)
         eng = _make(compiled)
         ally = eng.state.actors["ally"]
         ally.current_hp = 800.0
@@ -195,13 +175,13 @@ class TestEidolons:
         assert "NATASHA_E2_HOT" not in ally.modifiers, "治疗后抬过 30% → 不挂（时点钉死）"
 
     def test_e6_same_target_bonus(self):
-        """E6：普攻同目标追加 0.4×Max HP 物伤（$event.target 勘正实证——打 e1 不吃 e2；
+        """E6：普攻同目标追加 0.4×Max HP 物伤（$event.target 修正实证——打 e1 不吃 e2；
         E3 普攻 lv7=1.1 联动）."""
-        compiled = compile_encounter(_build(eidolon=6), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+        compiled = compile_build(_build(eidolon=6), _STAGE)
         eng = _make(compiled)
         e1, e2 = eng.state.actors["e1"], eng.state.actors["e2"]
         hp1, hp2 = e1.current_hp, e2.current_hp
-        _cast(eng, "1105", "110501")
+        cast(eng, "1105", "110501")
         assert math.isclose(hp1 - e1.current_hp,
                             1.1 * NA_ATK * Z + 0.4 * NA_HP * Z, rel_tol=1e-9)
         assert math.isclose(hp2 - e2.current_hp, 0.0), "同目标追加——e2 不吃"

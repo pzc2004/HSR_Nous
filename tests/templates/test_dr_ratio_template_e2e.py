@@ -13,7 +13,7 @@ def_pct 12.5%、暴击率 +12%（面板 crit 0.17/0.5——基础期望暴击区
 E5 战技/天赋+2=lv12）：战技 lv10 1.5（lv12 1.65）、追击 lv10 2.7（lv12 2.97）、
 终结技 lv10 2.4（lv12 2.592）、普攻 lv6 1.0（lv7 1.1）、E2 附加段 0.2 固定。
 愚行触发域 = 队友（排除自身——CN「队友」/EN teammates 双侧一致）；
-层数判定 stacks()（has_modifier 存在性死钩已勘正）；E6 次数 2+1=3
+层数判定 stacks()（has_modifier 存在性死钩已修正）；E6 次数 2+1=3
 （max_stack 3 结构上限，E0 只减不增天然 ≤2）。
 """
 from __future__ import annotations
@@ -22,11 +22,7 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
-
+from tests._kit import compile_build, dummy, engine_from, stage
 ATK = 776.16 * 1.28          # 有效攻击 993.4848（白值 × (1+行迹 28%)）
 DEF_EFF = 460.845 * 1.125    # 有效防御 518.450625
 Z0 = 0.5 * 0.9               # 防御区 × 未击破（抗性区 1.0 略写）
@@ -58,17 +54,11 @@ def _build(*, eidolon: int = 0, pre_battle: bool = False):
     return build
 
 
-_STAGE = {"stage": {"stage_id": "s", "enemies": [
-    {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000, "def": 1000,
-     "max_toughness": 9999, "weakness": ["imaginary"]},
-    {"actor_id": "e2", "name": "假人二", "hp": 1e9, "spd": 100, "atk": 1000, "def": 1000,
-     "max_toughness": 9999, "weakness": ["imaginary"]}],
-    "termination": {"mode": "fixed_av", "max_action_value": 1500}}}
+_STAGE = stage(dummy(1, max_toughness=9999, weakness=["imaginary"], name="假人"), dummy(2, max_toughness=9999, weakness=["imaginary"], name="假人二"))
 
 
 def _compiled(*, eidolon: int = 0, pre_battle: bool = False):
-    return compile_encounter(_build(eidolon=eidolon, pre_battle=pre_battle), _STAGE,
-                             template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_build(eidolon=eidolon, pre_battle=pre_battle), _STAGE)
 
 
 @pytest.fixture(scope="module")
@@ -77,8 +67,7 @@ def compiled():
 
 
 def _make(compiled, *, initial_sp: int = 3):
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED,
-                                     initial_energy_ratio=0.0, initial_sp=initial_sp)
+    eng = engine_from(compiled, initial_sp=initial_sp)
     eng.setup()
     return eng
 
@@ -133,7 +122,7 @@ class TestDrRatioCompile:
         se = eng.pipeline.effective_stats(_dr(eng))
         assert math.isclose(se["atk"], ATK, rel_tol=1e-9), "776.16×1.28（行迹 atk_pct 28%）"
         assert math.isclose(se["def_"], DEF_EFF, rel_tol=1e-9), "460.845×1.125（行迹 def_pct 12.5%）"
-        assert math.isclose(se["crit_rate"], 0.17, rel_tol=1e-9), "管线 0.05+行迹暴击 0.12（勘正①）"
+        assert math.isclose(se["crit_rate"], 0.17, rel_tol=1e-9), "管线 0.05+行迹暴击 0.12（修正①）"
         assert math.isclose(se["crit_dmg"], 0.5, rel_tol=1e-9)
         assert math.isclose(se["spd"], 103, rel_tol=1e-9)
 
@@ -207,7 +196,7 @@ class TestSkillTalentTraces:
 class TestUltimateFolly:
     def test_folly_teammate_chain(self, compiled):
         """终结技（2 层归纳面板）→ 愚行 2 层 → 队友攻击逐次消耗；0 层后不再触发
-        （stacks() 判定——has_modifier 存在性死钩已勘正）；自身攻击不触发（队友域）."""
+        （stacks() 判定——has_modifier 存在性死钩已修正）；自身攻击不触发（队友域）."""
         eng = _make(compiled)
         eng.state.skill_points = 99.0
         st, e1 = _dr(eng), eng.state.actors["e1"]
@@ -231,10 +220,10 @@ class TestUltimateFolly:
         assert math.isclose(st.current_energy, 15.0)
         d0, hp1 = _dmg(eng), e1.current_hp
         _exec(eng, "ally", "ally_basic")   # 0 层不再触发（modifier 仍在——0 层不摘件）
-        assert math.isclose(_dmg(eng), d0), "stacks()=0 闸住（has_modifier 会恒触发的死钩在案）"
+        assert math.isclose(_dmg(eng), d0), "stacks()=0 闸住（has_modifier 会恒触发的死钩）"
         assert "WISEMANS_FOLLY" in e1.modifiers
         hp2 = e1.current_hp
-        _cast(eng, "1305", "130502")   # 自身攻击不触发愚行（队友域勘正④）——只有战技+天赋追击
+        _cast(eng, "1305", "130502")   # 自身攻击不触发愚行（队友域修正④）——只有战技+天赋追击
         assert math.isclose(e1.modifiers["WISEMANS_FOLLY"].stacks, 0.0)
 
     def test_folly_latest_target_only(self, compiled):
@@ -244,7 +233,7 @@ class TestUltimateFolly:
         _ult(eng, target=e1)
         assert "WISEMANS_FOLLY" in e1.modifiers
         _ult(eng, target=e2)
-        assert "WISEMANS_FOLLY" not in e1.modifiers, "旧目标摘除（勘正⑫）"
+        assert "WISEMANS_FOLLY" not in e1.modifiers, "旧目标摘除（修正⑫）"
         assert math.isclose(e2.modifiers["WISEMANS_FOLLY"].stacks, 2.0)
         d0 = _dmg(eng)
         _exec(eng, "ally", "ally_basic", target=e1)   # e1 无愚行 → 不触发
@@ -285,7 +274,7 @@ class TestEidolons:
 
     def test_e2_additional_segment(self):
         """E2（联动 E1：开战 4 层）：追击命中 → 附加段 0.2×ATK（additional 类——
-        不归 follow_up 域构造性防递归；基线 1 段，debuff 计数通道缺在案）."""
+        不归 follow_up 域构造性防递归；基线 1 段，debuff 计数通道缺）."""
         eng = _make(_compiled(eidolon=2))
         st, e1 = _dr(eng), eng.state.actors["e1"]
         d0 = _dmg(eng)
@@ -309,7 +298,7 @@ class TestEidolons:
         assert math.isclose(hp1 - e1.current_hp, ATK * 1.1 * Z0 * C4, rel_tol=1e-9)
 
     def test_e4_energy_on_talent(self):
-        """E4（勘正⑩ 翻案）：触发天赋 +15 能——战技路径 30+5+15 = 50."""
+        """E4（修正⑩ 翻案）：触发天赋 +15 能——战技路径 30+5+15 = 50."""
         eng = _make(_compiled(eidolon=4))
         st = _dr(eng)
         _cast(eng, "1305", "130502")
@@ -336,7 +325,7 @@ class TestEidolons:
                             rel_tol=1e-9)
 
     def test_e6_folly3_and_followup_boost(self):
-        """E6（联动 E1-E5）：愚行 2+1=3 层（max_stack 3 结构上限——draft max 2 钳死在案）；
+        """E6（联动 E1-E5）：愚行 2+1=3 层（max_stack 3 结构上限——draft max 2 钳死）；
         追击增伤 50% 走 follow_up 类型桶（追击 ×1.5；E2 附加段 additional 类不吃桶）."""
         eng = _make(_compiled(eidolon=6))
         eng.state.skill_points = 99.0
@@ -344,7 +333,7 @@ class TestEidolons:
         _cast(eng, "1305", "130502")   # 归纳 4→5 层
         d0 = _dmg(eng)
         _ult(eng)
-        assert math.isclose(e1.modifiers["WISEMANS_FOLLY"].stacks, 3.0), "E6：2+1（勘正⑦）"
+        assert math.isclose(e1.modifiers["WISEMANS_FOLLY"].stacks, 3.0), "E6：2+1（修正⑦）"
         # 愚行追击 lv12 = 2.97（5 层区 1.22125 × 增伤区 1.5）= 2432.349767232
         # + E2 附加段（additional 类不吃 follow_up 桶）109.19639808 = 2541.546165312
         for expect_stacks in (2.0, 1.0, 0.0):

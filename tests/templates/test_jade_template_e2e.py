@@ -13,11 +13,7 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
-
+from tests._kit import cast, compile_build, dummy, engine_from, stage, stats
 ATK0 = 659.736
 TRACE_ATK_PCT = 0.18          # 行迹攻击小节点 ×3
 TRACE_QUANTUM = 0.224         # 行迹量子增伤小节点 ×5（dmg_quantum 元素桶）
@@ -65,17 +61,11 @@ def _build(*, eidolon: int = 0, pre_battle: bool = False, initial_sp: int = 3):
     return build
 
 
-_STAGE = {"stage": {"stage_id": "s", "enemies": [
-    {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000, "def": 1000,
-     "max_toughness": 100, "weakness": ["quantum"]},
-    {"actor_id": "e2", "name": "假人二", "hp": 1e9, "spd": 100, "atk": 1000, "def": 1000,
-     "max_toughness": 100, "weakness": ["quantum"]}],
-    "termination": {"mode": "fixed_av", "max_action_value": 1500}}}
+_STAGE = stage(dummy(1, weakness=["quantum"], name="假人"), dummy(2, weakness=["quantum"], name="假人二"))
 
 
 def _compiled(*, eidolon: int = 0, pre_battle: bool = False):
-    return compile_encounter(_build(eidolon=eidolon, pre_battle=pre_battle), _STAGE,
-                             template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_build(eidolon=eidolon, pre_battle=pre_battle), _STAGE)
 
 
 @pytest.fixture(scope="module")
@@ -84,8 +74,7 @@ def compiled():
 
 
 def _make(compiled, *, initial_sp: int = 3):
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED,
-                                     initial_energy_ratio=0.0, initial_sp=initial_sp)
+    eng = engine_from(compiled, initial_sp=initial_sp)
     eng.setup()
     return eng
 
@@ -98,18 +87,6 @@ def _remaining(eng, aid):
     return eng.scheduler._remaining[eng.scheduler._handles[aid]]
 
 
-def _cast(eng, owner, aid, *, target=None):
-    st = eng.state.actors[owner]
-    a = next(x for x in eng.actions_by_actor[owner] if x.action_id == aid)
-    tgt = target or eng.state.actors["e1"]
-    eng.decision.select_target = lambda actor_state, action_type, candidates, engine: (
-        tgt if tgt in candidates else (candidates[0] if candidates else None))
-    eng._execute_action(st, a)
-    eng.bus.emit("on_action", {
-        "actor": owner, "action_type": a.action_type, "action_id": aid,
-        "target_type": a.target_type, "target": tgt.actor.actor_id,
-        "actor_type": st.actor.actor_type}, eng.state)
-
 
 def _ult(eng):
     st = _jade(eng)
@@ -120,21 +97,21 @@ def _ult(eng):
 
 def _sign(eng, target=None):
     """战技签约：默认挂辅手（收债人）."""
-    _cast(eng, "1314", "131402", target=target or eng.state.actors["ally"])
+    cast(eng, "1314", "131402", target=target or eng.state.actors["ally"])
 
 
 class TestJadeCompile:
     def test_actions_resources(self, compiled):
         acts = {a.action_id: a for a in compiled.actions_by_actor["1314"]}
         assert set(acts) == {"131401", "131402", "131403", "131404"}
-        assert acts["131402"].target_type == "ally_single", "战技=我方单体（过堂⑱）"
+        assert acts["131402"].target_type == "ally_single", "战技=我方单体（复核⑱）"
         assert acts["131402"].available_if, "收债人在场战技硬闸"
         assert acts["131402"].skill_point_cost == 1 and acts["131402"].energy_gain == 30
         assert acts["131403"].energy_cost == 140
-        assert acts["131403"].scaling[9] == {"atk": 2.4}, "终结技 scaling=第 3 列 lv10（过堂①）"
+        assert acts["131403"].scaling[9] == {"atk": 2.4}, "终结技 scaling=第 3 列 lv10（复核①）"
         assert acts["131404"].action_type == "follow_up"
-        assert acts["131404"].level_key == "talent", "天赋追击走天赋轨道（过堂⑲）"
-        assert acts["131404"].scaling[9] == {"atk": 1.2}, "天赋 scaling=第 5 列 lv10（过堂①）"
+        assert acts["131404"].level_key == "talent", "天赋追击走天赋轨道（复核⑲）"
+        assert acts["131404"].scaling[9] == {"atk": 1.2}, "天赋 scaling=第 5 列 lv10（复核①）"
         decls = compiled.resource_decls_by_actor["1314"]
         assert {"_charge", "_mortgage", "_ult_stacks", "_debtor_on_field",
                 "_debtor_turns", "_in_fua"} <= set(decls)
@@ -143,7 +120,7 @@ class TestJadeCompile:
 
 class TestTracesBattleStart:
     def test_trace_stats_and_goods_live(self, compiled):
-        """行迹小节点（trace_stat_effects 收编）+ 当品 stat_exprs 现场读（过堂③④）."""
+        """行迹小节点（trace_stat_effects 落地）+ 当品 stat_exprs 现场读（复核③④）."""
         eng = _make(compiled)
         st = _jade(eng)
         assert math.isclose(st.resources["_mortgage"], 2.0), "逆回购①：双假人入战 +2 当品"
@@ -189,7 +166,7 @@ class TestSkillDebtor:
         _sign(eng)
         e1 = eng.state.actors["e1"]
         hp1 = e1.current_hp
-        _cast(eng, "ally", "ally_basic")
+        cast(eng, "ally", "ally_basic")
         fuju = _atk(2) * 0.25 * _zones() * _crit_zone(2)
         assert math.isclose(hp1 - e1.current_hp, 1500 * ALLY_Z + fuju, rel_tol=1e-9), (
             "辅手普攻 + 附加伤害 lv10=0.25")
@@ -224,7 +201,7 @@ class TestTalentFuaChain:
         st.resources["_charge"] = 7.0
         e1, e2 = eng.state.actors["e1"], eng.state.actors["e2"]
         hp1, hp2 = e1.current_hp, e2.current_hp
-        _cast(eng, "ally", "ally_basic")
+        cast(eng, "ally", "ally_basic")
         fua = _atk(2) * 1.2 * _zones() * _crit_zone(2)
         fuju = _atk(2) * 0.25 * _zones() * _crit_zone(2)
         assert math.isclose(hp2 - e2.current_hp, fua, rel_tol=1e-9), "e2 只吃追击"
@@ -236,7 +213,7 @@ class TestTalentFuaChain:
         assert math.isclose(e2.toughness, 100 - 10)
 
     def test_ult_arms_enhanced_fua(self, compiled):
-        """终结技：全体 2.4×ATK（scaling 第 3 列勘正实证）+ 武装 2 次强化；
+        """终结技：全体 2.4×ATK（scaling 第 3 列修正实证）+ 武装 2 次强化；
         强化追击倍率 1.2+0.8=2.0（倍率区加算）、削韧 20、次数扣 1."""
         eng = _make(compiled)
         st = _jade(eng)
@@ -245,17 +222,17 @@ class TestTalentFuaChain:
         hp1, hp2 = e1.current_hp, e2.current_hp
         _ult(eng)
         aoe = _atk(2) * 2.4 * _zones() * _crit_zone(2)
-        assert math.isclose(hp1 - e1.current_hp, aoe, rel_tol=1e-9), "终结技 lv10=2.4（过堂①）"
+        assert math.isclose(hp1 - e1.current_hp, aoe, rel_tol=1e-9), "终结技 lv10=2.4（复核①）"
         assert math.isclose(hp2 - e2.current_hp, aoe, rel_tol=1e-9)
         assert math.isclose(st.resources["_ult_stacks"], 2.0), "强化 2 次"
         assert math.isclose(st.current_energy, 5.0), "终结技回能 5"
         st.resources["_charge"] = 7.0
         hp2 = e2.current_hp
-        _cast(eng, "ally", "ally_basic")
+        cast(eng, "ally", "ally_basic")
         enhanced = _atk(2) * (1.2 + 0.8) * _zones() * _crit_zone(2)
         assert math.isclose(hp2 - e2.current_hp, enhanced, rel_tol=1e-9), "强化追击 2.0 倍率"
         assert math.isclose(e2.toughness, 100 - 20 - 20, rel_tol=1e-9), (
-            "终结技 20 + 强化追击 20（米游社'强化后削韧 20'收编）")
+            "终结技 20 + 强化追击 20（米游社'强化后削韧 20'落地）")
         assert math.isclose(st.resources["_ult_stacks"], 1.0), "次数扣 1（并钩幂等）"
 
 
@@ -268,10 +245,10 @@ class TestSelfCast:
         _sign(eng, target=st)
         assert "JADE_DEBTOR" in st.modifiers
         assert math.isclose(eng.pipeline.effective_stats(st)["spd"], 103.0, rel_tol=1e-9), (
-            "自任收债人无法获得速度提高（过堂⑮）")
+            "自任收债人无法获得速度提高（复核⑮）")
         e1, e2 = eng.state.actors["e1"], eng.state.actors["e2"]
         hp1, hp2 = e1.current_hp, e2.current_hp
-        _cast(eng, "1314", "131401")
+        cast(eng, "1314", "131401")
         main = _atk(2) * 0.9 * _zones() * _crit_zone(2)
         blast = _atk(2) * 0.3 * _zones() * _crit_zone(2)
         fuju = _atk(2) * 0.25 * _zones() * _crit_zone(2)
@@ -297,7 +274,7 @@ class TestTechnique:
         assert math.isclose(eff["crit_dmg"], 0.5 + GOODS_CRIT * 17, rel_tol=1e-9)
 
     def test_technique_not_fua_for_e1(self):
-        """秘技进战伤害非天赋追击——E1 真伤段不追加（_in_fua 闩实证，过堂⑳）."""
+        """秘技进战伤害非天赋追击——E1 真伤段不追加（_in_fua 闩实证，复核⑳）."""
         eng = _make(_compiled(eidolon=1, pre_battle=True))
         e1 = eng.state.actors["e1"]
         tech = (ATK0 * (1 + TRACE_ATK_PCT)) * 0.5 * _zones() * (1 + 0.05 * 0.5)
@@ -313,7 +290,7 @@ class TestEidolons:
         st.resources["_charge"] = 7.0
         e2 = eng.state.actors["e2"]
         hp2 = e2.current_hp
-        _cast(eng, "ally", "ally_basic")
+        cast(eng, "ally", "ally_basic")
         fua = _atk(2) * 1.2 * _zones() * _crit_zone(2)
         assert math.isclose(hp2 - e2.current_hp, fua * 1.32, rel_tol=1e-9), "追击×1.32 等值"
 
@@ -332,14 +309,14 @@ class TestEidolons:
         _sign(eng)
         e1 = eng.state.actors["e1"]
         hp1 = e1.current_hp
-        _cast(eng, "ally", "ally_basic")
+        cast(eng, "ally", "ally_basic")
         fuju = _atk(2) * 0.27 * _zones() * _crit_zone(2, talent_lv12=True)
         assert math.isclose(hp1 - e1.current_hp, 1500 * ALLY_Z + fuju, rel_tol=1e-9), (
             "E3 战技 lv12 附加伤害 0.27")
 
     def test_e4_def_pen(self):
-        """E4：终结技后无视 12% 防御 3 回合（def_pen 收编）；当次终结技仍走 0.5 防御区
-        （挂载点后行在案）→ 强化追击换防御区 1000/1880."""
+        """E4：终结技后无视 12% 防御 3 回合（def_pen 落地）；当次终结技仍走 0.5 防御区
+        （挂载点后行）→ 强化追击换防御区 1000/1880."""
         eng = _make(_compiled(eidolon=4))
         st = _jade(eng)
         _sign(eng)
@@ -347,12 +324,12 @@ class TestEidolons:
         hp2 = e2.current_hp
         _ult(eng)
         aoe = _atk(2) * 2.4 * _zones() * _crit_zone(2, talent_lv12=True)
-        assert math.isclose(hp2 - e2.current_hp, aoe, rel_tol=1e-9), "当次终结技不自吃（在案）"
+        assert math.isclose(hp2 - e2.current_hp, aoe, rel_tol=1e-9), "当次终结技不自吃"
         assert "E4_DEF_PEN" in st.modifiers
         assert math.isclose(eng.pipeline.effective_stats(st)["def_pen"], 0.12, rel_tol=1e-9)
         st.resources["_charge"] = 7.0
         hp2 = e2.current_hp
-        _cast(eng, "ally", "ally_basic")
+        cast(eng, "ally", "ally_basic")
         enhanced = (_atk(2) * (1.32 + 0.8) * _zones(def_pen=0.12)
                     * _crit_zone(2, talent_lv12=True))
         assert math.isclose(hp2 - e2.current_hp, enhanced * 1.32, rel_tol=1e-9), (
@@ -366,7 +343,7 @@ class TestEidolons:
         _sign(eng)
         e1, e2 = eng.state.actors["e1"], eng.state.actors["e2"]
         hp1, hp2 = e1.current_hp, e2.current_hp
-        _cast(eng, "1314", "131401")
+        cast(eng, "1314", "131401")
         main = _atk(2) * 0.99 * _zones() * _crit_zone(2, talent_lv12=True)
         blast = _atk(2) * 0.33 * _zones() * _crit_zone(2, talent_lv12=True)
         assert math.isclose(hp1 - e1.current_hp, main, rel_tol=1e-9), "普攻 lv7 主 0.99"
@@ -377,7 +354,7 @@ class TestEidolons:
         assert math.isclose(hp2 - e2.current_hp, aoe, rel_tol=1e-9), "终结技 lv12=2.64"
         st.resources["_charge"] = 7.0
         hp2 = e2.current_hp
-        _cast(eng, "ally", "ally_basic")
+        cast(eng, "ally", "ally_basic")
         enhanced = (_atk(2) * (1.32 + 0.88) * _zones(def_pen=0.12)
                     * _crit_zone(2, talent_lv12=True))
         assert math.isclose(hp2 - e2.current_hp, enhanced * 1.32, rel_tol=1e-9), (
@@ -396,7 +373,7 @@ class TestEidolons:
             "场上存在收债人→抗穿 +20%")
         e1, e2 = eng.state.actors["e1"], eng.state.actors["e2"]
         hp1, hp2 = e1.current_hp, e2.current_hp
-        _cast(eng, "1314", "131401")
+        cast(eng, "1314", "131401")
         main = _atk(2) * 0.99 * _zones(res_pen=0.2) * _crit_zone(2, talent_lv12=True)
         blast = _atk(2) * 0.33 * _zones(res_pen=0.2) * _crit_zone(2, talent_lv12=True)
         fuju = _atk(2) * 0.27 * _zones(res_pen=0.2) * _crit_zone(2, talent_lv12=True)

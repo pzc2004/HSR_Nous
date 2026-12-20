@@ -1,14 +1,14 @@
 """克拉拉 1107 模板端到端对轴（验收型批·组2）：真模板 YAML → 编译 → 反击链/
 强化反击/标记循环/减伤堆叠/星魂全链 → 手算全等.
 
-过堂六件（fixture 头注同录）：chance→mechanic_chance / dmg_dmg_reduction 路由 /
-反击回能收编 / E1 marker 门控 / 嘲讽 aggro_boost 疑读 / duration 纪律。
+复核六件（fixture 头注同录）：chance→mechanic_chance / dmg_dmg_reduction 路由 /
+反击回能落地 / E1 marker 门控 / 嘲讽 aggro_boost 疑读 / duration 纪律。
 
 口径常数：克拉拉白值 atk 737.352、def 485.1、hp 1241.856、crit 0.05/0.5
 （期望暴击区 1.025）；行迹 atk+28%/物理+14.4%（B-TR② 已回填——面板 943.81056、
 增伤池 1.144）；假人 def 0 → 防御区 0.5、物理弱点 → 抗性区 1.0、未击破 0.9。
 天赋反击倍率 1.3×param(110704,2) lv10=1.3×1.6=2.08；强化反击 1.3×(1.6+1.6)=4.16。
-普攻 lv6=1.0。A1 mechanic_chance(0.35)<0.5 → expected 恒不生效（在案）。
+普攻 lv6=1.0。A1 mechanic_chance(0.35)<0.5 → expected 恒不生效。
 """
 from __future__ import annotations
 
@@ -16,11 +16,8 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.state import Modifier
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
+from tests._kit import cast, compile_build, dummy, engine_from, stage
 
 CL_ATK = 737.352
 CL_EFF = CL_ATK * 1.28                        # 943.81056（B-TR② 行迹 atk 0.28 回填后面板）
@@ -45,21 +42,16 @@ def _build(*, eidolon: int = 0):
             {"condition": "true", "action": "basic", "priority": 0}]}}}
 
 
-_STAGE = {"stage": {"stage_id": "s", "enemies": [
-    {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000,
-     "max_toughness": 9999, "weakness": ["physical"]},
-    {"actor_id": "e2", "name": "假人二", "hp": 1e9, "spd": 100, "atk": 1000,
-     "max_toughness": 9999, "weakness": ["physical"]}],
-    "termination": {"mode": "fixed_av", "max_action_value": 1500}}}
+_STAGE = stage(dummy(1, def_=0, max_toughness=9999, weakness=["physical"], name="假人"), dummy(2, def_=0, max_toughness=9999, weakness=["physical"], name="假人二"))
 
 
 @pytest.fixture(scope="module")
 def compiled():
-    return compile_encounter(_build(), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_build(), _STAGE)
 
 
 def _make(compiled):
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED, initial_energy_ratio=0.0)
+    eng = engine_from(compiled)
     eng.setup()
     return eng
 
@@ -67,18 +59,6 @@ def _make(compiled):
 def _cl(eng):
     return eng.state.actors["1107"]
 
-
-def _cast(eng, owner, aid, *, target=None):
-    st = eng.state.actors[owner]
-    a = next(x for x in eng.actions_by_actor[owner] if x.action_id == aid)
-    tgt = target or eng.state.actors["e1"]
-    eng.decision.select_target = lambda actor_state, action_type, candidates, engine: (
-        tgt if tgt in candidates else (candidates[0] if candidates else None))
-    eng._execute_action(st, a)
-    eng.bus.emit("on_action", {
-        "actor": owner, "action_type": a.action_type, "action_id": aid,
-        "target_type": a.target_type, "target": tgt.actor.actor_id,
-        "actor_type": st.actor.actor_type}, eng.state)
 
 
 def _hit_clara(eng, source="e1"):
@@ -102,14 +82,14 @@ class TestClaraCompile:
 
 class TestTalentCounter:
     def test_counter_mark_damage_energy(self, compiled):
-        """天赋反击：受击 → 攻击者挂标记 + 2.08×ATK 反击 + 回能 5（收编实证）."""
+        """天赋反击：受击 → 攻击者挂标记 + 2.08×ATK 反击 + 回能 5（落地实证）."""
         eng = _make(compiled)
         e1 = eng.state.actors["e1"]
         hp1 = e1.current_hp
         _hit_clara(eng)
         assert "MARK_OF_COUNTER" in e1.modifiers
         assert math.isclose(hp1 - e1.current_hp, COUNTER * CL_EFF * Z * (1 + PHYS), rel_tol=1e-9)
-        assert math.isclose(_cl(eng).current_energy, 5.0), "反击回能 5（gain_energy 收编）"
+        assert math.isclose(_cl(eng).current_energy, 5.0), "反击回能 5（gain_energy 落地）"
 
     def test_skill_bonus_and_mark_clear(self, compiled):
         """战技：AoE 1.2 双敌 + 标记者追加 1.2 + 施放后清标记（E0 口径）."""
@@ -117,7 +97,7 @@ class TestTalentCounter:
         e1, e2 = eng.state.actors["e1"], eng.state.actors["e2"]
         _hit_clara(eng)   # e1 挂标记
         hp1, hp2 = e1.current_hp, e2.current_hp
-        _cast(eng, "1107", "110702")
+        cast(eng, "1107", "110702")
         assert math.isclose(hp1 - e1.current_hp, (1.2 + 1.2) * CL_EFF * Z * (1 + PHYS),
                             rel_tol=1e-9), "e1 = 主段 + 标记追加段"
         assert math.isclose(hp2 - e2.current_hp, 1.2 * CL_EFF * Z * (1 + PHYS), rel_tol=1e-9), (
@@ -149,7 +129,7 @@ class TestUltimate:
         assert math.isclose(hp1 - e1.current_hp, ENH_COUNTER * CL_EFF * Z * (1 + PHYS),
                             rel_tol=1e-9)
         assert math.isclose(_cl(eng).current_energy, 5.0), (
-            "强化反击不吃天赋回能段（普通反击互斥——强化回能档待实测在案）")
+            "强化反击不吃天赋回能段（普通反击互斥——强化回能档待实测）")
 
     def test_damage_reduction_zone(self, compiled):
         """减伤堆叠：天赋 10%×大招 25% 乘算 → 区 1−(1−0.325)=0.675（引擎 product
@@ -174,17 +154,17 @@ class TestUltimate:
 
 class TestEidolons:
     def test_e1_marks_kept(self):
-        """E1：战技后标记保留（marker 门控收编——draft 曾标注 E1 未生效偏低修正点）."""
-        compiled = compile_encounter(_build(eidolon=1), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+        """E1：战技后标记保留（marker 门控落地——draft 曾标注 E1 未生效偏低修正点）."""
+        compiled = compile_build(_build(eidolon=1), _STAGE)
         eng = _make(compiled)
         e1 = eng.state.actors["e1"]
         _hit_clara(eng)
-        _cast(eng, "1107", "110702")
+        cast(eng, "1107", "110702")
         assert "MARK_OF_COUNTER" in e1.modifiers, "E1 不再移除标记"
 
     def test_e2_atk_buff(self):
         """E2：大招后 ATK +30% 二回合."""
-        compiled = compile_encounter(_build(eidolon=2), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+        compiled = compile_build(_build(eidolon=2), _STAGE)
         eng = _make(compiled)
         m7 = _cl(eng)
         m7.current_energy = 110.0
@@ -196,7 +176,7 @@ class TestEidolons:
     def test_e6_ally_hit_counter_and_charges(self):
         """E6①：队友受击 50% 反击（expected 恒中——mechanic_chance(0.5)）；非强化口径
         1.3×param(110704,2)（E5 天赋 lv12=1.76 联动）；E6②：强化装填 2+1=3."""
-        compiled = compile_encounter(_build(eidolon=6), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+        compiled = compile_build(_build(eidolon=6), _STAGE)
         eng = _make(compiled)
         e1 = eng.state.actors["e1"]
         hp1 = e1.current_hp

@@ -1,8 +1,8 @@
 """玲可 1110 模板端到端对轴（验收型批·组3 开批）：真模板 YAML → 编译 → 战技三段/
 天赋 HoT 双段/终结技净化治疗/行迹/星魂全链 → 手算全等.
 
-过堂六件（fixture 头注同录）：ally_single 勘正 / hp_max 死键→hp flat（E4/E6 同案）
-/ stat_exprs→stat_effects 错基勘正 / 行迹 1 收编 / E1 scoped 收编 / E6 抵抗收编。
+复核六件（fixture 头注同录）：ally_single 修正 / hp_max 死键→hp flat（E4/E6 同案）
+/ stat_exprs→stat_effects 错基修正 / 行迹 1 落地 / E1 scoped 落地 / E6 抵抗落地。
 
 口径常数：玲可白值 atk 493.92、hp 1058.4、crit 0.05/0.5（期望暴击区 1.025）；
 假人 def 0 → 防御区 0.5、量子弱点 → 抗性区 1.0、未击破 0.9。普攻 lv6=0.5×Max。
@@ -14,11 +14,8 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.state import Modifier
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
+from tests._kit import compile_build, dummy, engine_from, stage
 
 LX_ATK = 493.92
 LX_HP = 1058.4
@@ -44,21 +41,16 @@ def _build(*, eidolon: int = 0):
             {"condition": "true", "action": "basic", "priority": 0}]}}}
 
 
-_STAGE = {"stage": {"stage_id": "s", "enemies": [
-    {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000,
-     "max_toughness": 9999, "weakness": ["quantum"]},
-    {"actor_id": "e2", "name": "假人二", "hp": 1e9, "spd": 100, "atk": 1000,
-     "max_toughness": 9999, "weakness": ["quantum"]}],
-    "termination": {"mode": "fixed_av", "max_action_value": 1500}}}
+_STAGE = stage(dummy(1, def_=0, max_toughness=9999, weakness=["quantum"], name="假人"), dummy(2, def_=0, max_toughness=9999, weakness=["quantum"], name="假人二"))
 
 
 @pytest.fixture(scope="module")
 def compiled():
-    return compile_encounter(_build(), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_build(), _STAGE)
 
 
 def _make(compiled):
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED, initial_energy_ratio=0.0)
+    eng = engine_from(compiled)
     eng.setup()
     return eng
 
@@ -83,13 +75,13 @@ def _cast(eng, owner, aid, *, target=None):
 class TestLynxCompile:
     def test_skill_ally_single(self, compiled):
         acts = {a.action_id: a for a in compiled.actions_by_actor["1110"]}
-        assert acts["111002"].target_type == "ally_single", "治疗技目标池勘正实证"
+        assert acts["111002"].target_type == "ally_single", "治疗技目标池修正实证"
         assert acts["111001"].scaling[5] == {"hp": 0.5}, "普攻 lv6=0.5×Max HP"
 
 
 class TestSkillChain:
     def test_skill_heal_maxhp_hot(self, compiled):
-        """战技三段：指定治疗 447.0 + Max HP +279.38（hp flat 死键勘正实证——玲可快照）
+        """战技三段：指定治疗 447.0 + Max HP +279.38（hp flat 死键修正实证——玲可快照）
         + HoT 3 回合（行迹 3 并入）."""
         eng = _make(compiled)
         ally = eng.state.actors["ally"]
@@ -111,7 +103,7 @@ class TestSkillChain:
         assert math.isclose(ally.current_hp - hp0, HOT + HOT_SR, rel_tol=1e-9)
 
     def test_trace1_hit_energy(self, compiled):
-        """行迹 1：持求生反应目标受击 → 玲可回能 2（收编实证）."""
+        """行迹 1：持求生反应目标受击 → 玲可回能 2（落地实证）."""
         eng = _make(compiled)
         ally = eng.state.actors["ally"]
         _cast(eng, "1110", "111002", target=ally)
@@ -146,8 +138,8 @@ class TestUltimate:
 
 class TestEidolons:
     def test_e1_heal_boost_low_hp(self):
-        """E1：治疗 ≤50% 我方 ×1.2（hit_condition 治疗命中域收编实证）."""
-        compiled = compile_encounter(_build(eidolon=1), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+        """E1：治疗 ≤50% 我方 ×1.2（hit_condition 治疗命中域落地实证）."""
+        compiled = compile_build(_build(eidolon=1), _STAGE)
         eng = _make(compiled)
         ally = eng.state.actors["ally"]
         ally.current_hp = 1400.0   # 46.7% ≤ 50%
@@ -155,8 +147,8 @@ class TestEidolons:
         assert math.isclose(ally.current_hp, 1400.0 + SKILL_HEAL * 1.2, rel_tol=1e-9)
 
     def test_e4_atk_flat(self):
-        """E4：求生反应目标 ATK +3%×玲可 Max HP（玲可快照——错基勘正实证）."""
-        compiled = compile_encounter(_build(eidolon=4), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+        """E4：求生反应目标 ATK +3%×玲可 Max HP（玲可快照——错基修正实证）."""
+        compiled = compile_build(_build(eidolon=4), _STAGE)
         eng = _make(compiled)
         ally = eng.state.actors["ally"]
         _cast(eng, "1110", "111002", target=ally)
@@ -164,19 +156,19 @@ class TestEidolons:
                             1500.0 + 0.03 * LX_HP, rel_tol=1e-9)
 
     def test_e6_hp_and_res(self):
-        """E6：求生反应 Max HP +6%×玲可 Max + 效果抵抗 +30%（双段收编实证）."""
-        compiled = compile_encounter(_build(eidolon=6), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+        """E6：求生反应 Max HP +6%×玲可 Max + 效果抵抗 +30%（双段落地实证）."""
+        compiled = compile_build(_build(eidolon=6), _STAGE)
         eng = _make(compiled)
         ally = eng.state.actors["ally"]
         _cast(eng, "1110", "111002", target=ally)
         eff = eng.pipeline.effective_stats(ally)
-        sr_lv12 = 0.08 * LX_HP + 222.5   # E3 战技+2 → 求生反应 lv12（联动在案）
+        sr_lv12 = 0.08 * LX_HP + 222.5   # E3 战技+2 → 求生反应 lv12（联动）
         assert math.isclose(eff["hp"], 3000.0 + sr_lv12 + 0.06 * LX_HP, rel_tol=1e-9)
         assert math.isclose(eff["effect_res"], 0.3, rel_tol=1e-9)
 
     def test_e3_skill_lv12(self):
         """E3 战技+2：治疗 lv12=0.128×HP+356、求生反应 0.08×HP+222.5."""
-        compiled = compile_encounter(_build(eidolon=3), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+        compiled = compile_build(_build(eidolon=3), _STAGE)
         eng = _make(compiled)
         ally = eng.state.actors["ally"]
         ally.current_hp = 2000.0

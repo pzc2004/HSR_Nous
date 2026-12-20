@@ -1,7 +1,7 @@
 """驭空 1207 模板端到端对轴（验收型批·组3）：真模板 YAML → 编译 → 号令循环/
 终结技双增/天赋 rider/大行迹门控/星魂全链 → 手算全等.
 
-过堂复核结论：本件干净（fixture 头注同录）——计数/重烘/门控/闩全在轨，无勘正项。
+复核复核结论：本件干净（fixture 头注同录）——计数/重烘/门控/闩全在轨，无修正项。
 
 口径常数：驭空白值 atk 599.76、spd 107、crit 0.05/0.5（期望暴击区 1.025）；
 假人 def 0 → 防御区 0.5、虚数弱点 → 抗性区 1.0、未击破 0.9。号令 lv10
@@ -13,11 +13,8 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.state import Modifier
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
+from tests._kit import cast, compile_build, dummy, engine_from, stage
 
 YK_ATK = 599.76
 Z = 0.5 * 0.9 * (1 + 0.05 * 0.5)
@@ -38,21 +35,16 @@ def _build(*, eidolon: int = 0):
             {"condition": "true", "action": "basic", "priority": 0}]}}}
 
 
-_STAGE = {"stage": {"stage_id": "s", "enemies": [
-    {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000,
-     "max_toughness": 9999, "weakness": ["imaginary"]},
-    {"actor_id": "e2", "name": "假人二", "hp": 1e9, "spd": 100, "atk": 1000,
-     "max_toughness": 9999, "weakness": ["imaginary"]}],
-    "termination": {"mode": "fixed_av", "max_action_value": 1500}}}
+_STAGE = stage(dummy(1, def_=0, max_toughness=9999, weakness=["imaginary"], name="假人"), dummy(2, def_=0, max_toughness=9999, weakness=["imaginary"], name="假人二"))
 
 
 @pytest.fixture(scope="module")
 def compiled():
-    return compile_encounter(_build(), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_build(), _STAGE)
 
 
 def _make(compiled):
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED, initial_energy_ratio=0.0)
+    eng = engine_from(compiled)
     eng.setup()
     return eng
 
@@ -64,18 +56,6 @@ def _yk(eng):
 def _ally_atk(eng):
     return eng.pipeline.effective_stats(eng.state.actors["ally"])["atk"]
 
-
-def _cast(eng, owner, aid, *, target=None):
-    st = eng.state.actors[owner]
-    a = next(x for x in eng.actions_by_actor[owner] if x.action_id == aid)
-    tgt = target or eng.state.actors["e1"]
-    eng.decision.select_target = lambda actor_state, action_type, candidates, engine: (
-        tgt if tgt in candidates else (candidates[0] if candidates else None))
-    eng._execute_action(st, a)
-    eng.bus.emit("on_action", {
-        "actor": owner, "action_type": a.action_type, "action_id": aid,
-        "target_type": a.target_type, "target": tgt.actor.actor_id,
-        "actor_type": st.actor.actor_type}, eng.state)
 
 
 class TestYukongCompile:
@@ -90,7 +70,7 @@ class TestBowstrings:
         """战技：号令 2 层 → 全队 ATK+160%（区 2.6——计数+重烘双件）."""
         eng = _make(compiled)
         assert math.isclose(_ally_atk(eng), 1500.0, rel_tol=1e-9), "开战 0 层"
-        _cast(eng, "1207", "120702")
+        cast(eng, "1207", "120702")
         s = _yk(eng)
         assert math.isclose(s.resources["_bowstrings"], 2.0)
         assert math.isclose(_ally_atk(eng), 1500.0 * 2.6, rel_tol=1e-9), "2 层重烘 1.6"
@@ -98,7 +78,7 @@ class TestBowstrings:
     def test_decay_and_self_turn_exempt(self, compiled):
         """号令衰减：他人回合结束 -1 层重烘（区 1.8）；驭空自身回合结束不耗层."""
         eng = _make(compiled)
-        _cast(eng, "1207", "120702")
+        cast(eng, "1207", "120702")
         eng.bus.emit("on_turn_end", {"actor": "1207"}, eng.state)
         assert math.isclose(_yk(eng).resources["_bowstrings"], 2.0), "自身回合不耗层"
         eng.bus.emit("on_turn_end", {"actor": "ally"}, eng.state)
@@ -108,28 +88,28 @@ class TestBowstrings:
     def test_majestas_energy(self, compiled):
         """Majestas：号令在场队友行动 → 驭空 +2 能量（不含驭空自身保守读）."""
         eng = _make(compiled)
-        _cast(eng, "1207", "120702")
+        cast(eng, "1207", "120702")
         s = _yk(eng)
         e0 = s.current_energy
-        _cast(eng, "ally", "ally_basic")
+        cast(eng, "ally", "ally_basic")
         assert math.isclose(s.current_energy, e0 + 2.0), "辅手行动 +2"
-        _cast(eng, "1207", "120701")
+        cast(eng, "1207", "120701")
         assert math.isclose(s.current_energy, e0 + 2.0 + 20.0), (
-            "驭空自身普攻只回 20（不含自身在案）")
+            "驭空自身普攻只回 20（不含自身）")
 
 
 class TestUltimate:
     def test_ult_crit_burst(self, compiled):
         """大招：3.8 对轴 + 号令在场全队暴击 28%/暴伤 65% 1 回合（lv10 #2/#3）."""
         eng = _make(compiled)
-        _cast(eng, "1207", "120702")
+        cast(eng, "1207", "120702")
         m7 = _yk(eng)
         m7.current_energy = 130.0
         e1 = eng.state.actors["e1"]
         hp1 = e1.current_hp
         ult = next(a for a in eng.actions_by_actor["1207"] if a.action_id == "120703")
         assert eng._fire_ultimate(m7, ult) is True
-        # 本发吃双增（on_become_target 伤害前挂——待实测在案）：crit 区 1+0.33×1.15；
+        # 本发吃双增（on_become_target 伤害前挂——待实测）：crit 区 1+0.33×1.15；
         # atk 区 2.6（号令 2 层）；Bowmaster 1.12
         crit_zone = 1 + (0.05 + 0.28) * (0.5 + 0.65)
         assert math.isclose(hp1 - e1.current_hp,
@@ -147,12 +127,12 @@ class TestTraces:
         eng = _make(compiled)
         e1 = eng.state.actors["e1"]
         hp1 = e1.current_hp
-        _cast(eng, "1207", "120701")
+        cast(eng, "1207", "120701")
         assert math.isclose(hp1 - e1.current_hp,
                             (1.0 + 0.8) * YK_ATK * Z * 1.12, rel_tol=1e-9)
         assert math.isclose(_yk(eng).resources["_talent_cd"], 1.0)
         hp1 = e1.current_hp
-        _cast(eng, "1207", "120701")
+        cast(eng, "1207", "120701")
         assert math.isclose(hp1 - e1.current_hp, 1.0 * YK_ATK * Z * 1.12, rel_tol=1e-9), (
             "冷却闩在场：本发无附加段")
 
@@ -161,7 +141,7 @@ class TestTraces:
         eng = _make(compiled)
         e1 = eng.state.actors["e1"]
         hp1 = e1.current_hp
-        _cast(eng, "1207", "120701")
+        cast(eng, "1207", "120701")
         assert math.isclose(hp1 - e1.current_hp,
                             (1.0 + 0.8) * YK_ATK * Z * 1.12, rel_tol=1e-9), (
             "Bowmaster 0.12（虚数角色等价承载）")
@@ -179,19 +159,19 @@ class TestTraces:
 class TestEidolons:
     def test_e4_dmg_up_with_stacks(self):
         """E4：号令在场增伤 +30%（enable_if res_ 平铺门控——0 层不吃）."""
-        compiled = compile_encounter(_build(eidolon=4), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+        compiled = compile_build(_build(eidolon=4), _STAGE)
         eng = _make(compiled)
         assert math.isclose(
             eng.pipeline.effective_stats(_yk(eng))["dmg_bonus"].get("all", 0.0), 0.12, rel_tol=1e-9), (
             "0 层仅 Bowmaster（E4 不起）")
-        _cast(eng, "1207", "120702")
+        cast(eng, "1207", "120702")
         assert math.isclose(
             eng.pipeline.effective_stats(_yk(eng))["dmg_bonus"].get("all", 0.0), 0.42, rel_tol=1e-9), (
             "2 层：Bowmaster 0.12 + E4 0.30")
 
     def test_e6_ult_grant_stack(self):
         """E6：终结技授 1 层（cap 2——0 层时 0→1 并重烘）."""
-        compiled = compile_encounter(_build(eidolon=6), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+        compiled = compile_build(_build(eidolon=6), _STAGE)
         eng = _make(compiled)
         m7 = _yk(eng)
         m7.current_energy = 130.0

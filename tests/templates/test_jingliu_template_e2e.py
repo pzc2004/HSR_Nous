@@ -3,7 +3,7 @@
 
 版本双轨：加强前后机制互不兼容（技能/行迹/星魂 E1/E4/E6 三套全随版本拆），
 `version: legacy` 选 1212_镜流_legacy.yaml，默认 enhanced——裁定"加强
-前后视为两个角色"。过堂勘正见两 fixture 头注（星魂幻名三件/月色 /10 幻视/
+前后视为两个角色"。复核修正见两 fixture 头注（星魂幻名三件/月色 /10 幻视/
 剑首技名错位/耗血自耗/朔望上限分版）。
 
 口径常数：镜流白值 hp 1435.896、atk 679.14、crit 0.05/0.5+行迹暴伤 0.373（B-TR③
@@ -19,11 +19,7 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
-
+from tests._kit import cast, compile_build, dummy, engine_from, stage
 HP = 1435.896 * 1.1                          # 1579.4856（行迹生命+10%——B-TR③ 回填）
 ATK = 679.14
 CD = 0.5 + 0.373                             # 0.873（行迹暴伤——B-TR③ 回填）
@@ -57,17 +53,11 @@ def _build(*, eidolon: int = 0, version: str | None = None, pre_battle: bool = F
     return build
 
 
-_STAGE = {"stage": {"stage_id": "s", "enemies": [
-    {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000,
-     "max_toughness": 9999, "weakness": ["ice"]},
-    {"actor_id": "e2", "name": "假人二", "hp": 1e9, "spd": 100, "atk": 1000,
-     "max_toughness": 9999, "weakness": ["ice"]}],
-    "termination": {"mode": "fixed_av", "max_action_value": 1500}}}
+_STAGE = stage(dummy(1, def_=0, max_toughness=9999, weakness=["ice"], name="假人"), dummy(2, def_=0, max_toughness=9999, weakness=["ice"], name="假人二"))
 
 
 def _compiled(*, eidolon: int = 0, version: str | None = None, pre_battle: bool = False):
-    return compile_encounter(_build(eidolon=eidolon, version=version, pre_battle=pre_battle),
-                             _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_build(eidolon=eidolon, version=version, pre_battle=pre_battle), _STAGE)
 
 
 @pytest.fixture(scope="module")
@@ -81,8 +71,7 @@ def compiled_leg():
 
 
 def _make(compiled):
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED,
-                                     initial_energy_ratio=0.0, initial_sp=4)
+    eng = engine_from(compiled, initial_sp=4)
     eng.setup()
     return eng
 
@@ -90,18 +79,6 @@ def _make(compiled):
 def _jl(eng):
     return eng.state.actors["1212"]
 
-
-def _cast(eng, owner, aid, *, target=None):
-    st = eng.state.actors[owner]
-    a = next(x for x in eng.actions_by_actor[owner] if x.action_id == aid)
-    tgt = target or eng.state.actors["e1"]
-    eng.decision.select_target = lambda actor_state, action_type, candidates, engine: (
-        tgt if tgt in candidates else (candidates[0] if candidates else None))
-    eng._execute_action(st, a)
-    eng.bus.emit("on_action", {
-        "actor": owner, "action_type": a.action_type, "action_id": aid,
-        "target_type": a.target_type, "target": tgt.actor.actor_id,
-        "actor_type": st.actor.actor_type}, eng.state)
 
 
 class TestVersionGate:
@@ -129,13 +106,13 @@ class TestVersionGate:
              "base_stats": {"atk": 100}, "actions": []}],
             "policy": {"name": "p", "action_rules": []}}}
         with pytest.raises(ValueError, match="inline 角色无版本轨"):
-            compile_encounter(build, _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+            compile_build(build, _STAGE)
 
     def test_legacy_missing_file_rejected(self):
         build = _build(version="legacy")
         build["build"]["team"][0]["character_template"] = "1202"   # 停云无 legacy 文件
         with pytest.raises(FileNotFoundError, match="加强前"):
-            compile_encounter(build, _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+            compile_build(build, _STAGE)
 
 
 class TestEnhanced:
@@ -147,7 +124,7 @@ class TestEnhanced:
         s = _jl(eng)
         e1 = eng.state.actors["e1"]
         hp1 = e1.current_hp
-        _cast(eng, "1212", "1121202")
+        cast(eng, "1212", "1121202")
         assert math.isclose(hp1 - e1.current_hp, 1.5 * HP * Z0, rel_tol=1e-9)
         assert math.isclose(s.resources["syzygy"], 1.0)
         assert math.isclose(s.current_energy, 35.0), "战技 20 + 剑首 15"
@@ -158,15 +135,15 @@ class TestEnhanced:
         ×转魄期望区 + 耗队友 5%Max（other_allies 不自耗）+ 月色 1 层 + 计次 1."""
         eng = _make(compiled_enh)
         s = _jl(eng)
-        _cast(eng, "1212", "1121202")
-        _cast(eng, "1212", "1121202")
+        cast(eng, "1212", "1121202")
+        cast(eng, "1212", "1121202")
         assert math.isclose(s.resources["_transmigration"], 1.0)
         assert math.isclose(s.resources["syzygy"], 3.0), "2 层进转魄额外+1"
         assert math.isclose(eng.pipeline.effective_stats(s)["crit_rate"], 0.55, rel_tol=1e-9)
         ally = eng.state.actors["ally"]
         e1, e2 = eng.state.actors["e1"], eng.state.actors["e2"]
         hp_a, hp1, hp2, hp_s = ally.current_hp, e1.current_hp, e2.current_hp, s.current_hp
-        _cast(eng, "1212", "1121209")
+        cast(eng, "1212", "1121209")
         assert math.isclose(hp1 - e1.current_hp, 1.5 * HP * Z_TRANS, rel_tol=1e-9)
         assert math.isclose(hp2 - e2.current_hp, 0.75 * HP * Z_TRANS, rel_tol=1e-9)
         assert math.isclose(hp_a - ally.current_hp, 0.05 * 3000, rel_tol=1e-9), "耗队友 5%Max"
@@ -202,11 +179,11 @@ class TestLegacy:
         s = _jl(eng)
         e1 = eng.state.actors["e1"]
         hp1 = e1.current_hp
-        _cast(eng, "1212", "121202")
+        cast(eng, "1212", "121202")
         assert math.isclose(hp1 - e1.current_hp, 2.0 * ATK * Z0, rel_tol=1e-9)
         assert math.isclose(s.resources["syzygy"], 1.0)
         assert math.isclose(s.current_energy, 20.0), "旧版剑首是行动提前非回能"
-        _cast(eng, "1212", "121202")
+        cast(eng, "1212", "121202")
         assert math.isclose(s.resources["_transmigration"], 1.0)
         assert math.isclose(s.resources["syzygy"], 2.0), "旧版进转魄不额外获得"
         assert math.isclose(eng.pipeline.effective_stats(s)["crit_rate"], 0.55, rel_tol=1e-9)
@@ -216,19 +193,19 @@ class TestLegacy:
         汲血转攻 tally 实额（首发后 atk+648；次发吃 648、发后钉 cap 1222.452）."""
         eng = _make(compiled_leg)
         s = _jl(eng)
-        _cast(eng, "1212", "121202")
-        _cast(eng, "1212", "121202")
+        cast(eng, "1212", "121202")
+        cast(eng, "1212", "121202")
         ally = eng.state.actors["ally"]
         e1, e2 = eng.state.actors["e1"], eng.state.actors["e2"]
         hp_a, hp1, hp2 = ally.current_hp, e1.current_hp, e2.current_hp
-        _cast(eng, "1212", "121209")
+        cast(eng, "1212", "121209")
         assert math.isclose(hp1 - e1.current_hp, 2.5 * ATK * Z_TRANS, rel_tol=1e-9)
         assert math.isclose(hp2 - e2.current_hp, 1.25 * ATK * Z_TRANS, rel_tol=1e-9)
         assert math.isclose(hp_a - ally.current_hp, 0.04 * 3000, rel_tol=1e-9), "耗队友 4%Max"
         assert math.isclose(eng.pipeline.effective_stats(s)["atk"],
                             ATK + LEGACY_BOOST_1, rel_tol=1e-9), "tally 120 → 转攻 648"
         hp1b = e1.current_hp
-        _cast(eng, "1212", "121209")
+        cast(eng, "1212", "121209")
         assert math.isclose(hp1b - e1.current_hp,
                             2.5 * (ATK + LEGACY_BOOST_1) * Z_TRANS, rel_tol=1e-9), (
             "第二发吃首发转攻 648")
@@ -262,7 +239,7 @@ class TestEidolons:
     def test_e1_enhanced(self):
         """E1 月犯天关（新）：开大 → 暴伤+36%（1 回合）+ 主目标追伤 0.8×Max
         （_fire_ultimate 自发 on_action 勿手动补发；追伤按结算时面板 crit
-        0.05/0.86；目标近似 pool 首敌，挡因在案）."""
+        0.05/0.86；目标近似 pool 首敌，挡因）."""
         compiled = _compiled(eidolon=1)
         eng = _make(compiled)
         s = _jl(eng)
@@ -281,21 +258,21 @@ class TestEidolons:
         compiled = _compiled(eidolon=4)
         eng = _make(compiled)
         s = _jl(eng)
-        _cast(eng, "1212", "1121202")
-        _cast(eng, "1212", "1121202")
-        _cast(eng, "1212", "1121209")   # 耗血 → 月色 1 层 + E4 挂；E1 同发
+        cast(eng, "1212", "1121202")
+        cast(eng, "1212", "1121202")
+        cast(eng, "1212", "1121209")   # 耗血 → 月色 1 层 + E4 挂；E1 同发
         assert math.isclose(eng.pipeline.effective_stats(s)["crit_dmg"],
                             CD + 0.484 + 0.2 + 0.36, rel_tol=1e-9)
 
     def test_e6_enhanced(self):
-        """E6 蚀变于娄（新）：进转魄额外朔望+2（max=4 截断——上限覆写通道缺在案）
+        """E6 蚀变于娄（新）：进转魄额外朔望+2（max=4 截断——上限覆写通道缺）
         + 转魄中冰抗穿+30%（enable_if 门控）."""
         compiled = _compiled(eidolon=6)
         eng = _make(compiled)
         s = _jl(eng)
         assert math.isclose(eng.pipeline.effective_stats(s)["res_pen"], 0.0, abs_tol=1e-9)
-        _cast(eng, "1212", "1121202")
-        _cast(eng, "1212", "1121202")
+        cast(eng, "1212", "1121202")
+        cast(eng, "1212", "1121202")
         assert math.isclose(s.resources["syzygy"], 4.0), "2+1+2=5 → max 4 截断（E6 上限未覆写）"
         assert math.isclose(eng.pipeline.effective_stats(s)["res_pen"], 0.3, rel_tol=1e-9)
 
@@ -304,7 +281,7 @@ class TestEidolons:
         compiled = _compiled(eidolon=6, version="legacy")
         eng = _make(compiled)
         s = _jl(eng)
-        _cast(eng, "1212", "121202")
-        _cast(eng, "1212", "121202")
+        cast(eng, "1212", "121202")
+        cast(eng, "1212", "121202")
         assert math.isclose(s.resources["syzygy"], 3.0), "2+1=3（旧版上限 3）"
         assert math.isclose(eng.pipeline.effective_stats(s)["crit_dmg"], CD + 0.5, rel_tol=1e-9)

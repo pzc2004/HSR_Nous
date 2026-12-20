@@ -1,8 +1,8 @@
 """杰帕德 1104 模板端到端对轴（验收型批·组2）：真模板 YAML → 编译 → 冻结链/
 全体护盾/免死三钩/行迹门控/星魂全链 → 手算全等.
 
-过堂三件（fixture 头注同录）：mechanic_chance 签名勘正 / shield param 收编 /
-Integrity aggro_boost 收编。
+复核三件（fixture 头注同录）：mechanic_chance 签名修正 / shield param 落地 /
+Integrity aggro_boost 落地。
 
 口径常数：杰帕德 atk 543.312、def 736.745625（白值 654.885×1.125——行迹 def_pct
 0.125 B-TR① 回填）、hp 1397.088、crit 0.05/0.5（期望暴击区 1.025）、冰伤池
@@ -16,11 +16,7 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
-
+from tests._kit import cast, compile_build, dummy, engine_from, stage
 GE_ATK = 543.312
 GE_DEF = 654.885 * 1.125   # 736.745625（行迹 def_pct 0.125 回填——B-TR①）
 GE_HP = 1397.088
@@ -43,21 +39,16 @@ def _build(*, eidolon: int = 0):
             {"condition": "true", "action": "basic", "priority": 0}]}}}
 
 
-_STAGE = {"stage": {"stage_id": "s", "enemies": [
-    {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000,
-     "max_toughness": 9999, "weakness": ["ice"]},
-    {"actor_id": "e2", "name": "假人二", "hp": 1e9, "spd": 100, "atk": 1000,
-     "max_toughness": 9999, "weakness": ["ice"]}],
-    "termination": {"mode": "fixed_av", "max_action_value": 1500}}}
+_STAGE = stage(dummy(1, def_=0, max_toughness=9999, weakness=["ice"], name="假人"), dummy(2, def_=0, max_toughness=9999, weakness=["ice"], name="假人二"))
 
 
 @pytest.fixture(scope="module")
 def compiled():
-    return compile_encounter(_build(), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_build(), _STAGE)
 
 
 def _make(compiled):
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED, initial_energy_ratio=0.0)
+    eng = engine_from(compiled)
     eng.setup()
     return eng
 
@@ -65,18 +56,6 @@ def _make(compiled):
 def _ge(eng):
     return eng.state.actors["1104"]
 
-
-def _cast(eng, owner, aid, *, target=None):
-    st = eng.state.actors[owner]
-    a = next(x for x in eng.actions_by_actor[owner] if x.action_id == aid)
-    tgt = target or eng.state.actors["e1"]
-    eng.decision.select_target = lambda actor_state, action_type, candidates, engine: (
-        tgt if tgt in candidates else (candidates[0] if candidates else None))
-    eng._execute_action(st, a)
-    eng.bus.emit("on_action", {
-        "actor": owner, "action_type": a.action_type, "action_id": aid,
-        "target_type": a.target_type, "target": tgt.actor.actor_id,
-        "actor_type": st.actor.actor_type}, eng.state)
 
 
 def _ult(eng):
@@ -95,14 +74,14 @@ class TestGepardCompile:
 
 class TestFreezeChain:
     def test_skill_freeze_and_dot(self, compiled):
-        """战技：2.0 对轴 + 冻结挂载（mechanic_chance 单参勘正实证——0.65≥0.5 恒中）
+        """战技：2.0 对轴 + 冻结挂载（mechanic_chance 单参修正实证——0.65≥0.5 恒中）
         + 冻结期附伤 0.6×ATK（lv10 #4）."""
         eng = _make(compiled)
         e1 = eng.state.actors["e1"]
         hp1 = e1.current_hp
-        _cast(eng, "1104", "110402")
+        cast(eng, "1104", "110402")
         assert math.isclose(hp1 - e1.current_hp, 2.0 * GE_ATK * Z * ICE, rel_tol=1e-9)
-        assert "FROZEN_BY_SKILL" in e1.modifiers, "三参死钩勘正后冻结实证"
+        assert "FROZEN_BY_SKILL" in e1.modifiers, "三参死钩修正后冻结实证"
         hp1 = e1.current_hp
         eng.bus.emit("on_turn_start", {"actor": "e1"}, eng.state)
         assert math.isclose(hp1 - e1.current_hp, 0.6 * GE_ATK * Z * ICE, rel_tol=1e-9)
@@ -111,7 +90,7 @@ class TestFreezeChain:
 class TestUltimateShield:
     def test_team_shield_param(self, compiled):
         """大招：全体护盾 = param(110403,1)×DEF + param(110403,3)（lv10=0.45×654.885+600
-        ——shield param 随档收编实证）."""
+        ——shield param 随档落地实证）."""
         eng = _make(compiled)
         _ult(eng)
         want = 0.45 * GE_DEF + 600.0
@@ -122,8 +101,8 @@ class TestUltimateShield:
         assert math.isclose(_ge(eng).current_energy, 5.0)
 
     def test_e3_shield_lv12(self):
-        """E3 终结技+2：护盾随档 lv12=0.48×654.885+667.5（shield param 收编核心实证）."""
-        compiled = compile_encounter(_build(eidolon=3), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+        """E3 终结技+2：护盾随档 lv12=0.48×654.885+667.5（shield param 落地核心实证）."""
+        compiled = compile_build(_build(eidolon=3), _STAGE)
         eng = _make(compiled)
         _ult(eng)
         assert math.isclose(_ge(eng).shields[0].remaining,
@@ -152,7 +131,7 @@ class TestTalentUndying:
 class TestTraces:
     def test_grit_atk_and_integrity_taunt(self, compiled):
         """Grit：回合开始 ATK +35%×当前 DEF（stat_exprs 活读）；
-        Integrity：taunt_eff = taunt×(1+3)（aggro_boost 收编实证）."""
+        Integrity：taunt_eff = taunt×(1+3)（aggro_boost 落地实证）."""
         eng = _make(compiled)
         a = _ge(eng)
         eff = eng.pipeline.effective_stats(a)
@@ -165,10 +144,10 @@ class TestTraces:
 class TestEidolons:
     def test_e2_lingering_cold(self):
         """E2：被战技冻结的敌方解冻后 SPD −20%（after_remove_modifier 契约在册）."""
-        compiled = compile_encounter(_build(eidolon=2), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+        compiled = compile_build(_build(eidolon=2), _STAGE)
         eng = _make(compiled)
         e1 = eng.state.actors["e1"]
-        _cast(eng, "1104", "110402")
+        cast(eng, "1104", "110402")
         assert "FROZEN_BY_SKILL" in e1.modifiers
         eng._remove_modifier(e1, "FROZEN_BY_SKILL", "test")
         assert "E2_LINGERING_COLD" in e1.modifiers
@@ -176,14 +155,14 @@ class TestEidolons:
 
     def test_e4_team_effect_res(self):
         """E4：全队效果抵抗 +20%（team 光环）."""
-        compiled = compile_encounter(_build(eidolon=4), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+        compiled = compile_build(_build(eidolon=4), _STAGE)
         eng = _make(compiled)
         ally = eng.state.actors["ally"]
         assert math.isclose(eng.pipeline.effective_stats(ally)["effect_res"], 0.2, rel_tol=1e-9)
 
     def test_e6_extra_heal(self):
         """E6：免死帧额外回血 50% Max（与天赋 0.55/E3 合计）——eidolon=6 全联动."""
-        compiled = compile_encounter(_build(eidolon=6), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+        compiled = compile_build(_build(eidolon=6), _STAGE)
         eng = _make(compiled)
         a = _ge(eng)
         a.current_hp = 100.0

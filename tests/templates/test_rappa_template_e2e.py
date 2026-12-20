@@ -15,11 +15,8 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.state import Modifier
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
+from tests._kit import compile_build, engine_from, stage
 
 # ---- 手算常数（全部推导见模块 docstring 与各行注释）----
 ATK_W = 717.948                  # 白值（管线对轴）
@@ -52,17 +49,13 @@ def _build(*, eidolon: int = 0, pre_battle: bool = False):
 
 def _stage(toughness: float = 9999):
     """双假人（9999 满韧不破 / 20 低韧一触即破两档）；弱点虚数 → 抗性区 1.0."""
-    return {"stage": {"stage_id": "s", "enemies": [
-        {"actor_id": "e1", "name": "假人1", "hp": 1e9, "spd": 100, "atk": 1000, "def": 1000,
-         "max_toughness": toughness, "weakness": ["imaginary"]},
-        {"actor_id": "e2", "name": "假人2", "hp": 1e9, "spd": 100, "atk": 1000, "def": 1000,
-         "max_toughness": toughness, "weakness": ["imaginary"]}],
-        "termination": {"mode": "fixed_av", "max_action_value": 1500}}}
+    return stage({"actor_id": "e1", "name": "假人1", "hp": 1e9, "spd": 100, "atk": 1000, "def": 1000,
+         "max_toughness": toughness, "weakness": ["imaginary"]}, {"actor_id": "e2", "name": "假人2", "hp": 1e9, "spd": 100, "atk": 1000, "def": 1000,
+         "max_toughness": toughness, "weakness": ["imaginary"]})
 
 
 def _compiled(*, eidolon: int = 0, pre_battle: bool = False, toughness: float = 9999):
-    return compile_encounter(_build(eidolon=eidolon, pre_battle=pre_battle),
-                             _stage(toughness), template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_build(eidolon=eidolon, pre_battle=pre_battle), _stage(toughness))
 
 
 @pytest.fixture(scope="module")
@@ -71,8 +64,7 @@ def compiled():
 
 
 def _make(compiled, *, initial_sp: int = 3):
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED,
-                                     initial_energy_ratio=0.0, initial_sp=initial_sp)
+    eng = engine_from(compiled, initial_sp=initial_sp)
     eng.setup()
     return eng
 
@@ -232,13 +224,13 @@ class TestBreakChain:
 
 class TestTechnique:
     def test_pre_battle_technique(self):
-        """秘技：入战回能 10 + 30 无视弱点削韧（toughness-only；击破伤害段待收→0 伤害）."""
+        """秘技：入战回能 10 + 30 无视弱点削韧（toughness-only；击破伤害段未实现→0 伤害）."""
         eng = _make(_compiled(pre_battle=True, toughness=100))
         st = _rappa(eng)
         assert math.isclose(st.current_energy, 10.0)
         assert math.isclose(eng.state.actors["e1"].toughness, 70.0)
         assert math.isclose(eng.state.actors["e2"].toughness, 70.0)
-        assert eng.state.total_damage == 0.0, "200%/180% 虚数击破伤害待收——不脑补直伤"
+        assert eng.state.total_damage == 0.0, "200%/180% 虚数击破伤害未实现——不脑补直伤"
 
 
 class TestEidolons:

@@ -11,11 +11,8 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.state import Modifier
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
+from tests._kit import compile_build, engine_from, stage
 
 BASE_ATK = 620.9280000000001 * 1.18   # 732.69504（行迹 atk_pct 0.18，非条件件计入条件域面板）
 
@@ -29,14 +26,14 @@ def compiled():
         {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100,
          "max_toughness": 9999, "weakness": ["wind"]}],
         "termination": {"mode": "fixed_av", "max_action_value": 800}}}
-    return compile_encounter(build, stage, template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(build, stage)
 
 
 class TestVeniConditionalAura:
     """1412101 大行迹「来者」：atk>2000 门控 + 超档暴伤（enable_if/stat_exprs 条件光环）."""
 
     def test_gate_tier_cap_and_reclaim(self, compiled):
-        eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED, initial_energy_ratio=0.0)
+        eng = engine_from(compiled)
         eng.setup()
         cyd = eng.state.actors["1412"]
         assert "CYD_VENI_CRIT_DMG" in cyd.modifiers, "进战即挂（门控非挂摘）"

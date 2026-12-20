@@ -12,11 +12,8 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.state import Modifier
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
+from tests._kit import cast, compile_build, dummy, engine_from, stage
 
 ATK = 698.544
 Z = 0.5 * 0.9 * (1 + 0.05 * 0.5)
@@ -49,18 +46,12 @@ def _build(*, eidolon: int = 0, pre_battle: bool = False, extra_nihility: int = 
     return build
 
 
-_STAGE = {"stage": {"stage_id": "s", "enemies": [
-    {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000, "def": 1000,
-     "max_toughness": 100, "weakness": ["thunder"]},
-    {"actor_id": "e2", "name": "假人二", "hp": 1e9, "spd": 100, "atk": 1000, "def": 1000,
-     "max_toughness": 100, "weakness": ["thunder"]}],
-    "termination": {"mode": "fixed_av", "max_action_value": 1500}}}
+_STAGE = stage(dummy(1, weakness=["thunder"], name="假人"), dummy(2, weakness=["thunder"], name="假人二"))
 
 
 def _compiled(*, eidolon: int = 0, pre_battle: bool = False, extra_nihility: int = 0):
-    return compile_encounter(_build(eidolon=eidolon, pre_battle=pre_battle,
-                                    extra_nihility=extra_nihility),
-                             _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_build(eidolon=eidolon, pre_battle=pre_battle,
+                                    extra_nihility=extra_nihility), _STAGE)
 
 
 @pytest.fixture(scope="module")
@@ -69,7 +60,7 @@ def compiled():
 
 
 def _make(compiled):
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED, initial_energy_ratio=0.0)
+    eng = engine_from(compiled)
     eng.setup()
     return eng
 
@@ -77,18 +68,6 @@ def _make(compiled):
 def _ach(eng):
     return eng.state.actors["1308"]
 
-
-def _cast(eng, owner, aid, *, target=None):
-    st = eng.state.actors[owner]
-    a = next(x for x in eng.actions_by_actor[owner] if x.action_id == aid)
-    tgt = target or eng.state.actors["e1"]
-    eng.decision.select_target = lambda actor_state, action_type, candidates, engine: (
-        tgt if tgt in candidates else (candidates[0] if candidates else None))
-    eng._execute_action(st, a)
-    eng.bus.emit("on_action", {
-        "actor": owner, "action_type": a.action_type, "action_id": aid,
-        "target_type": a.target_type, "target": tgt.actor.actor_id,
-        "actor_type": st.actor.actor_type}, eng.state)
 
 
 def _knots(eng, aid, stacks):
@@ -122,13 +101,13 @@ class TestSkillAndTalent:
         eng = _make(compiled)
         e1, e2 = eng.state.actors["e1"], eng.state.actors["e2"]
         hp1, hp2 = e1.current_hp, e2.current_hp
-        _cast(eng, "1308", "130802")
+        cast(eng, "1308", "130802")
         assert math.isclose(hp1 - e1.current_hp, 1.6 * ATK * Z, rel_tol=1e-9), (
-            "战技 lv10=1.6 主（15 档表 index 9——末行 2.0 是 lv15 幻视勘正）")
+            "战技 lv10=1.6 主（15 档表 index 9——末行 2.0 是 lv15 幻视修正）")
         assert math.isclose(hp2 - e2.current_hp, 0.6 * ATK * Z, rel_tol=1e-9), (
             "相邻 lv10=0.6（同档）")
         assert math.isclose(_ach(eng).resources["slashed_dream"], 8.0), (
-            "开战 5 + 开战挂结触发天赋 1 + 战技 1 + 战技结触发天赋 1（宽口径在案）")
+            "开战 5 + 开战挂结触发天赋 1 + 战技 1 + 战技结触发天赋 1（宽口径）")
         assert math.isclose(e1.modifiers["CRIMSON_KNOT"].stacks, 8.0), (
             "开战 5 + 天赋 1 + 战技 1 + 天赋 1（落点结最多=e1）")
 
@@ -151,12 +130,12 @@ class TestOverflowQA:
         eng = _make(compiled)
         st = _ach(eng)
         st.resources["slashed_dream"] = 8.0
-        _cast(eng, "1308", "130802")   # 8+2=10 → 钳 9 溢 1 → QA 1
+        cast(eng, "1308", "130802")   # 8+2=10 → 钳 9 溢 1 → QA 1
         assert math.isclose(st.resources["slashed_dream"], 9.0)
         assert math.isclose(st.modifiers["QUADRIVALENT_ASCENDANCE"].stacks, 1.0)
-        _cast(eng, "1308", "130802")   # 9+2=11 → 溢 2 → QA 3 截断
+        cast(eng, "1308", "130802")   # 9+2=11 → 溢 2 → QA 3 截断
         assert math.isclose(st.modifiers["QUADRIVALENT_ASCENDANCE"].stacks, 3.0)
-        _cast(eng, "1308", "130802")
+        cast(eng, "1308", "130802")
         assert math.isclose(st.modifiers["QUADRIVALENT_ASCENDANCE"].stacks, 3.0)
 
 
@@ -164,7 +143,7 @@ class TestUltimate:
     def test_rainblade_chain_full_account(self, compiled):
         """大招全链：结 9 起手 → 3×啼泽雨斩（0.24 单体 + 各摘 3 结 + 结爆 0.6 全体）+
         黄泉返渡 1.2 全体 + 全摘 + Thunder Core 6×0.25（expected 全落 e1）。
-        D4 收编：全段 ULT_RES_SHRED 抗性 1.2；D5 收编：雨斩逐段叠层——雨斩段
+        D4 落地：全段 ULT_RES_SHRED 抗性 1.2；D5 落地：雨斩逐段叠层——雨斩段
         ×1.0/1.3/1.6、结爆段 ×1.3/1.6/1.9、返渡/Core ×1.9（增伤钩在摘结钩前=
         「击中即生效」读法，on-hit 不回溯触发段）."""
         eng = _make(compiled)
@@ -239,7 +218,7 @@ class TestUltimate:
 
 class TestEidolons:
     def test_e2_delta_two_vs_three_nihility(self):
-        """E2 门控勘正：2 虚无 → 0.15+0.45=0.60；3 虚无 → 基础 0.60 不加（draft
+        """E2 门控修正：2 虚无 → 0.15+0.45=0.60；3 虚无 → 基础 0.60 不加（draft
         enable_if >=2 在 3 虚无时 1.05 双重计算幻视）."""
         eng2 = _make(_compiled(eidolon=2, extra_nihility=1))
         assert math.isclose(
@@ -257,7 +236,7 @@ class TestEidolons:
         eng.bus.emit("actor_enter", {"actor": "e1", "actor_type": "monster"}, eng.state)
         assert "E4_ULT_VULN" in e1.modifiers
         hp1 = e1.current_hp
-        _cast(eng, "1308", "130801")
+        cast(eng, "1308", "130801")
         assert math.isclose(hp1 - e1.current_hp, 1.1 * ATK * Z, rel_tol=1e-9), (
             "普攻不吃 ult 易伤（eidolon=4 含 E3 → 普攻 lv7=1.1 联动）")
         hp1b = e1.current_hp
@@ -298,7 +277,7 @@ class TestTechnique:
             {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000, "def": 1000,
              "max_toughness": 100, "weakness": ["physical"]}],
             "termination": {"mode": "fixed_av", "max_action_value": 1500}}}
-        c = compile_encounter(_build(pre_battle=True), stage, template_roots=TEST_TEMPLATE_ROOTS)
+        c = compile_build(_build(pre_battle=True), stage)
         eng = _make(c)
         e1 = eng.state.actors["e1"]
         assert math.isclose(1e9 - e1.current_hp,

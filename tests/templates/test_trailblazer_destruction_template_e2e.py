@@ -14,11 +14,7 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
-
+from tests._kit import cast, compile_build, dummy, engine_from, stage
 ATK = 620.928
 DEF = 460.845
 HP = 1203.048
@@ -46,17 +42,11 @@ def _build(*, eidolon: int = 0, pre_battle: bool = False):
     return build
 
 
-_STAGE = {"stage": {"stage_id": "s", "enemies": [
-    {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000, "def": 1000,
-     "max_toughness": 100, "weakness": ["physical"]},
-    {"actor_id": "e2", "name": "假人二", "hp": 1e9, "spd": 100, "atk": 1000, "def": 1000,
-     "max_toughness": 100, "weakness": ["physical"]}],
-    "termination": {"mode": "fixed_av", "max_action_value": 1500}}}
+_STAGE = stage(dummy(1, weakness=["physical"], name="假人"), dummy(2, weakness=["physical"], name="假人二"))
 
 
 def _compiled(*, eidolon: int = 0, pre_battle: bool = False):
-    return compile_encounter(_build(eidolon=eidolon, pre_battle=pre_battle), _STAGE,
-                             template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_build(eidolon=eidolon, pre_battle=pre_battle), _STAGE)
 
 
 @pytest.fixture(scope="module")
@@ -65,8 +55,7 @@ def compiled():
 
 
 def _make(compiled, *, initial_sp: int = 3):
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED,
-                                     initial_energy_ratio=0.0, initial_sp=initial_sp)
+    eng = engine_from(compiled, initial_sp=initial_sp)
     eng.setup()
     return eng
 
@@ -74,18 +63,6 @@ def _make(compiled, *, initial_sp: int = 3):
 def _tb(eng):
     return eng.state.actors["8001"]
 
-
-def _cast(eng, owner, aid, *, target=None):
-    st = eng.state.actors[owner]
-    a = next(x for x in eng.actions_by_actor[owner] if x.action_id == aid)
-    tgt = target or eng.state.actors["e1"]
-    eng.decision.select_target = lambda actor_state, action_type, candidates, engine: (
-        tgt if tgt in candidates else (candidates[0] if candidates else None))
-    eng._execute_action(st, a)
-    eng.bus.emit("on_action", {
-        "actor": owner, "action_type": a.action_type, "action_id": aid,
-        "target_type": a.target_type, "target": tgt.actor.actor_id,
-        "actor_type": st.actor.actor_type}, eng.state)
 
 
 def _ult(eng, aid="800108", *, target=None):
@@ -133,7 +110,7 @@ class TestBasicAndSkill:
         eng = _make(compiled)
         e1 = eng.state.actors["e1"]
         hp1 = e1.current_hp
-        _cast(eng, "8001", "800101")
+        cast(eng, "8001", "800101")
         assert math.isclose(hp1 - e1.current_hp, 1.0 * ATK_EFF * Z, rel_tol=1e-9), (
             "普攻 lv6=1.0（10 档表 index 5——编译缺省 6 档非 lv10）")
         assert math.isclose(_tb(eng).current_energy, 15.0 + 20.0), "蓄势 15 + 普攻 20"
@@ -145,7 +122,7 @@ class TestBasicAndSkill:
         eng = _make(compiled)
         e1, e2 = eng.state.actors["e1"], eng.state.actors["e2"]
         hp1, hp2 = e1.current_hp, e2.current_hp
-        _cast(eng, "8001", "800102")
+        cast(eng, "8001", "800102")
         assert math.isclose(hp1 - e1.current_hp, 1.25 * ATK_EFF * Z, rel_tol=1e-9), "主 1.25"
         assert math.isclose(hp2 - e2.current_hp, 1.25 * ATK_EFF * Z, rel_tol=1e-9), (
             "相邻同倍率 1.25（params 单列口径）")
@@ -163,18 +140,18 @@ class TestTalent:
         st = _tb(eng)
         e1, e2 = eng.state.actors["e1"], eng.state.actors["e2"]
         e1.toughness = 10
-        _cast(eng, "8001", "800101")   # 真击破 e1 → 1 层（破的一击仍按未击破 0.9）
+        cast(eng, "8001", "800101")   # 真击破 e1 → 1 层（破的一击仍按未击破 0.9）
         assert math.isclose(st.modifiers["TB_STEAL_STACKS"].stacks, 1.0)
         assert math.isclose(eng.pipeline.effective_stats(st)["atk"], ATK * 1.48, rel_tol=1e-9), (
             "1 层：行迹 0.28 + lv10 param(800104,1)=0.2 烘焙")
         assert math.isclose(eng.pipeline.effective_stats(st)["def_"], DEF * 1.225, rel_tol=1e-9), (
             "行迹白值 0.125 + 行迹坚韧 1 层 ×10%")
         hp2 = e2.current_hp
-        _cast(eng, "8001", "800101", target=e2)   # 不击破 e2：纯伤断言烘焙吃进伤害
+        cast(eng, "8001", "800101", target=e2)   # 不击破 e2：纯伤断言烘焙吃进伤害
         assert math.isclose(hp2 - e2.current_hp, 1.0 * (ATK * 1.48) * Z, rel_tol=1e-9), (
             "1 层面板吃进本次普攻伤害")
         e2.toughness = 10
-        _cast(eng, "8001", "800101", target=e2)   # 真击破 e2 → 2 层
+        cast(eng, "8001", "800101", target=e2)   # 真击破 e2 → 2 层
         # （击破伤害与本击同账落地——不断 HP，只看层数/面板）
         assert math.isclose(st.modifiers["TB_STEAL_STACKS"].stacks, 2.0)
         assert math.isclose(eng.pipeline.effective_stats(st)["atk"], ATK * 1.68, rel_tol=1e-9)
@@ -209,7 +186,7 @@ class TestUltimate:
 
     def test_auto_ult_deterministic_default(self, compiled):
         """自动路径确定性缺省 = 声明序首件 800108 单体模式（同 instance_variants
-        恒取变体 0 口径；模式选择策略待实测在案）."""
+        恒取变体 0 口径；模式选择策略待实测）."""
         eng = _make(compiled)
         assert eng._ult_action_of(_tb(eng)).action_id == "800108"
 
@@ -227,7 +204,7 @@ class TestEidolons:
         assert math.isclose(st.current_energy, 15.0), "120 全扣 +5 行动回能 +10 E1"
         assert math.isclose(st.resources["_e1_once"], 0.0), "终结技 on_action 复位闩"
         e2.current_hp = 1.0
-        _cast(eng, "8001", "800101", target=e2)   # 普攻击杀非终结技域 → 不回
+        cast(eng, "8001", "800101", target=e2)   # 普攻击杀非终结技域 → 不回
         assert math.isclose(st.current_energy, 15.0 + 20.0), "E1 域外只 +20 行动回能"
 
     def test_e1_once_per_attack(self):
@@ -249,7 +226,7 @@ class TestEidolons:
         st = _tb(eng)
         e1, e2 = eng.state.actors["e1"], eng.state.actors["e2"]
         hp1, hp2 = e1.current_hp, e2.current_hp
-        _cast(eng, "8001", "800102")
+        cast(eng, "8001", "800102")
         assert math.isclose(hp1 - e1.current_hp, 1.375 * ATK_EFF * Z, rel_tol=1e-9), "战技 lv12"
         assert math.isclose(hp2 - e2.current_hp, 1.375 * ATK_EFF * Z, rel_tol=1e-9), "相邻同档"
         _emit_break(eng)
@@ -259,12 +236,12 @@ class TestEidolons:
             "行迹坚韧 0.1 字面值不随档 + 行迹白值 0.125")
 
     def test_e5_ult_basic_level_chain(self):
-        """E5 联动：普攻 lv7=1.1（缺省 6+1——draft「无档可取」勘正）；终结技
+        """E5 联动：普攻 lv7=1.1（缺省 6+1——draft「无档可取」修正）；终结技
         lv12 → 800108=4.8."""
         eng = _make(_compiled(eidolon=5))
         e1 = eng.state.actors["e1"]
         hp1 = e1.current_hp
-        _cast(eng, "8001", "800101")
+        cast(eng, "8001", "800101")
         assert math.isclose(hp1 - e1.current_hp, 1.1 * ATK_EFF * Z, rel_tol=1e-9), "普攻 lv7=1.1"
         hp1b = e1.current_hp
         _ult(eng, "800108")
@@ -276,25 +253,25 @@ class TestEidolons:
         st = _tb(eng)
         e1 = eng.state.actors["e1"]
         e1.current_hp = 1.0
-        _cast(eng, "8001", "800101")
+        cast(eng, "8001", "800101")
         assert math.isclose(st.modifiers["TB_STEAL_STACKS"].stacks, 1.0), "击杀触发天赋 1 层"
         assert math.isclose(eng.pipeline.effective_stats(st)["atk"], ATK * 1.50, rel_tol=1e-9)
         assert math.isclose(st.current_energy, 15.0 + 20.0), "蓄势 15 + 普攻 20（E1 域外）"
 
     def test_e4_and_fighting_will_absent(self):
-        """E4/斗志待收负向钉：击破后攻击已击破敌——暴击率恒 0.05（无错模件在场）；
+        """E4/斗志未实现负向钉：击破后攻击已击破敌——暴击率恒 0.05（无错模件在场）；
         战技命中后目标无 FIGHTING_WILL 件（res_pen 挂敌死键已摘除）."""
         eng = _make(_compiled(eidolon=4))
         st = _tb(eng)
         e1 = eng.state.actors["e1"]
         e1.toughness = 10
-        _cast(eng, "8001", "800101")   # 击破 e1
+        cast(eng, "8001", "800101")   # 击破 e1
         assert e1.broken
-        _cast(eng, "8001", "800102")   # 攻击已击破敌
+        cast(eng, "8001", "800102")   # 攻击已击破敌
         assert math.isclose(eng.pipeline.effective_stats(st)["crit_rate"], 0.05, rel_tol=1e-9), (
-            "E4 待收——目标条件暴击通道缺，不许错模近似")
+            "E4 未实现——目标条件暴击通道缺，不许错模近似")
         assert "E4_CRIT_BROKEN" not in st.modifiers
-        assert "FIGHTING_WILL" not in e1.modifiers, "斗志待收——res_pen 挂敌死键已摘除"
+        assert "FIGHTING_WILL" not in e1.modifiers, "斗志未实现——res_pen 挂敌死键已摘除"
 
 
 class TestTechnique:
@@ -305,8 +282,7 @@ class TestTechnique:
         全转 excess（实回 0）；辅手满血拟回全转 excess=450——两目标 excess 不同
         基数即证非施放者比例."""
         c = _compiled(pre_battle=True)
-        eng = CombatEngine.from_compiled(c, mode=MODE_EXPECTED,
-                                         initial_energy_ratio=0.0, initial_sp=3)
+        eng = engine_from(c, initial_sp=3)
         events = []
         eng.bus.subscribe("on_hp_increase",
                           lambda et, payload, state: events.append(payload))

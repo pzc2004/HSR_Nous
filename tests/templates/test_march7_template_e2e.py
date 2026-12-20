@@ -1,11 +1,11 @@
 """三月七 1224 模板端到端对轴（验收型批·组3）：真模板 YAML → 编译 → Charge
 充能/强化普攻段链/Shifu 双分支/驭澜/星魂全链 → 手算全等.
 
-过堂勘正八件（fixture 头注同录）：ally_single / mechanic_chance 平铺 /
+复核修正八件（fixture 头注同录）：ally_single / mechanic_chance 平铺 /
 E2 分支并入 / 命途枚举删脑补 / SUP 削韧翻案 / _hit_chance 初始化 /
 追加段 amount 三元内联 / 摘除置尾+追加回无门控钩。
 
-重审勘正一件（2026-09-24，fixture 头注⑨同录）：摘除再挪段链尾部独立钩
+重审修正一件（2026-09-24，fixture 头注⑨同录）：摘除再挪段链尾部独立钩
 （快照语义下主钩末尾摘除先于武装段 4/5 钩执行=段 4/5 脱增伤/E6 暴伤）+
 真路径（on_resource_gain 满 7）8 段全程 ×1.8 回归钉。
 
@@ -19,11 +19,7 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
-
+from tests._kit import compile_build, dummy, engine_from, stage
 M7_ATK = 564.48
 Z = 0.5 * 0.9 * 1.025
 
@@ -47,20 +43,16 @@ def _build(*, eidolon: int = 0, path: str = "hunt", pre_battle: list | None = No
     return {"build": b}
 
 
-_STAGE = {"stage": {"stage_id": "s", "enemies": [
-    {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000,
-     "max_toughness": 9999, "weakness": ["imaginary"]}],
-    "termination": {"mode": "fixed_av", "max_action_value": 1500}}}
+_STAGE = stage(dummy(1, def_=0, max_toughness=9999, weakness=["imaginary"], name="假人"))
 
 
 @pytest.fixture(scope="module")
 def compiled():
-    return compile_encounter(_build(), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_build(), _STAGE)
 
 
 def _make(compiled):
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED,
-                                     initial_energy_ratio=0.0, initial_sp=3)
+    eng = engine_from(compiled, initial_sp=3)
     eng.setup()
     return eng
 
@@ -111,8 +103,7 @@ class TestShifu:
 
     def test_support_branch_efficiency(self):
         """辅助命途（harmony）→ SUP 分支+削韧效率 +100%（翻案收录）."""
-        eng = _make(compile_encounter(_build(path="harmony"), _STAGE,
-                                      template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(path="harmony"), _STAGE))
         _grant_shifu(eng)
         m = _m7(eng).modifiers["SKILL_SUP_ARMED"]
         assert math.isclose(m.stat_effects["break_efficiency_boost"], 1.0)
@@ -178,7 +169,7 @@ class TestUltimateArmed:
         assert "ULT_ARMED" not in m7.modifiers, "兑现后摘 ULT_ARMED"
 
     def test_ult_armed_enhanced_real_path_full_boost(self, compiled):
-        """真路径回归钉（重审勘正⑨）：7 普攻经 on_resource_gain 挂增伤 → 大招
+        """真路径回归钉（重审修正⑨）：7 普攻经 on_resource_gain 挂增伤 → 大招
         武装 → 强化普攻 8 段全程 ×1.8——含武装段 4/5（快照语义下主钩末尾摘除
         先于段 4/5 钩执行=段 4/5 脱增伤；摘除挪尾部钩后全程保）."""
         eng = _make(compiled)
@@ -204,16 +195,14 @@ class TestUltimateArmed:
 class TestEidolons:
     def test_e1_shifu_spd(self):
         """E1：挂 Shifu 后三月七速度 +10%."""
-        eng = _make(compile_encounter(_build(eidolon=1), _STAGE,
-                                      template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(eidolon=1), _STAGE))
         _grant_shifu(eng)
         assert math.isclose(
             eng.pipeline.effective_stats(_m7(eng))["spd"], 102 * 1.1, rel_tol=1e-9)
 
     def test_e2_counter_and_charge(self):
         """E2：Shifu 普攻/战技后三月七追加 60%+1 Charge（闩 1 回合）+DPS 分支段."""
-        eng = _make(compile_encounter(_build(eidolon=2), _STAGE,
-                                      template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(eidolon=2), _STAGE))
         _grant_shifu(eng)
         m7 = _m7(eng)
         e1 = eng.state.actors["e1"]
@@ -242,8 +231,7 @@ class TestEidolons:
 
     def test_e6_next_enhanced_crit(self):
         """E6：大招后下次强化普攻 crit_dmg+0.5（兑现并摘除）."""
-        eng = _make(compile_encounter(_build(eidolon=6), _STAGE,
-                                      template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(eidolon=6), _STAGE))
         _grant_shifu(eng)
         m7 = _m7(eng)
         m7.current_energy = 110.0
@@ -258,9 +246,7 @@ class TestEidolons:
 class TestTechnique:
     def test_tech_charge_energy(self):
         """秘技：Charge+3+回 30 能."""
-        eng = _make(compile_encounter(
-            _build(pre_battle=[{"actor_id": "1224", "technique": "122407"}]),
-            _STAGE, template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(pre_battle=[{"actor_id": "1224", "technique": "122407"}]), _STAGE))
         m7 = _m7(eng)
         assert math.isclose(m7.resources["charge"], 3.0)
         assert math.isclose(m7.current_energy, 30.0)

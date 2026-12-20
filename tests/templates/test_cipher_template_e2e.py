@@ -6,7 +6,7 @@
 未击破 0.9（max_toughness 9999 全场不破）；A6 偷天换日常驻易伤 +0.4（承伤区 1.4）、
 E2 命中后再 +0.3（1.7）。默认档：basic 6 / skill 10 / ult 10 / talent 10（index=等级-1）。
 真伤段跳全部乘区（fixed_value 直写）；装填预置序 = 秘技钩先于模板钩（秘技伤害不吃
-A6 光环/E1 闩——在案，见模板头注⑤）。
+A6 光环/E1 闩——，见模板头注⑤）。
 """
 from __future__ import annotations
 
@@ -14,11 +14,8 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.state import Modifier
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
+from tests._kit import compile_build, dummy, engine_from, stage
 
 ATK = 640.332
 DEF_Z, RES, UNB, CRIT, QDMG = 0.5, 1.0, 0.9, 1.025, 1.144
@@ -54,17 +51,11 @@ def _build(*, eidolon: int = 0, pre_battle: bool = False):
     return build
 
 
-_STAGE = {"stage": {"stage_id": "s", "enemies": [
-    {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000, "def": 1000,
-     "max_toughness": 9999, "weakness": ["quantum", "fire"]},
-    {"actor_id": "e2", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000, "def": 1000,
-     "max_toughness": 9999, "weakness": ["quantum", "fire"]}],
-    "termination": {"mode": "fixed_av", "max_action_value": 1500}}}
+_STAGE = stage(dummy(1, max_toughness=9999, weakness=["quantum", "fire"], name="假人"), dummy(2, max_toughness=9999, weakness=["quantum", "fire"], name="假人"))
 
 
 def _compiled(*, eidolon: int = 0, pre_battle: bool = False):
-    return compile_encounter(_build(eidolon=eidolon, pre_battle=pre_battle), _STAGE,
-                             template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_build(eidolon=eidolon, pre_battle=pre_battle), _STAGE)
 
 
 @pytest.fixture(scope="module")
@@ -73,8 +64,7 @@ def compiled():
 
 
 def _make(compiled, *, initial_sp: int = 3):
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED,
-                                     initial_energy_ratio=0.0, initial_sp=initial_sp)
+    eng = engine_from(compiled, initial_sp=initial_sp)
     eng.setup()
     return eng
 
@@ -119,10 +109,10 @@ class TestCipherCompile:
         ult = next(a for a in compiled.actions_by_actor["1406"] if a.action_id == "140603")
         assert ult.instances == 2 and ult.target_type == "single"
         assert ult.instance_variants[1]["target_type"] == "blast", (
-            "勘正⑩：seg1 单体 #1 / seg2 blast #4——官方 #4 覆盖主+邻")
+            "修正⑩：seg1 单体 #1 / seg2 blast #4——官方 #4 覆盖主+邻")
         skill = next(a for a in compiled.actions_by_actor["1406"] if a.action_id == "140602")
         assert skill.apply_modifiers[0]["modifier_id"] == "SKILL_ATK_UP", (
-            "勘正①：战技自身 ATK+30% 落 apply_modifiers（伤害段前挂载）")
+            "修正①：战技自身 ATK+30% 落 apply_modifiers（伤害段前挂载）")
 
 
 class TestBattleStart:
@@ -166,9 +156,9 @@ class TestBasicAndSkill:
         assert [math.isclose(d["amount"], v, rel_tol=1e-6)
                 for d, v in zip(drops, (SKILL_M, SKILL_A))] == [True, True]
         e1 = eng.state.actors["e1"]
-        assert "SKILL_WEAKEN" in e1.modifiers, "勘正①：虚弱挂主目标"
+        assert "SKILL_WEAKEN" in e1.modifiers, "修正①：虚弱挂主目标"
         assert math.isclose(eng.pipeline.effective_stats(e1)["dmg_bonus"]["dmg_reduction"],
-                            0.1, rel_tol=1e-9), "虚弱减伤 10%（dmg_dmg_reduction 乘区在案）"
+                            0.1, rel_tol=1e-9), "虚弱减伤 10%（dmg_dmg_reduction 乘区）"
         assert math.isclose(st.resources["tally"], 0.12 * SKILL_M + 0.08 * SKILL_A, rel_tol=1e-6), (
             "12%×1229.8977 + 8%×614.9489 = 147.5877 + 49.1959")
         assert math.isclose(st.current_energy, 30.0)
@@ -177,7 +167,7 @@ class TestBasicAndSkill:
 
 class TestPatronOverride:
     def test_skill_retarget_moves_patron(self, compiled):
-        """战技主目标覆盖老主顾：打 e2 → 标记移 e2；结算序在案——伤害先于覆盖（on_action），
+        """战技主目标覆盖老主顾：打 e2 → 标记移 e2；结算序——伤害先于覆盖（on_action），
         本次主目标按 300 侠盗 8% 计、相邻（旧老主顾 e1）按 12% 计 → 待实测（头注⑦）."""
         eng = _make(compiled)
         _cast(eng, "1406", "140602", target="e2")
@@ -209,7 +199,7 @@ class TestTalentFollowUp:
                 for d, v in zip(drops, (ALLY, FUA))] == [True, True]
         assert drops[1]["action_type"] == "follow_up" and drops[1]["source"] == "1406"
         assert math.isclose(st.resources["_fua_used"], 1.0)
-        assert math.isclose(st.current_energy, 5.0), "勘正③：追加攻击回能 5"
+        assert math.isclose(st.current_energy, 5.0), "修正③：追加攻击回能 5"
         assert math.isclose(st.resources["tally"], 0.12 * (ALLY + FUA), rel_tol=1e-6), (
             "12%×(968.625 + 709.5564) = 201.3818——辅手与追加攻击各一笔")
         n = len(drops)
@@ -238,7 +228,7 @@ class TestUltimate:
             assert math.isclose(d["amount"], v, rel_tol=1e-6), f"{d['amount']} != {v}"
         assert drops[5]["damage_type"] == "true" and drops[5]["target"] == "e1", "真伤单点 25%"
         assert drops[6]["damage_type"] == "true" and drops[7]["damage_type"] == "true", (
-            "勘正⑨：75% 由所有技能目标均分——2 敌各 37.5%×tally（staging 只对主除 3 少一半）")
+            "修正⑨：75% 由所有技能目标均分——2 敌各 37.5%×tally（staging 只对主除 3 少一半）")
         assert math.isclose(st.resources["tally"], 0.0, abs_tol=1e-6), "施放终结技后清空记录值"
         assert math.isclose(st.current_energy, 5.0), "满能 130 全扣 + 施放回能 5（_ult 置能覆盖追加的 5）"
 
@@ -262,7 +252,7 @@ class TestTraces:
             "170 档取代 140 档（互斥 enable_if——非累加 0.80）")
 
     def test_trace_flat_stats(self, compiled):
-        """行迹平铺（勘正⑪）：spd +14 flat / 量子增伤 0.144 / 效果命中 0.10."""
+        """行迹平铺（修正⑪）：spd +14 flat / 量子增伤 0.144 / 效果命中 0.10."""
         eng = _make(compiled)
         eff = eng.pipeline.effective_stats(_cipher(eng))
         assert math.isclose(eff["spd"], 120.0)
@@ -272,10 +262,9 @@ class TestTraces:
 
 class TestTechnique:
     def test_pre_battle_loadout(self):
-        """秘技：进战全体 337.8840（装填序不吃 A6 光环——在案）；tally 直接入账 12%×3×
+        """秘技：进战全体 337.8840（装填序不吃 A6 光环——）；tally 直接入账 12%×3×
         单敌实伤 + 三百侠盗自然钩 8%×2 敌 → 合计 0.52×337.8840 = 175.6997；老主顾随后指派."""
-        eng = CombatEngine.from_compiled(_compiled(pre_battle=True), mode=MODE_EXPECTED,
-                                         initial_energy_ratio=0.0, initial_sp=3)
+        eng = engine_from(_compiled(pre_battle=True), initial_sp=3)
         drops = _drops(eng)
         eng.setup()
         assert len(drops) == 2
@@ -313,7 +302,7 @@ class TestEidolons:
             "473.0376 × 1.7/1.4 = 574.4028")
 
     def test_e4_additional_on_ally_and_self_hit(self):
-        """E4（勘正⑦——「我方目标」含赛飞儿本人；挡因③解——官方含追加攻击命中）：
+        """E4（修正⑦——「我方目标」含赛飞儿本人；挡因③解——官方含追加攻击命中）：
         辅手命中 → 追加 + E4 附加两笔——追加内 E4 先于 E1 攻击件（287.2014）、
         同盟层 E4 后于 E1 攻击件（×1.8=516.9625，E2 易伤 1.7、category additional
         不吃类型桶）；赛飞儿自己命中也触发 E4（无 E1 件 → 287.2014）."""
@@ -340,7 +329,7 @@ class TestEidolons:
 
     def test_e6_fua_boost_tally_and_refund(self):
         """E6 全链（含 E1..E5 联动：E3 终结 lv12、E5 天赋 lv12）：
-        追加攻击 = 640.332×1.65×(1.144+3.5 增伤区桶)×0.5×0.9×1.025×1.4 = 3168.4421（勘正⑤——
+        追加攻击 = 640.332×1.65×(1.144+3.5 增伤区桶)×0.5×0.9×1.025×1.4 = 3168.4421（修正⑤——
         dmg_follow_up_dmg_boost 零递归）；E6② 额外记录 16%×追加非溢出伤；挡因③解——
         追加命中补 E4 一笔（追加内先于 E1 攻击件）；
         终结清空改返还 20%：tally 链 1954.9838 → 返 390.9968."""
@@ -368,4 +357,4 @@ class TestEidolons:
         for d, v in zip(drops, expect):
             assert math.isclose(d["amount"], v, rel_tol=1e-6), f"{d['amount']} != {v}"
         assert math.isclose(st.resources["tally"], 0.2 * tally, rel_tol=1e-6), (
-            "勘正⑥：清空折返 20%——0.2×1954.9838 = 390.9968（staging 独立钩永读 0 已拆）")
+            "修正⑥：清空折返 20%——0.2×1954.9838 = 390.9968（staging 独立钩永读 0 已拆）")

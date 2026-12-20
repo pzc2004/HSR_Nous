@@ -15,11 +15,7 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
-
+from tests._kit import compile_build, dummy, engine_from, stage
 # 面板推导常数（手算锚）
 ATK = 717.948 * 1.38            # 行迹 0.18 + 1509103 光环 0.20
 CRIT_EXP = 1 + 0.237 * 0.7      # 期望暴击区（crit_rate 0.05+0.187，crit_dmg 0.5+0.2）
@@ -64,18 +60,11 @@ def _build(*, eidolon: int = 0, pre_battle: bool = False, with_saber: bool = Fal
     return build
 
 
-_STAGE = {"stage": {"stage_id": "s", "enemies": [
-    {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000, "def": 1000,
-     "max_toughness": 100, "weakness": ["thunder"]},
-    {"actor_id": "e2", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000, "def": 1000,
-     "max_toughness": 100, "weakness": ["thunder"]}],
-    "termination": {"mode": "fixed_av", "max_action_value": 1500}}}
+_STAGE = stage(dummy(1, weakness=["thunder"], name="假人"), dummy(2, weakness=["thunder"], name="假人"))
 
 
 def _compiled(*, eidolon: int = 0, pre_battle: bool = False, with_saber: bool = False):
-    return compile_encounter(
-        _build(eidolon=eidolon, pre_battle=pre_battle, with_saber=with_saber),
-        _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_build(eidolon=eidolon, pre_battle=pre_battle, with_saber=with_saber), _STAGE)
 
 
 @pytest.fixture(scope="module")
@@ -84,8 +73,7 @@ def compiled():
 
 
 def _make(compiled, *, initial_sp: int = 3):
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED,
-                                     initial_energy_ratio=0.0, initial_sp=initial_sp)
+    eng = engine_from(compiled, initial_sp=initial_sp)
     eng.setup()
     return eng
 
@@ -219,7 +207,7 @@ class TestInterestChain:
 class TestTechnique:
     def test_pre_battle_damage_and_interest(self):
         """秘技：进战 200% 雷 AoE（#2）+ 3 兴致（#3）。战前装填结算先于 on_battle_start
-        （引擎时序在案）——光环 atk/暴伤与兴致 HERO 层均不吃：atk 区仅行迹 1.18、
+        （引擎时序）——光环 atk/暴伤与兴致 HERO 层均不吃：atk 区仅行迹 1.18、
         暴伤基础 0.5 → 期望暴击区 1+0.237×0.5."""
         eng = _make(_compiled(pre_battle=True))
         crit_exp = 1 + 0.237 * 0.5
@@ -246,7 +234,7 @@ class TestUltimate:
         assert math.isclose(_gil(eng).current_energy, 5.0)
 
     def test_burden_boosts_bounces(self, compiled):
-        """王来背负 0.4 入增伤区（1.08+0.4）：全体与弹射同吃（弹射 ultimate 身份勘正）.
+        """王来背负 0.4 入增伤区（1.08+0.4）：全体与弹射同吃（弹射 ultimate 身份修正）.
         ally 开大喂兴致 +3（on_action+1/on_ultimate+2）→ HERO 3 层 → 暴伤 1.45."""
         eng = _make(compiled)
         _ult(eng, "ally", "ally_ult", 100)
@@ -340,7 +328,7 @@ class TestEidolons:
         eng = _make(_compiled(eidolon=3))
         _cast(eng, "1509", "150901")
         assert math.isclose(_hp_lost(eng, "e1"), ATK * 1.1 * DMG * DEF0 * crit_exp * WEAKEN,
-                            rel_tol=1e-9), "普攻 lv7=1.1（勘正⑯——非 lv8）"
+                            rel_tol=1e-9), "普攻 lv7=1.1（修正⑯——非 lv8）"
         eng2 = _make(_compiled(eidolon=3))
         _cast(eng2, "1509", "150902")
         assert math.isclose(_hp_lost(eng2, "e1"),

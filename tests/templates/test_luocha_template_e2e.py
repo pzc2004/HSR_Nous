@@ -1,8 +1,8 @@
 """罗刹 1203 模板端到端对轴（验收型批·组3）：真模板 YAML → 编译 → 战技三段/
 被动等效/终结技驱散/结界回复双段/行迹/星魂全链 → 手算全等.
 
-过堂四件（fixture 头注同录）：ally_single / E2 scoped 时序勘正 /
-E4 all_dmg 负值 / E6 待收。
+复核四件（fixture 头注同录）：ally_single / E2 scoped 时序修正 /
+E4 all_dmg 负值 / E6 未实现。
 
 口径常数：罗刹白值 atk 756.756×行迹攻击 1.28=968.648（B-TR③ 回填
 character_skill_trees 十节点——攻击+28%/生命+18%/防御+12.5%）、crit 0.05/0.5
@@ -16,11 +16,8 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.state import Modifier
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
+from tests._kit import compile_build, dummy, engine_from, stage
 
 LC_ATK = 756.756 * 1.28   # 968.64768（行迹攻击+28%——B-TR③ 回填）
 Z = 0.5 * 0.9 * (1 + 0.05 * 0.5)
@@ -44,21 +41,16 @@ def _build(*, eidolon: int = 0):
             {"condition": "true", "action": "basic", "priority": 0}]}}}
 
 
-_STAGE = {"stage": {"stage_id": "s", "enemies": [
-    {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000,
-     "max_toughness": 9999, "weakness": ["imaginary"]},
-    {"actor_id": "e2", "name": "假人二", "hp": 1e9, "spd": 100, "atk": 1000,
-     "max_toughness": 9999, "weakness": ["imaginary"]}],
-    "termination": {"mode": "fixed_av", "max_action_value": 1500}}}
+_STAGE = stage(dummy(1, def_=0, max_toughness=9999, weakness=["imaginary"], name="假人"), dummy(2, def_=0, max_toughness=9999, weakness=["imaginary"], name="假人二"))
 
 
 @pytest.fixture(scope="module")
 def compiled():
-    return compile_encounter(_build(), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_build(), _STAGE)
 
 
 def _make(compiled):
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED, initial_energy_ratio=0.0)
+    eng = engine_from(compiled)
     eng.setup()
     return eng
 
@@ -168,7 +160,7 @@ class TestUltimate:
 class TestEidolons:
     def test_e1_zone_team_atk(self):
         """E1：结界期间全队 ATK+20%（enable_if 门控——无结界不吃）."""
-        compiled = compile_encounter(_build(eidolon=1), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+        compiled = compile_build(_build(eidolon=1), _STAGE)
         eng = _make(compiled)
         ally = eng.state.actors["ally"]
         assert math.isclose(eng.pipeline.effective_stats(ally)["atk"], 1500.0, rel_tol=1e-9), (
@@ -179,9 +171,9 @@ class TestEidolons:
         assert math.isclose(eng.pipeline.effective_stats(ally)["atk"], 1800.0, rel_tol=1e-9)
 
     def test_e2_scoped_heal_and_shield(self):
-        """E2 双分支：低血目标该次治疗 ×1.3（scoped 当次就吃——时序勘正实证）；
+        """E2 双分支：低血目标该次治疗 ×1.3（scoped 当次就吃——时序修正实证）；
         高血目标获护盾 376.22."""
-        compiled = compile_encounter(_build(eidolon=2), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+        compiled = compile_build(_build(eidolon=2), _STAGE)
         eng = _make(compiled)
         ally = eng.state.actors["ally"]
         ally.current_hp = 1200.0   # 40% < 50%
@@ -196,8 +188,8 @@ class TestEidolons:
             "E1 结界联动——两发战技后结界在场，E1 ATK+20% 与行迹 28% 同池加算×白值")
 
     def test_e4_weakened(self):
-        """E4：结界期间敌方回合开始挂弱化（造成伤害 −12%——all_dmg 负值勘正实证）."""
-        compiled = compile_encounter(_build(eidolon=4), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+        """E4：结界期间敌方回合开始挂弱化（造成伤害 −12%——all_dmg 负值修正实证）."""
+        compiled = compile_build(_build(eidolon=4), _STAGE)
         eng = _make(compiled)
         ally = eng.state.actors["ally"]
         _cast(eng, "1203", "120302", target=ally)

@@ -1,8 +1,8 @@
 """开拓者•欢愉 8010 模板端到端对轴（验收型批）：真模板 YAML → 编译 → 好活当赏条目账/
-笑点账/天赋追加/终结技双分支/欢愉技段链/行迹/星魂全链 → 手算全等（过堂勘正十六件
+笑点账/天赋追加/终结技双分支/欢愉技段链/行迹/星魂全链 → 手算全等（复核修正十六件
 见 fixture 头注；欢愉体系迁移记六件同注）。8009 双子同套件——结构与口径对齐；唯一原语
 口径差异：801020 收尾均摊段=hook 手算分母 ÷enemies_alive()（8009 为 action split:even
-单承——同数值解，差异在案待上游统一，8009 勘正⑦）。
+单承——同数值解，差异待上游统一，8009 修正⑦）。
 
 口径常数：开拓者 atk 465.696、行迹 atk_pct 0.28 → 实战面板 596.09088；crit_rate 面板
 0.32（0.05+小节点 0.12+大行迹 0.15——trace_stat_effects 折入）、crit_dmg 面板 0.633
@@ -29,12 +29,9 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.policy_api import legal_action_set
 from hsr_nous.sim.state import Modifier
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
+from tests._kit import compile_build, dummy, engine_from, stage
 
 TB_ATK = 465.696 * 1.28                    # 行迹 atk_pct 0.28 后实战面板 = 596.09088
 Z = 0.5 * 0.9 * (1 + 0.32 * 0.633)         # 直伤链：防御区×未击破×期望暴击区（行迹后面板）
@@ -72,17 +69,11 @@ def _build(*, eidolon: int = 0):
             {"condition": "true", "action": "basic", "priority": 0}]}}}
 
 
-_STAGE = {"stage": {"stage_id": "s", "enemies": [
-    {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000, "def": 1000,
-     "max_toughness": 100, "weakness": ["thunder"]},
-    {"actor_id": "e2", "name": "假人二", "hp": 1e9, "spd": 100, "atk": 1000, "def": 1000,
-     "max_toughness": 100, "weakness": ["thunder"]}],
-    "termination": {"mode": "fixed_av", "max_action_value": 1500}}}
+_STAGE = stage(dummy(1, weakness=["thunder"], name="假人"), dummy(2, weakness=["thunder"], name="假人二"))
 
 
 def _compiled(*, eidolon: int = 0):
-    return compile_encounter(_build(eidolon=eidolon), _STAGE,
-                             template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_build(eidolon=eidolon), _STAGE)
 
 
 @pytest.fixture(scope="module")
@@ -91,8 +82,7 @@ def compiled():
 
 
 def _make(compiled, *, initial_sp: int = 3):
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED,
-                                     initial_energy_ratio=0.0, initial_sp=initial_sp)
+    eng = engine_from(compiled, initial_sp=initial_sp)
     eng.setup()
     return eng
 
@@ -135,8 +125,8 @@ class TestTrailblazerCompile:
         assert acts["801020"].action_type == "elation_skill", "欢愉技 action_type 正身（迁移记⓵）"
         assert not acts["801020"].split, (
             "收尾均摊段=hook 手算分母 ÷enemies_alive()——8009 双子为 split:even 单承，"
-            "原语口径差异在案待上游统一（8009 勘正⑦）")
-        assert acts["801003"].target_type == "ally_single", "指定我方单体（勘正⑪）"
+            "原语口径差异待上游统一（8009 修正⑦）")
+        assert acts["801003"].target_type == "ally_single", "指定我方单体（修正⑪）"
         decls = compiled.resource_decls_by_actor["8010"]
         assert set(decls) == {"_tech_laugh", "banger_turns"}, (
             "笑点=队伍账/好活当赏=引擎原生条目列表——punchline/aha_turn 声明退役（迁移记⓵⓶）")
@@ -150,7 +140,7 @@ class TestTrailblazerCompile:
 
 class TestBattleStart:
     def test_loadout(self, compiled):
-        """进战两件（勘正⑩/迁移记⓶）：+1 笑点（欢愉角色×1）/ 好活当赏 20 点条目 2 回合；行迹面板."""
+        """进战两件（修正⑩/迁移记⓶）：+1 笑点（欢愉角色×1）/ 好活当赏 20 点条目 2 回合；行迹面板."""
         eng = _make(compiled)
         st = _tb(eng)
         assert math.isclose(eng.state.punchline, 1.0), "§8.2 进战每欢愉角色 +1"
@@ -160,7 +150,7 @@ class TestBattleStart:
             "引擎原生条目列表——单条目 20 点/2 回合独立计时（迁移记⓶）")
         assert "CERTIFIED_BANGER" not in st.modifiers, "旧 modifier 层账翻案摘除"
         eff = eng.pipeline.effective_stats(st)
-        assert math.isclose(eff["crit_rate"], 0.32, rel_tol=1e-9), "0.05+行迹 0.27（勘正②折入）"
+        assert math.isclose(eff["crit_rate"], 0.32, rel_tol=1e-9), "0.05+行迹 0.27（修正②折入）"
         assert math.isclose(eff["crit_dmg"], 0.633, rel_tol=1e-9), "0.5+行迹 0.133"
         assert math.isclose(eff["atk"], 465.696 * 1.28, rel_tol=1e-9), "atk_pct 0.28"
 
@@ -178,7 +168,7 @@ class TestBasicAndSkill:
         assert math.isclose(eng.state.skill_points, 4.0), "产 1 点"
         assert math.isclose(st.current_energy, 30.0), "普攻回 20 + 天赋攻击后回 10"
         assert math.isclose(eng.state.punchline, 4.0), "天赋攻击后 +3 笑点"
-        assert math.isclose(e1.toughness, 90.0), "削韧 10（三源互证，勘正⑫）"
+        assert math.isclose(e1.toughness, 90.0), "削韧 10（三源互证，修正⑫）"
 
     def test_skill_lv10_with_cb_extra(self, compiled):
         """战技 lv10：0.6 全体直伤 + 天赋追加 0.3 欢愉伤害（持好活当赏门；追加源=max($team.
@@ -217,7 +207,7 @@ class TestUltimate:
     def test_self_target_branch_a(self, compiled):
         """终结技指自己（欢愉目标）：暴伤 +50% → 面板 1.133；好活当赏 20+10=30；立即代放
         欢愉技 lv10（固定计入 20 笑点 pool_override；吃暴伤后 CZ_ULT）：e1=8×0.2+均摊 0.3、
-        e2=0.3（hook 手算分母 ÷2——双子口径差异在案）；+5 笑点/回 1 点；代放的欢愉技回 5 能
+        e2=0.3（hook 手算分母 ÷2——双子口径差异）；+5 笑点/回 1 点；代放的欢愉技回 5 能
         （tbgd）再计天赋 +10 能 +3 笑点；阿哈挂账."""
         eng = _make(compiled)
         st = _tb(eng)
@@ -235,8 +225,8 @@ class TestUltimate:
         assert math.isclose(st.current_energy, 20.0), "160 全扣→回 5+欢愉技 5+天赋 10"
         assert math.isclose(eng.state.skill_points, 4.0), "行迹 8010102：放大回 1 点"
         assert math.isclose(st.modifiers["AHA_SIC_EM_ARMED"].stacks, 1.0), (
-            "代放的欢愉技=我方施放 elation_skill → 阿哈咬它挂账（含自身，勘正⑭/迁移记⓵ 精确域）")
-        assert math.isclose(e1.toughness, 100.0), "欢愉技削韧保守 0（待实测在案）"
+            "代放的欢愉技=我方施放 elation_skill → 阿哈咬它挂账（含自身，修正⑭/迁移记⓵ 精确域）")
+        assert math.isclose(e1.toughness, 100.0), "欢愉技削韧保守 0（待实测）"
 
     def test_ally_target_branch_b_and_dispel(self, compiled):
         """终结技指非欢愉队友：暴伤 +50% 挂队友 + 净化控制类（普通 debuff 保留）+
@@ -254,8 +244,8 @@ class TestUltimate:
         before = _remaining(eng, "ally")
         _ult(eng, "ally")
         assert math.isclose(eng.pipeline.effective_stats(ally)["crit_dmg"],
-                            0.5 + 0.5, rel_tol=1e-9), "指定队友暴伤 +50%（ally_single 勘正⑪）"
-        assert "TEST_FREEZE" not in ally.modifiers, "控制类被净化（勘正⑧）"
+                            0.5 + 0.5, rel_tol=1e-9), "指定队友暴伤 +50%（ally_single 修正⑪）"
+        assert "TEST_FREEZE" not in ally.modifiers, "控制类被净化（修正⑧）"
         assert "TEST_DOT" in ally.modifiers, "非控制类 debuff 保留（触发域限 CC 子类）"
         assert math.isclose(before - _remaining(eng, "ally"), 5000.0, rel_tol=1e-9), (
             "分支 B：行动提前 50%（path_of 代理）")
@@ -280,17 +270,17 @@ class TestElationSkillManual:
         assert math.isclose(hp1 - e1.current_hp,
                             _el(8 * 0.2 + 0.6 / 2, 1, CZ), rel_tol=1e-9)
         assert math.isclose(hp2 - e2.current_hp, _el(0.6 / 2, 1, CZ), rel_tol=1e-9), (
-            "均摊段 hook 手算分母 ÷enemies_alive()——与 8009 split:even 同数值解（差异在案）")
+            "均摊段 hook 手算分母 ÷enemies_alive()——与 8009 split:even 同数值解（差异）")
         assert math.isclose(st.current_energy, 15.0), "欢愉技回 5（tbgd）+天赋 10"
         assert math.isclose(eng.state.punchline, 4.0), "进战 1+天赋 3"
         assert math.isclose(eng.state.skill_points, 3.0), "不耗不产（tbgd）"
         assert math.isclose(st.modifiers["AHA_SIC_EM_ARMED"].stacks, 1.0)
-        assert math.isclose(e1.toughness, 100.0), "削韧保守 0（待实测在案）"
+        assert math.isclose(e1.toughness, 100.0), "削韧保守 0（待实测）"
 
     def test_aha_sic_em_bank_and_clear(self, compiled):
         """阿哈咬它（行迹 8010103）：普攻不挂账；辅手追加（follow_up）亦不挂账——旧
         follow_up 代理退役，官方「施放欢愉技后」elation_skill 精确域（迁移记⓵）；自身欢愉技
-        挂 1 层（含自身勘正⑭）→ 战技兑现 2×1=2：好活当赏 20+20+2=42，账摘."""
+        挂 1 层（含自身修正⑭）→ 战技兑现 2×1=2：好活当赏 20+20+2=42，账摘."""
         eng = _make(compiled)
         st = _tb(eng)
         _cast(eng, "ally", "ally_basic")
@@ -319,7 +309,7 @@ class TestEidolons:
         assert math.isclose(eng._resource_value(st, "certified_banger"), 100.0), "进战 20+战技 4×20"
         _ult(eng, "8010")   # 代放 801020 → 阿哈挂账 1
         assert math.isclose(eng._resource_value(st, "certified_banger"), 116.0), (
-            "100+分支A 10+E1 2×3（加算读，待实测在案）")
+            "100+分支A 10+E1 2×3（加算读，待实测）")
         assert "E1_CB_ARMED" not in st.modifiers, "下次终结技后清账"
         _cast(eng, "8010", "801002")   # +20 +阿哈 2×1 → 138；E1 挂 1 层
         assert math.isclose(eng._resource_value(st, "certified_banger"), 138.0)
@@ -327,7 +317,7 @@ class TestEidolons:
         assert math.isclose(eng._resource_value(st, "certified_banger"), 150.0), "138+10+E1 2×1"
 
     def test_e3_level_tracks(self):
-        """E3（勘正①/迁移记⓺）：战技 lv12=0.66/天赋 lv12=0.33/欢愉技 lv11（0.21·0.63）；普攻仍 lv6."""
+        """E3（修正①/迁移记⓺）：战技 lv12=0.66/天赋 lv12=0.33/欢愉技 lv11（0.21·0.63）；普攻仍 lv6."""
         eng = _make(_compiled(eidolon=3))
         e1, e2 = eng.state.actors["e1"], eng.state.actors["e2"]
         hp1, hp2 = e1.current_hp, e2.current_hp
@@ -346,7 +336,7 @@ class TestEidolons:
             "E3 不加普攻——仍 lv6=1.0")
 
     def test_e5_level_tracks(self):
-        """E5：普攻 lv7=1.1（勘正①——非钳表尾）；终结技 lv12 暴伤 +54% → 面板 1.173；
+        """E5：普攻 lv7=1.1（修正①——非钳表尾）；终结技 lv12 暴伤 +54% → 面板 1.173；
         代放欢愉技 lv12（0.22·0.66，E3+E5 联动轨；固定 20 笑点 pool_override）."""
         eng = _make(_compiled(eidolon=5))
         st = _tb(eng)
@@ -364,7 +354,7 @@ class TestEidolons:
         assert math.isclose(hp2 - e2.current_hp, _el(0.66 / 2, 20, CZ_E5ULT), rel_tol=1e-9)
 
     def test_e4_vulnerability(self):
-        """E4：欢愉技后敌方全体易伤 10%·2 回合（当次不吃勘正⑬）→ 下次普攻 ×1.1."""
+        """E4：欢愉技后敌方全体易伤 10%·2 回合（当次不吃修正⑬）→ 下次普攻 ×1.1."""
         eng = _make(_compiled(eidolon=4))
         e1, e2 = eng.state.actors["e1"], eng.state.actors["e2"]
         hp1 = e1.current_hp

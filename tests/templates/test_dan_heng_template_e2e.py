@@ -1,7 +1,7 @@
-"""丹恒 1002 全机制模板端到端对轴（打标 staging 过堂收编版）：真模板 YAML → 编译
+"""丹恒 1002 全机制模板端到端对轴（打标 staging 复核落地版）：真模板 YAML → 编译
 → 行迹/战技减速/天赋/终结技追加/大风/星魂 E2-E6 全链 → 手算全等.
 
-过堂收编四件（打标稿误判通道缺，引擎现状可组出）：天赋 on_become_target（白厄 140804
+复核落地四件（打标稿误判通道缺，引擎现状可组出）：天赋 on_become_target（白厄 140804
 同族）/ 战技暴击减速（is_critical 载荷——2026-09-12 通道落地首个角色级实例）/
 终结技 Slowed 追加与大风（真伤压缩口径，遐蝶 E1 等值先例）。
 
@@ -15,12 +15,9 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED, MODE_ROLL
 from hsr_nous.sim.state import Modifier
-from hsr_nous.sim_schema.action import Action
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
+from tests._kit import compile_build, dummy, engine_from, stage, stats
 
 ATK_EFF = 546.84 * 1.18               # 645.2712（行迹 atk_pct 0.18 同池）
 WIND = 1.224                          # 行迹风伤节点
@@ -52,20 +49,17 @@ def _build(*, eidolon: int = 0, pre_battle=None):
     return b
 
 
-_STAGE = {"stage": {"stage_id": "s", "enemies": [
-    {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000,
-     "max_toughness": 9999, "weakness": ["wind"]}],
-    "termination": {"mode": "fixed_av", "max_action_value": 1500}}}
+_STAGE = stage(dummy(1, def_=0, max_toughness=9999, weakness=["wind"], name="假人"))
 
 
 @pytest.fixture(scope="module")
 def compiled():
-    return compile_encounter(_build(), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_build(), _STAGE)
 
 
 def _make(compiled, *, mode=MODE_EXPECTED, seed=None):
     kw = {"seed": seed} if seed is not None else {}
-    eng = CombatEngine.from_compiled(compiled, mode=mode, initial_energy_ratio=0.0, **kw)
+    eng = engine_from(compiled, mode=mode, **kw)
     eng.setup()
     return eng
 
@@ -124,7 +118,7 @@ class TestSkillSlow:
 
 class TestTalent:
     def test_become_target_arms_res_pen_and_cooldown(self, compiled):
-        """被友方技能指向 → 下一次攻击风抗穿 +36% + 冷却 2 回合（on_become_target 收编）."""
+        """被友方技能指向 → 下一次攻击风抗穿 +36% + 冷却 2 回合（on_become_target 落地）."""
         eng = _make(compiled)
         dh = _dh(eng)
         _cast(eng, "ally", "ally_skill", target=dh)
@@ -145,7 +139,7 @@ class TestTalent:
         assert "DH_RES_PEN_ARMED" in dh.modifiers, "冷却清零未再武装"
 
     def test_e2_cooldown_one(self):
-        compiled = compile_encounter(_build(eidolon=2), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+        compiled = compile_build(_build(eidolon=2), _STAGE)
         eng = _make(compiled)
         dh = _dh(eng)
         _cast(eng, "ally", "ally_skill", target=dh)
@@ -190,8 +184,8 @@ class TestUltimateAndGale:
 
 class TestEidolon4And6:
     def test_e4_kill_acts_again(self, compiled):
-        """E4：终结技击杀 → 立即再动（advance_action 100 承载——额外回合语义待实测在案）."""
-        compiled = compile_encounter(_build(eidolon=4), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+        """E4：终结技击杀 → 立即再动（advance_action 100 承载——额外回合语义待实测）."""
+        compiled = compile_build(_build(eidolon=4), _STAGE)
         eng = _make(compiled)
         dh, e1 = _dh(eng), eng.state.actors["e1"]
         e1.current_hp = 1.0
@@ -203,7 +197,7 @@ class TestEidolon4And6:
 
     def test_e6_slow_stacks_to_minus_20(self, compiled):
         """E6：战技减速 -12%→-20%（加算双件同池）."""
-        compiled = compile_encounter(_build(eidolon=6), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+        compiled = compile_build(_build(eidolon=6), _STAGE)
         eng = _make(compiled, mode=MODE_ROLL, seed=7)
         dh, e1 = _dh(eng), eng.state.actors["e1"]
         eng._apply_modifier(dh, Modifier(
@@ -217,7 +211,7 @@ class TestEidolon4And6:
 class TestTechnique:
     def test_technique_atk_buff(self):
         b = _build(pre_battle=[{"actor_id": "1002", "technique": "100207"}])
-        compiled = compile_encounter(b, _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+        compiled = compile_build(b, _STAGE)
         eng = _make(compiled)
         dh = _dh(eng)
         eff = eng.pipeline.effective_stats(dh)

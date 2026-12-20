@@ -14,11 +14,7 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
-
+from tests._kit import compile_build, dummy, engine_from, stage
 TB_ATK = 601.524 * 1.18          # 白值 × (1+行迹 atk_pct 0.18) = 709.79832
 TB_DEF = 606.375 * 1.35          # 白值 × (1+行迹 def_pct 0.35) = 818.60625
 TB_HP = 1241.856 * 1.10          # 白值 × (1+行迹 hp_pct 0.10) = 1366.0416
@@ -48,17 +44,11 @@ def _build(*, eidolon: int = 0, pre_battle: bool = False):
     return build
 
 
-_STAGE = {"stage": {"stage_id": "s", "enemies": [
-    {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000, "def": 1000,
-     "max_toughness": 9999, "weakness": ["fire"]},
-    {"actor_id": "e2", "name": "假人二", "hp": 1e9, "spd": 100, "atk": 1000, "def": 1000,
-     "max_toughness": 9999, "weakness": ["fire"]}],
-    "termination": {"mode": "fixed_av", "max_action_value": 1500}}}
+_STAGE = stage(dummy(1, max_toughness=9999, weakness=["fire"], name="假人"), dummy(2, max_toughness=9999, weakness=["fire"], name="假人二"))
 
 
 def _compiled(*, eidolon: int = 0, pre_battle: bool = False):
-    return compile_encounter(_build(eidolon=eidolon, pre_battle=pre_battle), _STAGE,
-                             template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_build(eidolon=eidolon, pre_battle=pre_battle), _STAGE)
 
 
 @pytest.fixture(scope="module")
@@ -67,8 +57,7 @@ def compiled():
 
 
 def _make(compiled, *, initial_sp: int = 3):
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED,
-                                     initial_energy_ratio=0.0, initial_sp=initial_sp)
+    eng = engine_from(compiled, initial_sp=initial_sp)
     eng.setup()
     return eng
 
@@ -116,7 +105,7 @@ class TestTrailblazerCompile:
         assert decls["magma_will"]["max"] == 8
 
     def test_trace_panel(self, compiled):
-        """行迹小节点聚合：ATK×1.18 / DEF×1.35 / HP×1.10（勘正③实证）."""
+        """行迹小节点聚合：ATK×1.18 / DEF×1.35 / HP×1.10（修正③实证）."""
         eng = _make(compiled)
         eff = eng.pipeline.effective_stats(_tb(eng))
         assert math.isclose(eff["atk"], TB_ATK, rel_tol=1e-9)
@@ -147,7 +136,7 @@ class TestBasic:
             assert mod.duration == 2 and mod.stacks == 1
         _cast(eng, "8003", "800301")
         assert math.isclose(_pool(eng, "8003"), 2 * SHIELD_LV10, rel_tol=1e-9), (
-            "accumulate 同池加算（叠算模型待实测在案）")
+            "accumulate 同池加算（叠算模型待实测）")
 
 
 class TestSkill:
@@ -172,7 +161,7 @@ class TestSkill:
         assert eng.state.actors["ally"].modifiers["STRONG_DEFEND_WEAK"].duration == 1
 
     def test_forced_taunt(self, compiled):
-        """嘲讽 forced_taunt 收编实证：施放前敌方按权重选辅手（300>150）；
+        """嘲讽 forced_taunt 落地实证：施放前敌方按权重选辅手（300>150）；
         施放后 e1/e2 均强制攻击火主."""
         eng = _make(compiled)
         ally = eng.state.actors["ally"]
@@ -337,7 +326,7 @@ class TestEidolons:
             "普攻 lv7=110% + E1 追加 25%DEF")
 
     def test_e6_stacking_def(self):
-        """E6：强化普攻/终结技后 DEF+10%×≤3——stat_exprs 活读层数（勘正⑥实证）."""
+        """E6：强化普攻/终结技后 DEF+10%×≤3——stat_exprs 活读层数（修正⑥实证）."""
         eng = _make(_compiled(eidolon=6))
         st = _tb(eng)
         for want_stacks in (1, 2, 3):

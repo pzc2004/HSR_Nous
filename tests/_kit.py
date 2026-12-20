@@ -86,10 +86,11 @@ def team(*members: dict, policy: Optional[dict] = None) -> dict:
     return {"build": {"team": list(members), "policy": policy or POLICY_BASIC}}
 
 
-def dummy(i: int = 1, *, hp: float = 1e9, max_toughness: int = 100, **over: Any) -> dict:
-    """第 i 个假人（e1 / e2 / …）：血牛、全弱点、def 1000；over 覆盖字段。"""
+def dummy(i: int = 1, *, hp: float = 1e9, max_toughness: int = 100, def_: int = 1000,
+          **over: Any) -> dict:
+    """第 i 个假人（e1 / e2 / …）：血牛、全弱点、防御 1000；over 覆盖字段。"""
     return {"actor_id": f"e{i}", "name": f"假人{i}", "hp": hp, "spd": 100, "atk": 1000,
-            "def": 1000, "max_toughness": max_toughness, "weakness": list(WEAKNESS_ALL), **over}
+            "def": def_, "max_toughness": max_toughness, "weakness": list(WEAKNESS_ALL), **over}
 
 
 def stage(*enemies: dict, max_av: int = 1500) -> dict:
@@ -107,6 +108,21 @@ def make_engine(build: dict, st: Optional[dict] = None, *, initial_sp: int = 3) 
     return eng
 
 
+def compile_build(build: dict, st: Optional[dict] = None, *, template_roots=TEST_TEMPLATE_ROOTS):
+    """只编译不启引擎（模块级 compiled fixture 用）。"""
+    return compile_encounter(build, st or stage(), template_roots=template_roots)
+
+
+def engine_from(compiled, **kw: Any) -> CombatEngine:
+    """由编译产物起引擎（缺省期望模式、初始能量 0；其余参数透传）。
+
+    不调 `setup()`——测试常要在开战前订阅总线，由调用方自己调。
+    """
+    kw.setdefault("mode", MODE_EXPECTED)
+    kw.setdefault("initial_energy_ratio", 0.0)
+    return CombatEngine.from_compiled(compiled, **kw)
+
+
 def emit(eng: CombatEngine, event: str, **payload: Any) -> None:
     """手发总线事件（契约载荷按 §23.4）。"""
     eng.bus.emit(event, payload, eng.state)
@@ -120,15 +136,18 @@ def aim(eng: CombatEngine, target_id: str):
     return tgt
 
 
-def cast(eng: CombatEngine, owner: str, aid: str, target: str = "e1") -> float:
-    """手动施放：行动结算 + 补发 on_action（hook 触发域）；返回目标掉血。"""
+def cast(eng: CombatEngine, owner: str, aid: str, target: Any = "e1") -> float:
+    """手动施放：行动结算 + 补发 on_action（hook 触发域）；返回目标掉血。
+
+    target 可以是单位 id 或 ActorState（缺省 e1）。
+    """
     st = eng.state.actors[owner]
     a = next(x for x in eng.actions_by_actor[owner] if x.action_id == aid)
-    tgt = aim(eng, target)
+    tgt = aim(eng, target.actor.actor_id if hasattr(target, "actor") else (target or "e1"))
     hp0 = tgt.current_hp
     eng._execute_action(st, a)
     emit(eng, "on_action", actor=owner, action_type=a.action_type, action_id=aid,
-         target_type=a.target_type, target=target, actor_type=st.actor.actor_type,
+         target_type=a.target_type, target=tgt.actor.actor_id, actor_type=st.actor.actor_type,
          sp_consumed=eng._last_sp_consumed)
     return hp0 - tgt.current_hp
 

@@ -14,11 +14,7 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
-
+from tests._kit import compile_build, engine_from, stage, stats
 ATK = 737.352
 ATK_EFF = ATK * 1.28          # 行迹攻击 28%（pct 白值口径）
 DMG_ZONE = 1.144              # 行迹物理增伤 14.4%
@@ -47,7 +43,7 @@ def _build(*, eidolon: int = 0, pre_battle: bool = False, n_enemies: int = 2):
 
 def _compiled(*, eidolon: int = 0, pre_battle: bool = False, n_enemies: int = 2):
     build, stage = _build(eidolon=eidolon, pre_battle=pre_battle, n_enemies=n_enemies)
-    return compile_encounter(build, stage, template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(build, stage)
 
 
 @pytest.fixture(scope="module")
@@ -56,8 +52,7 @@ def compiled():
 
 
 def _make(compiled, *, initial_sp: int = 3):
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED,
-                                     initial_energy_ratio=0.0, initial_sp=initial_sp)
+    eng = engine_from(compiled, initial_sp=initial_sp)
     eng.setup()
     return eng
 
@@ -290,8 +285,8 @@ class TestEidolons:
         assert math.isclose(st.resources["apotheosis"], 10.0)
 
     def test_e6_no_silent_modeling(self):
-        """E6「你」的光芒（无视 30% 防御）待收——技域 def_pen 通道缺，不静默建模：
-        面板 def_pen 恒 0（防回归闸：将来收编后本断言应随通道落地改写）."""
+        """E6「你」的光芒（无视 30% 防御）未实现——技域 def_pen 通道缺，不静默建模：
+        面板 def_pen 恒 0（防回归闸：将来落地后本断言应随通道落地改写）."""
         eng = _make(_compiled(eidolon=6))
         st = _arg(eng)
         _ult(eng, "130214", energy=180.0)

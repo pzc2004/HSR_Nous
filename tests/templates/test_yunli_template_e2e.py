@@ -1,11 +1,11 @@
 """云璃 1221 模板端到端对轴（验收型批·组3）：真模板 YAML → 编译 → 天赋反击/
 Parry-Cull/兜底 Slash/真式/Demon Quell/星魂全链 → 手算全等.
 
-过堂勘正七件+grants_immune 闸升级（fixture 头注同录）：回能 15 收录 /
+复核修正七件+grants_immune 闸升级（fixture 头注同录）：回能 15 收录 /
 Parry 任一回合结束 / action_type ultimate 声明 / crit_dmg+减伤补件 /
 crowd_control 错拼+闸词表校验 / atk_pct 勘误 / 嘲讽挡因改写。
 
-重审勘正两件（2026-09-24，fixture 头注⑨⑩同录）：Parry-Cull 钩补回能
+重审修正两件（2026-09-24，fixture 头注⑨⑩同录）：Parry-Cull 钩补回能
 +15（官方 122104 受击回能不被 Parry 改写）/ E4 改挂发射签名钩（官方
 「After launching Intuit: Slash or Cull」——on_hp_decrease source=1221
 且 action_type=ultimate；旧挂 on_action 122103 早约一回合）。
@@ -21,11 +21,8 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.state import Modifier
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
+from tests._kit import compile_build, dummy, engine_from, stage
 
 YL_ATK = 679.14
 YL_ATK_E = YL_ATK * 1.28                      # 869.2992（行迹 atk_pct 0.28——B-TR④）
@@ -46,21 +43,16 @@ def _build(*, eidolon: int = 0, pre_battle: list | None = None):
     return {"build": b}
 
 
-_STAGE = {"stage": {"stage_id": "s", "enemies": [
-    {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000,
-     "max_toughness": 9999, "weakness": ["physical"]},
-    {"actor_id": "e2", "name": "假人二", "hp": 1e9, "spd": 100, "atk": 1000,
-     "max_toughness": 9999, "weakness": ["physical"]}],
-    "termination": {"mode": "fixed_av", "max_action_value": 1500}}}
+_STAGE = stage(dummy(1, def_=0, max_toughness=9999, weakness=["physical"], name="假人"), dummy(2, def_=0, max_toughness=9999, weakness=["physical"], name="假人二"))
 
 
 @pytest.fixture(scope="module")
 def compiled():
-    return compile_encounter(_build(), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_build(), _STAGE)
 
 
 def _make(compiled):
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED, initial_energy_ratio=0.0)
+    eng = engine_from(compiled)
     eng.setup()
     return eng
 
@@ -174,16 +166,14 @@ class TestEidolons:
         """E4 时机钉：施放终结技（开 Parry）本身**不**挂效果抵抗——官方
         「After launching Intuit: Slash or Cull」=发射后（旧挂 on_action
         122103 比官方早约一回合，重审已废）."""
-        eng = _make(compile_encounter(_build(eidolon=4), _STAGE,
-                                      template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(eidolon=4), _STAGE))
         _ult(eng)
         assert "E4_EFFECT_RES" not in _yl(eng).modifiers, (
             "开 Parry 瞬间不得挂 E4——Slash/Cull 尚未发射")
 
     def test_e4_arms_after_parry_cull(self):
         """E4：Parry 中受击发射 Cull → 效果抵抗 +50% 1 回合."""
-        eng = _make(compile_encounter(_build(eidolon=4), _STAGE,
-                                      template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(eidolon=4), _STAGE))
         _ult(eng)
         _hit_yunli(eng)
         assert math.isclose(
@@ -191,16 +181,14 @@ class TestEidolons:
 
     def test_e4_arms_after_fallback_slash(self):
         """E4：兜底 Slash（Parry 到期未反击）发射后同挂."""
-        eng = _make(compile_encounter(_build(eidolon=4), _STAGE,
-                                      template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(eidolon=4), _STAGE))
         _ult(eng)
         eng.bus.emit("on_turn_end", {"actor": "e1"}, eng.state)
         assert "E4_EFFECT_RES" in _yl(eng).modifiers, "兜底 Slash 发射后挂 E4"
 
     def test_e6_enemy_action_triggers_cull(self):
         """E6：Parry 期敌方主动施放任意技能即触发 Cull（触发域扩至施放不限攻击）."""
-        eng = _make(compile_encounter(_build(eidolon=6), _STAGE,
-                                      template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(eidolon=6), _STAGE))
         yl = _yl(eng)
         e1 = eng.state.actors["e1"]
         _ult(eng)
@@ -215,9 +203,7 @@ class TestEidolons:
 class TestTechnique:
     def test_ward_cull_amplified(self):
         """秘技 Ward：进战 Cull×1.8（主+追加 6 段确定化同序首）."""
-        eng = _make(compile_encounter(
-            _build(pre_battle=[{"actor_id": "1221", "technique": "122107"}]),
-            _STAGE, template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(pre_battle=[{"actor_id": "1221", "technique": "122107"}]), _STAGE))
         e1 = eng.state.actors["e1"]
         expect = 1.8 * (2.2 + 6 * 0.72) * YL_ATK_E * Z
         assert math.isclose(1e9 - e1.current_hp, expect, rel_tol=1e-9)

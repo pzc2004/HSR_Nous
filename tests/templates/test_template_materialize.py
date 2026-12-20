@@ -10,11 +10,11 @@ from __future__ import annotations
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
 from hsr_nous.sim.compile.build_compiler import BuildCompiler
 from tests._template_materialize import (
     DATA_CHARS_DIR, FIXTURES_DIR, TEST_TEMPLATE_ROOTS, materialize_template)
 
+from tests._kit import compile_build, stage
 _TPL = 'actor_id: "{aid}"\nname: "{name}"\nbase_stats: {{atk: 1000}}\nactions: []\n'
 
 
@@ -113,7 +113,7 @@ class TestTemplateRootsIntegration:
             stage = {"stage": {"stage_id": "s", "enemies": [
                 {"actor_id": "e1", "name": "假人", "hp": 1e6, "spd": 100, "max_toughness": 30}],
                 "termination": {"mode": "fixed_av", "max_action_value": 150}}}
-            compiled = compile_encounter(build, stage)  # 不传 roots → 生产缺省
+            compiled = compile_build(build, stage)  # 不传 roots → 生产缺省
             assert compiled.build_team[0].actor_id == "9995"
             with pytest.raises(TypeError):
                 BuildCompiler()._load_character_template("9995")  # loader 层 roots 必填

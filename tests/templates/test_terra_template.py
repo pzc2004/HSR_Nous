@@ -10,11 +10,8 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
 from tests._data_env import data_skip_reason, starrailres_available
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
+from tests._kit import compile_build, engine_from, stage
 
 pytestmark = pytest.mark.skipif(not starrailres_available(), reason=data_skip_reason())
 
@@ -40,11 +37,11 @@ def compiled():
         {"actor_id": f"e{i}", "name": f"假人{i}", "hp": 1e9, "spd": 100,
          "max_toughness": 9999, "weakness": ["physical"]} for i in (1, 2, 3)],
         "termination": {"mode": "fixed_av", "max_action_value": 800}}}
-    return compile_encounter(build, stage, template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(build, stage)
 
 
 def _run(compiled):
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED, initial_energy_ratio=0.0)
+    eng = engine_from(compiled)
     probes: dict = {}
     orig_emit = eng.bus.emit
 

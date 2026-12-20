@@ -1,7 +1,7 @@
-"""景元 1204 全机制模板端到端对轴（打标 staging 过堂修正版）：真模板 YAML → 编译
+"""景元 1204 全机制模板端到端对轴（打标 staging 复核修正版）：真模板 YAML → 编译
 → 开战召唤神君/段数计数/段速公式/战技终结技加段/神君分段弹射/秘技首回合加段/星魂全链 → 手算全等.
 
-过堂修正三件（打标稿实证 bug）：① LORD_SPD 段速公式（draft 写 10×(3+hits) 开局 30 误
+复核修正三件（打标稿实证 bug）：① LORD_SPD 段速公式（draft 写 10×(3+hits) 开局 30 误
 ——官方"基础速度 60，每叠加一段 +10"=60+增量×10，base_stats.spd=60 承载基础值）；
 ② E6 易伤键 dmg_taken（未知 stat 键=静默死键）→ vulnerability 0.12；
 ③ WAR_MARSHAL crit_rate 字面量归 stat_effects（stat_exprs 是动态求值槽，通道误用）。
@@ -16,11 +16,7 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
-from hsr_nous.sim.state import Modifier
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
+from tests._kit import compile_build, dummy, engine_from, stage, stats
 
 JY_ATK = 698.544
 DEF_RES, UNBROKEN = 0.5, 0.9
@@ -42,21 +38,16 @@ def _build(*, eidolon: int = 0, pre_battle=None):
     return b
 
 
-_STAGE = {"stage": {"stage_id": "s", "enemies": [
-    {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000,
-     "max_toughness": 9999, "weakness": ["thunder"]},
-    {"actor_id": "e2", "name": "假人二", "hp": 1e9, "spd": 100, "atk": 1000,
-     "max_toughness": 9999, "weakness": ["thunder"]}],
-    "termination": {"mode": "fixed_av", "max_action_value": 1500}}}
+_STAGE = stage(dummy(1, def_=0, max_toughness=9999, weakness=["thunder"], name="假人"), dummy(2, def_=0, max_toughness=9999, weakness=["thunder"], name="假人二"))
 
 
 @pytest.fixture(scope="module")
 def compiled():
-    return compile_encounter(_build(), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_build(), _STAGE)
 
 
 def _make(compiled):
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED, initial_energy_ratio=0.0)
+    eng = engine_from(compiled)
     eng.setup()
     return eng
 
@@ -137,7 +128,7 @@ class TestTechnique:
     def test_tech_armed_first_turn_plus_3(self):
         """秘技：神君首回合 +3 段（读到闩）+ 回合末清闩（不再加）."""
         b = _build(pre_battle=[{"actor_id": "1204", "technique": "120407"}])
-        compiled = compile_encounter(b, _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+        compiled = compile_build(b, _STAGE)
         eng = _make(compiled)
         jy = _jy(eng)
         assert math.isclose(jy.resources["_tech_armed"], 1.0), "秘技进战武装"
@@ -153,8 +144,8 @@ class TestTechnique:
 
 class TestEidolon2And6:
     def test_e2_lord_turn_end_team_dmg(self):
-        """E2：神君行动结束 → 景元 all_dmg +0.2 两回合（作用域超范围含 follow_up 在案）."""
-        compiled = compile_encounter(_build(eidolon=2), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+        """E2：神君行动结束 → 景元 all_dmg +0.2 两回合（作用域超范围含 follow_up ）."""
+        compiled = compile_build(_build(eidolon=2), _STAGE)
         eng = _make(compiled)
         eng.bus.emit("on_turn_end", {"actor": "1204_lord"}, eng.state)
         jy = _jy(eng)
@@ -172,7 +163,7 @@ class TestEidolon2And6:
 
     def test_e6_vulnerable_stacks(self):
         """E6：首段挂易伤 +0.12 → 后段吃 vuln（首段 0.66×1.0 / 后段 0.66×1.12 对轴）."""
-        compiled = compile_encounter(_build(eidolon=6), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+        compiled = compile_build(_build(eidolon=6), _STAGE)
         eng = _make(compiled)
         e1 = eng.state.actors["e1"]
         hp1 = e1.current_hp
@@ -199,8 +190,7 @@ class TestWarMarshalAndEnergy:
 
     def test_e4_seg_energy(self):
         """E4：神君每段命中 → 景元回能 2（3 基础段 + 战技加 2 段 = 5 段 → +10）."""
-        eng = _make(compile_encounter(_build(eidolon=4), _STAGE,
-                                      template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(eidolon=4), _STAGE))
         jy = _jy(eng)
         _cast(eng, "1204", "120402")
         e0 = jy.current_energy

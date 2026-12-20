@@ -1,7 +1,7 @@
 """白露 1211 模板端到端对轴（验收型批·组3）：真模板 YAML → 编译 → 三跳治疗/
 生息受击奶/免死 cancel/A2 溢出联动/星魂全链 → 手算全等.
 
-过堂勘正四件+引擎补口一件（fixture 头注同录）：on_hp_increase 载荷 enrich
+复核修正四件+引擎补口一件（fixture 头注同录）：on_hp_increase 载荷 enrich
 （excess+action_id）/ 死键三件（dmg_dmg_reduction/hp_pct/heal_bonus）/
 A2 溢出语义（excess>0）/ E4 action_id 通道。
 
@@ -16,11 +16,7 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
-
+from tests._kit import compile_build, dummy, engine_from, stage
 BL_HP = 1319.472 * 1.28    # 1688.92416（行迹 hp_pct 0.28 回填——B-TR①）
 
 
@@ -42,19 +38,16 @@ def _build(*, eidolon: int = 0, pre_battle: list | None = None):
     return {"build": b}
 
 
-_STAGE = {"stage": {"stage_id": "s", "enemies": [
-    {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000,
-     "max_toughness": 9999, "weakness": ["thunder"]}],
-    "termination": {"mode": "fixed_av", "max_action_value": 1500}}}
+_STAGE = stage(dummy(1, def_=0, max_toughness=9999, weakness=["thunder"], name="假人"))
 
 
 @pytest.fixture(scope="module")
 def compiled():
-    return compile_encounter(_build(), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_build(), _STAGE)
 
 
 def _make(compiled):
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED, initial_energy_ratio=0.0)
+    eng = engine_from(compiled)
     eng.setup()
     return eng
 
@@ -140,7 +133,7 @@ class TestUltimateInvigoration:
 
 class TestRevive:
     def test_death_save_cancel(self, compiled):
-        """免死：队友致死 cancel 伤害 + 回 0.18×HP+480（lv10）；每场 1 次闩；排自在案."""
+        """免死：队友致死 cancel 伤害 + 回 0.18×HP+480（lv10）；每场 1 次闩；排自."""
         eng = _make(compiled)
         bl, ally = _bl(eng), eng.state.actors["ally"]
         ally.current_hp = 400.0
@@ -159,7 +152,7 @@ class TestRevive:
         wp3 = eng.bus.waterfall("before_take_damage", {
             "amount": 9999.0, "damage_type": "thunder", "source": "e1",
             "target": "1211", "action_type": "basic", "is_critical": False}, eng.state)
-        assert not wp3.get("cancel"), "teammate 排自（在案）"
+        assert not wp3.get("cancel"), "teammate 排自"
 
 
 class TestA2Overflow:
@@ -179,8 +172,7 @@ class TestA2Overflow:
 class TestEidolons:
     def test_e2_heal_bonus(self):
         """E2：终结技后 heal_bonus +15% 2 回合."""
-        eng = _make(compile_encounter(_build(eidolon=2), _STAGE,
-                                      template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(eidolon=2), _STAGE))
         bl = _bl(eng)
         assert math.isclose(eng.pipeline.effective_stats(bl).get("heal_bonus", 0.0), 0.0)
         bl.current_energy = 100.0
@@ -191,8 +183,7 @@ class TestEidolons:
 
     def test_e4_skill_heal_only(self):
         """E4：战技奶目标增伤 10% 叠层（action_id 透传限定）；大招奶不挂."""
-        eng = _make(compile_encounter(_build(eidolon=4), _STAGE,
-                                      template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(eidolon=4), _STAGE))
         bl, ally = _bl(eng), eng.state.actors["ally"]
         ally.current_hp = 1000.0
         _cast_skill(eng)
@@ -206,17 +197,14 @@ class TestEidolons:
 
     def test_e6_revive_plus_one(self):
         """E6：免死 +1 次（开局 2 次）."""
-        eng = _make(compile_encounter(_build(eidolon=6), _STAGE,
-                                      template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(eidolon=6), _STAGE))
         assert math.isclose(_bl(eng).resources["_revive_left"], 2.0)
 
 
 class TestTechnique:
     def test_pre_battle_invigoration(self):
         """秘技：进战全体生息 2 回合 + 受击奶计数 3."""
-        eng = _make(compile_encounter(
-            _build(pre_battle=[{"actor_id": "1211", "technique": "121107"}]),
-            _STAGE, template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(pre_battle=[{"actor_id": "1211", "technique": "121107"}]), _STAGE))
         ally = eng.state.actors["ally"]
         assert "INVIGORATION" in ally.modifiers
         assert ally.modifiers["INV_HEAL_COUNT"].stacks == 3

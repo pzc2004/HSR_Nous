@@ -16,11 +16,8 @@ import math
 import pytest
 
 from hsr_nous.sim import legal_action_set
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.state import Modifier
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
+from tests._kit import compile_build, dummy, engine_from, stage
 
 # ---- 手算口径常数（全部可由上文推导链复算） --------------------------------
 ATK = 620.928 * 1.18                      # 白值 × (1+行迹 atk_pct 0.18)
@@ -52,19 +49,11 @@ def _build(*, eidolon: int = 0, pre_battle: bool = False):
     return build
 
 
-_STAGE = {"stage": {"stage_id": "s", "enemies": [
-    {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000, "def": 1000,
-     "max_toughness": 100, "weakness": ["physical"]},
-    {"actor_id": "e2", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000, "def": 1000,
-     "max_toughness": 100, "weakness": ["physical"]},
-    {"actor_id": "e3", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000, "def": 1000,
-     "max_toughness": 100, "weakness": ["fire"]}],
-    "termination": {"mode": "fixed_av", "max_action_value": 1500}}}
+_STAGE = stage(dummy(1, weakness=["physical"], name="假人"), dummy(2, weakness=["physical"], name="假人"), dummy(3, weakness=["fire"], name="假人"))
 
 
 def _compiled(*, eidolon: int = 0, pre_battle: bool = False):
-    return compile_encounter(_build(eidolon=eidolon, pre_battle=pre_battle), _STAGE,
-                             template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_build(eidolon=eidolon, pre_battle=pre_battle), _STAGE)
 
 
 @pytest.fixture(scope="module")
@@ -73,8 +62,7 @@ def compiled():
 
 
 def _make(compiled, *, initial_sp: int = 3):
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED,
-                                     initial_energy_ratio=0.0, initial_sp=initial_sp)
+    eng = engine_from(compiled, initial_sp=initial_sp)
     eng.setup()
     return eng
 
@@ -134,7 +122,7 @@ class TestBoothillCompile:
 
 class TestPanels:
     def test_trace_and_ghost_load(self, compiled):
-        """行迹（过堂②）：atk_pct 0.18/hp_pct 0.10/break_effect 0.373；
+        """行迹（复核②）：atk_pct 0.18/hp_pct 0.10/break_effect 0.373；
         幽灵装填 stat_exprs 活读 → crit 0.0873/0.6865."""
         eng = _make(compiled)
         eff = eng.pipeline.effective_stats(_bh(eng))
@@ -159,7 +147,7 @@ class TestBasic:
         assert math.isclose(e1.toughness, 90.0), "tbgd 削韧 10"
 
     def test_legal_set_mutex(self, compiled):
-        """换技能互斥（available_if 读 STANDOFF 件——过堂⑰）：对峙前 131501/131502、
+        """换技能互斥（available_if 读 STANDOFF 件——复核⑰）：对峙前 131501/131502、
         对峙后仅 131508."""
         eng = _make(compiled)
         st = _bh(eng)
@@ -183,14 +171,14 @@ class TestStandoff:
         assert math.isclose(eng.state.skill_points, sp0 - 1), "tbgd BPNeed=1"
         assert math.isclose(st.current_energy, 0.0), "官方『该战技无法恢复能量』"
         assert st.modifiers["STANDOFF"].duration == 2, "官方 2 真实回合（额外回合不走字，无补偿）"
-        assert e1.modifiers["STANDOFF_TARGET"].forced_taunt is True, "嘲讽（过堂⑪）"
+        assert e1.modifiers["STANDOFF_TARGET"].forced_taunt is True, "嘲讽（复核⑪）"
         assert len(eng.scheduler._after_action_queue) == 1 and not eng.scheduler._extra_queue, (
             "本回合不会结束（grant_extra_turn queue_mode=after_action——排在 insert 队列之后；buff 不消耗回合数）")
         eng._tick_modifiers(st, "owner_turn_start")   # 第 1 真实回合开始
         assert "STANDOFF" in st.modifiers and st.modifiers["STANDOFF"].duration == 1
         eng._tick_modifiers(st, "owner_turn_start")   # 第 2 真实回合开始 → 到期
         assert "STANDOFF" not in st.modifiers
-        assert "STANDOFF_TARGET" not in e1.modifiers, "after_remove_modifier 统一清理链（过堂⑰）"
+        assert "STANDOFF_TARGET" not in e1.modifiers, "after_remove_modifier 统一清理链（复核⑰）"
 
     def test_enhanced_basic_and_above_snakes(self, compiled):
         """强化普攻 lv6=2.2：ATK×2.2×0.5×0.9×CE0；产点 0、回 30 能、削韧 20（E0 无层不加持）；
@@ -207,7 +195,7 @@ class TestStandoff:
         assert math.isclose(hp0 - e1.current_hp, ATK * 2.2 * D0 * 0.9 * CE0, rel_tol=1e-9)
         assert math.isclose(eng.state.skill_points, sp0 - 1), "强化普攻无法恢复战技点"
         assert math.isclose(_bh(eng).current_energy, 30.0)
-        assert math.isclose(e1.toughness, 80.0), "tbgd 削韧 20（天赋 +50%/层待收——E0 无层不变）"
+        assert math.isclose(e1.toughness, 80.0), "tbgd 削韧 20（天赋 +50%/层未实现——E0 无层不变）"
         wp = eng.bus.waterfall("before_take_damage", {
             "amount": 1000.0, "damage_type": "physical", "source": "e2",
             "target": "1315", "action_type": "basic", "is_critical": False}, eng.state)
@@ -220,7 +208,7 @@ class TestStandoff:
 
 class TestUltimate:
     def test_implant_before_damage_and_delay(self, compiled):
-        """大招 lv10=4.0 打 e3（无物理弱点）：on_become_target 先植弱点（过堂⑨）→
+        """大招 lv10=4.0 打 e3（无物理弱点）：on_become_target 先植弱点（复核⑨）→
         本击即享抗性区 1.0 + 解锁削韧 30；推条 40% → 剩余 +4000；先扣 115 后返 5."""
         eng = _make(compiled)
         e3 = eng.state.actors["e3"]
@@ -263,7 +251,7 @@ class TestPocketChains:
         assert math.isclose(st.current_energy, 70.0)
 
     def test_kill_chain(self, compiled):
-        """击杀链（E0）：对峙目标被消灭（任何来源——官方『均可获得』，过堂⑥）→
+        """击杀链（E0）：对峙目标被消灭（任何来源——官方『均可获得』，复核⑥）→
         +1 层 + 解除对峙 + 抵近射击回 10 能."""
         eng = _make(compiled)
         e1 = eng.state.actors["e1"]
@@ -279,7 +267,7 @@ class TestPocketChains:
 
 class TestEidolons:
     def test_e1_def_pen_and_start_pocket(self):
-        """E1：开战 1 层优势口袋 + 无视 16% 防御（def_pen 过堂⑭）——普攻按 1000/1840."""
+        """E1：开战 1 层优势口袋 + 无视 16% 防御（def_pen 复核⑭）——普攻按 1000/1840."""
         eng = _make(_compiled(eidolon=1))
         st = _bh(eng)
         assert math.isclose(st.modifiers["POCKET_TRICKSHOT"].stacks, 1.0)
@@ -295,7 +283,7 @@ class TestEidolons:
 
         引擎结构序（_trigger_break：on_break emit → break_damage 结算）：E2 的 BE buff
         在击破事件中先生效 → 触发它的那一下击破本身即按 be 1.673 结算（BRK1B）；
-        天赋钩挂 on_action（击破后）读新层数。游戏内同序真相待实测在案."""
+        天赋钩挂 on_action（击破后）读新层数。游戏内同序真相待实测."""
         eng = _make(_compiled(eidolon=2))
         st = _bh(eng)
         e1, e2 = eng.state.actors["e1"], eng.state.actors["e2"]
@@ -331,7 +319,7 @@ class TestEidolons:
 
     def test_e3_ult_lv12_and_basic_lv7(self):
         """E3（含 E1）：终结技 lv12=4.32/推条 42%（+4200）；普攻 lv7=1.1、
-        强化普攻 lv7=2.42（默认 lv6+1 不触钳——过堂⑱）."""
+        强化普攻 lv7=2.42（默认 lv6+1 不触钳——复核⑱）."""
         eng = _make(_compiled(eidolon=3))
         st = _bh(eng)
         e1 = eng.state.actors["e1"]
@@ -353,7 +341,7 @@ class TestEidolons:
 
     def test_e6_talent_lv12_and_target_bonus(self):
         """E6（含 E1 防御区/E2 回点 BE/E3 档位/E5 天赋 lv12）：3 层强化普攻击破目标 →
-        天赋 1.87 + E6 目标侧 0.748（=1.87×0.4）；E2 于溢出层照发（溢出亦触发——过堂⑮）；
+        天赋 1.87 + E6 目标侧 0.748（=1.87×0.4）；E2 于溢出层照发（溢出亦触发——复核⑮）；
         引擎结构序下同击击破即吃 E2 BE buff（be 1.673——on_break emit 先于击破结算，待实测）."""
         eng = _make(_compiled(eidolon=6))
         st = _bh(eng)
@@ -389,7 +377,7 @@ class TestTechnique:
         e3 = eng.state.actors["e3"]
         assert "TECH_WEAKNESS_ARMED" in st.modifiers
         _cast(eng, "131502", target="e3")
-        assert "BOOTHILL_ULT_WEAKNESS" in e3.modifiers, "首次战技植弱点（过堂⑩）"
+        assert "BOOTHILL_ULT_WEAKNESS" in e3.modifiers, "首次战技植弱点（复核⑩）"
         assert "physical" in eng.pipeline.effective_weakness(e3)
         assert "TECH_WEAKNESS_ARMED" not in st.modifiers, "触发即摘 = 首次限定"
         assert "STANDOFF_TARGET" in e3.modifiers, "战技本件（对峙标记）不冲突"

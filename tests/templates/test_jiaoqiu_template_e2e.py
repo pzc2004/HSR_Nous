@@ -1,9 +1,9 @@
 """椒丘 1218 模板端到端对轴（验收型批·组3）：真模板 YAML → 编译 → 烬煨层数驱动/
 灼烧/鼎阵结界/终伤易伤 scoped/星魂全链 → 手算全等.
 
-过堂勘正六件+引擎补口一件（fixture 头注同录）：VULN 双勘正（vulnerability+
+复核修正六件+引擎补口一件（fixture 头注同录）：VULN 双修正（vulnerability+
 stat_exprs）/ 终伤易伤 hit_condition / chance×3 / ~~E1 ×1.4 跨人~~（④误模已拆）/
-E6 待收 / 承伤区 scoped 补口。⑦易伤施加路径补挂（2026-09-24 历史审查：结界行动
+E6 未实现 / 承伤区 scoped 补口。⑦易伤施加路径补挂（2026-09-24 历史审查：结界行动
 触发/Seared Scent/秘技施加的烬煨同挂易伤——承伤提升是烬煨本体效果，与施加路径
 无关）。⑧E1 全件误模重构（2026-09-24 重审二轮：官方 rank1=我方全体对烬煨目标
 增伤 40%（攻击侧 all_dmg hit_condition）+天赋施加 +1 层——旧「天赋易伤 ×1.4」
@@ -21,11 +21,7 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
-
+from tests._kit import compile_build, dummy, engine_from, stage
 JQ_ATK = 601.524
 Z_FIRE = 0.5 * 0.9 * 1.025 * 1.144   # 防御区×未击破×期望暴击×增伤池（行迹火 0.144——B-TR④）
 Z_FIRE_DOT = 0.5 * 0.9 * 1.144       # DoT 跳伤口径（声明式 dot 通道——不暴击，去 1.025 暴击区）
@@ -44,21 +40,16 @@ def _build(*, eidolon: int = 0, pre_battle: list | None = None):
     return {"build": b}
 
 
-_STAGE = {"stage": {"stage_id": "s", "enemies": [
-    {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000,
-     "max_toughness": 9999, "weakness": ["fire"]},
-    {"actor_id": "e2", "name": "假人二", "hp": 1e9, "spd": 100, "atk": 1000,
-     "max_toughness": 9999, "weakness": ["fire"]}],
-    "termination": {"mode": "fixed_av", "max_action_value": 1500}}}
+_STAGE = stage(dummy(1, def_=0, max_toughness=9999, weakness=["fire"], name="假人"), dummy(2, def_=0, max_toughness=9999, weakness=["fire"], name="假人二"))
 
 
 @pytest.fixture(scope="module")
 def compiled():
-    return compile_encounter(_build(), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_build(), _STAGE)
 
 
 def _make(compiled):
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED, initial_energy_ratio=0.0)
+    eng = engine_from(compiled)
     eng.setup()
     return eng
 
@@ -159,7 +150,7 @@ class TestZone:
         eng.bus.emit("on_turn_start", {"actor": "e2"}, eng.state)
         assert e2.modifiers["ASHEN_ROAST"].stacks == 2   # 终结技命中 1 层+结界触发 1 层
         assert "ASHEN_ZONE_PROC" in e2.modifiers, "每敌每回合 1 次占用"
-        assert "ASHEN_VULN" in e2.modifiers, "结界施加的烬煨同挂易伤（承伤提升是烬煨本体效果，与施加路径无关——勘正⑦）"
+        assert "ASHEN_VULN" in e2.modifiers, "结界施加的烬煨同挂易伤（承伤提升是烬煨本体效果，与施加路径无关——修正⑦）"
         assert math.isclose(eng.pipeline.effective_stats(e2).get("vulnerability", 0.0),
                             0.20, rel_tol=1e-9), "2 层烬煨 → 易伤 0.20（结界终伤易伤为 hit_condition 件，面板不读）"
         assert math.isclose(jq.resources["_zone_proc"], 1.0)
@@ -175,7 +166,7 @@ class TestZone:
         e2 = eng.state.actors["e2"]
         eng.bus.emit("actor_enter", {"actor": "e2", "actor_type": "monster"}, eng.state)
         assert e2.modifiers["ASHEN_ROAST"].stacks == 2   # 终结技命中 1 层+新入场 1 层
-        assert "ASHEN_VULN" in e2.modifiers, "新入场施加的烬煨同挂易伤（勘正⑦）"
+        assert "ASHEN_VULN" in e2.modifiers, "新入场施加的烬煨同挂易伤（修正⑦）"
         assert math.isclose(eng.pipeline.effective_stats(e2).get("vulnerability", 0.0),
                             0.20, rel_tol=1e-9)
 
@@ -185,8 +176,7 @@ class TestEidolons:
         """E1（官方 rank1 双件——CN/EN 核实）：①我方全体对烬煨目标增伤 40%
         （攻击侧 all_dmg scoped hit_condition，与层数无关）②天赋施加烬煨本次 +1 层；
         旧「天赋易伤 ×1.4」误模拆除（vuln 不再乘 1.4）。E0 对照."""
-        eng = _make(compile_encounter(_build(eidolon=1), _STAGE,
-                                      template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(eidolon=1), _STAGE))
         e1 = eng.state.actors["e1"]
         hp1 = e1.current_hp
         _cast(eng, "121802")   # 首发：目标尚无烬煨——易伤与 E1 增伤均不吃（当发挂载次发起吃）
@@ -211,12 +201,11 @@ class TestEidolons:
                             0.15, rel_tol=1e-9)
 
     def test_e2_burn_amp(self):
-        """E2：灼烧倍率 ×(1+3)（标记幂等——dot_ratio 表达式施加时烘焙，乘区口径在案）。
+        """E2：灼烧倍率 ×(1+3)（标记幂等——dot_ratio 表达式施加时烘焙，乘区口径）。
         eidolon=2 含 E1：跳伤对烬煨目标吃 E1① 增伤 +0.4（DoT 同属「造成伤害」——官方
         rank1「我方目标对处于【烬煨】状态的敌方目标造成的伤害提高40%」）；烬煨 2 层
         （E1② 天赋施加 +1）vuln 0.20 动态读."""
-        eng = _make(compile_encounter(_build(eidolon=2), _STAGE,
-                                      template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(eidolon=2), _STAGE))
         _cast(eng, "121802")
         e1 = eng.state.actors["e1"]
         assert e1.modifiers["ASHEN_ROAST"].stacks == 2, "E1②：天赋施加 1+1=2 层"
@@ -229,8 +218,7 @@ class TestEidolons:
 
     def test_e4_zone_atk_down(self):
         """E4：结界展开时敌方全体 ATK−15%."""
-        eng = _make(compile_encounter(_build(eidolon=4), _STAGE,
-                                      template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(eidolon=4), _STAGE))
         jq = _jq(eng)
         jq.current_energy = 100.0
         e1 = eng.state.actors["e1"]
@@ -244,12 +232,10 @@ class TestEidolons:
 class TestTechnique:
     def test_tech_aoe_roast(self):
         """秘技：全体 100% ATK + 烬煨 1 层（+易伤同挂⑦——伤害在挂件前结算，不吃本次易伤）."""
-        eng = _make(compile_encounter(
-            _build(pre_battle=[{"actor_id": "1218", "technique": "121807"}]),
-            _STAGE, template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(pre_battle=[{"actor_id": "1218", "technique": "121807"}]), _STAGE))
         e1, e2 = eng.state.actors["e1"], eng.state.actors["e2"]
         assert math.isclose(1e9 - e1.current_hp, 1.0 * JQ_ATK * Z_FIRE, rel_tol=1e-9)
         assert e1.modifiers["ASHEN_ROAST"].stacks == 1
         assert e2.modifiers["ASHEN_ROAST"].stacks == 1
         assert math.isclose(eng.pipeline.effective_stats(e1).get("vulnerability", 0.0),
-                            0.15, rel_tol=1e-9), "秘技施加的烬煨同挂易伤（勘正⑦）"
+                            0.15, rel_tol=1e-9), "秘技施加的烬煨同挂易伤（修正⑦）"

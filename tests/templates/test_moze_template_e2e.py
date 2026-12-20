@@ -1,8 +1,8 @@
 """貊泽 1223 模板端到端对轴（验收型批·组3）：真模板 YAML → 编译 → 猎物标记/
 充能追击循环/Nightfeather SP/离场/星魂全链 → 手算全等.
 
-过堂勘正四件（fixture 头注同录）：E1/E6/1223101 三翻案收录（gain_energy/
-gain_skill_point/旗模式全在库）+ E2 待收挡因改写。
+复核修正四件（fixture 头注同录）：E1/E6/1223101 三翻案收录（gain_energy/
+gain_skill_point/旗模式全在库）+ E2 未实现挡因改写。
 
 口径常数：貊泽白值 atk 599.76、crit 0.05/0.5（期望暴击区 1.025）；假人
 def 0 → 防御区 0.5、雷弱点 → 抗性区 1.0、未击破 0.9。附加 lv10 #1=0.3、
@@ -14,11 +14,7 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
-
+from tests._kit import compile_build, dummy, engine_from, stage
 MZ_ATK = 599.76
 Z = 0.5 * 0.9 * 1.025
 
@@ -41,22 +37,16 @@ def _build(*, eidolon: int = 0, pre_battle: list | None = None):
     return {"build": b}
 
 
-_STAGE = {"stage": {"stage_id": "s", "enemies": [
-    {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000,
-     "max_toughness": 9999, "weakness": ["thunder"]},
-    {"actor_id": "e2", "name": "假人二", "hp": 1e9, "spd": 100, "atk": 1000,
-     "max_toughness": 9999, "weakness": ["thunder"]}],
-    "termination": {"mode": "fixed_av", "max_action_value": 1500}}}
+_STAGE = stage(dummy(1, def_=0, max_toughness=9999, weakness=["thunder"], name="假人"), dummy(2, def_=0, max_toughness=9999, weakness=["thunder"], name="假人二"))
 
 
 @pytest.fixture(scope="module")
 def compiled():
-    return compile_encounter(_build(), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_build(), _STAGE)
 
 
 def _make(compiled):
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED,
-                                     initial_energy_ratio=0.0, initial_sp=3)
+    eng = engine_from(compiled, initial_sp=3)
     eng.setup()
     return eng
 
@@ -164,8 +154,7 @@ class TestPrey:
 class TestEidolons:
     def test_e1_energy(self):
         """E1：进战 20 能 + 附加段回 2 能."""
-        eng = _make(compile_encounter(_build(eidolon=1), _STAGE,
-                                      template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(eidolon=1), _STAGE))
         mz = _mz(eng)
         assert math.isclose(mz.current_energy, 20.0)
         _cast_skill(eng)
@@ -175,8 +164,7 @@ class TestEidolons:
 
     def test_e4_ult_dmg(self):
         """E4：施放终结技后 all_dmg+30% 2 回合."""
-        eng = _make(compile_encounter(_build(eidolon=4), _STAGE,
-                                      template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(eidolon=4), _STAGE))
         mz = _mz(eng)
         mz.current_energy = 120.0
         ult = next(x for x in eng.actions_by_actor["1223"] if x.action_id == "122303")
@@ -187,8 +175,7 @@ class TestEidolons:
 
     def test_e6_pursuit_amplified(self):
         """E6：追击 ×1.25 旗模式——E3 联动 lv12（附加 0.33/追击 1.76）全对轴."""
-        eng = _make(compile_encounter(_build(eidolon=6), _STAGE,
-                                      template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(eidolon=6), _STAGE))
         mz = _mz(eng)
         e1 = eng.state.actors["e1"]
         _cast_skill(eng)
@@ -207,9 +194,7 @@ class TestEidolons:
 class TestTechnique:
     def test_tech_dmg_up(self):
         """秘技：all_dmg+30% 2 回合."""
-        eng = _make(compile_encounter(
-            _build(pre_battle=[{"actor_id": "1223", "technique": "122307"}]),
-            _STAGE, template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(pre_battle=[{"actor_id": "1223", "technique": "122307"}]), _STAGE))
         assert math.isclose(
             eng.pipeline.effective_stats(_mz(eng))["dmg_bonus"].get("all", 0.0),
             0.3, rel_tol=1e-9)

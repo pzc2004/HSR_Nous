@@ -1,7 +1,7 @@
 """雪衣 1214 模板端到端对轴（验收型批·组3）：真模板 YAML → 编译 → 业报循环/
 明察动态/追击/星魂全链 → 手算全等.
 
-过堂勘正五件+回滚一件（fixture 头注同录）：_karma_cap 初始化 / 明察 stat_exprs
+复核修正五件+回滚一件（fixture 头注同录）：_karma_cap 初始化 / 明察 stat_exprs
 动态 / E1 follow_up 桶 / 追击回能翻案 / 灼见主机记账池删除 / 触发判定 +1
 回滚（emit 快照语义钉）。
 
@@ -15,11 +15,8 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.state import Modifier
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
+from tests._kit import compile_build, dummy, engine_from, stage
 
 XY_ATK = 599.76
 Z = 0.5 * 0.9 * 1.025
@@ -38,21 +35,16 @@ def _build(*, eidolon: int = 0, pre_battle: list | None = None):
     return {"build": b}
 
 
-_STAGE = {"stage": {"stage_id": "s", "enemies": [
-    {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000,
-     "max_toughness": 9999, "weakness": ["quantum"]},
-    {"actor_id": "e2", "name": "假人二", "hp": 1e9, "spd": 100, "atk": 1000,
-     "max_toughness": 9999, "weakness": ["quantum"]}],
-    "termination": {"mode": "fixed_av", "max_action_value": 1500}}}
+_STAGE = stage(dummy(1, def_=0, max_toughness=9999, weakness=["quantum"], name="假人"), dummy(2, def_=0, max_toughness=9999, weakness=["quantum"], name="假人二"))
 
 
 @pytest.fixture(scope="module")
 def compiled():
-    return compile_encounter(_build(), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_build(), _STAGE)
 
 
 def _make(compiled):
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED, initial_energy_ratio=0.0)
+    eng = engine_from(compiled)
     eng.setup()
     return eng
 
@@ -71,7 +63,7 @@ class TestXueyiCompile:
         decls = compiled.resource_decls_by_actor["1214"]
         assert decls["_karma"]["max"] == 8
         assert "_karma_cap" not in decls and "_karma_overflow" not in decls, (
-            "上限字面化+记账池删除（装填钩序病/只进不出双案在案）")
+            "上限字面化+记账池删除（装填钩序病/只进不出双案）")
 
 
 class TestSkill:
@@ -161,8 +153,7 @@ class TestUltimate:
 class TestEidolons:
     def test_e1_followup_boost(self):
         """E1：追击增伤 40% 归 follow_up 类型桶（明察共存不重复乘算）."""
-        eng = _make(compile_encounter(_build(eidolon=1), _STAGE,
-                                      template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(eidolon=1), _STAGE))
         xy = _xy(eng)
         xy.resources["_karma"] = 7.0
         e1 = eng.state.actors["e1"]
@@ -171,9 +162,8 @@ class TestEidolons:
                             3 * 0.9 * XY_ATK * Z * 1.4, rel_tol=1e-9)
 
     def test_e2_followup_heal(self):
-        """E2：追击后自回 5%×MaxHP（整套一次粒度在案）."""
-        eng = _make(compile_encounter(_build(eidolon=2), _STAGE,
-                                      template_roots=TEST_TEMPLATE_ROOTS))
+        """E2：追击后自回 5%×MaxHP（整套一次粒度）."""
+        eng = _make(compile_build(_build(eidolon=2), _STAGE))
         xy = _xy(eng)
         xy.resources["_karma"] = 7.0
         xy.current_hp = 500.0
@@ -183,8 +173,7 @@ class TestEidolons:
 
     def test_e6_cap_six(self):
         """E6：业报 cap 6——第 6 次即触发."""
-        eng = _make(compile_encounter(_build(eidolon=6), _STAGE,
-                                      template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(eidolon=6), _STAGE))
         xy = _xy(eng)
         e1 = eng.state.actors["e1"]
         for _ in range(5):
@@ -198,9 +187,7 @@ class TestEidolons:
 class TestTechnique:
     def test_tech_aoe(self):
         """秘技：全体 80% ATK + 削韧 20."""
-        eng = _make(compile_encounter(
-            _build(pre_battle=[{"actor_id": "1214", "technique": "121407"}]),
-            _STAGE, template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(pre_battle=[{"actor_id": "1214", "technique": "121407"}]), _STAGE))
         e1, e2 = eng.state.actors["e1"], eng.state.actors["e2"]
         assert math.isclose(1e9 - e1.current_hp, 0.8 * XY_ATK * Z, rel_tol=1e-9)
         assert math.isclose(1e9 - e2.current_hp, 0.8 * XY_ATK * Z, rel_tol=1e-9)

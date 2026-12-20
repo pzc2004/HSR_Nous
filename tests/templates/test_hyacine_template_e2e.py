@@ -16,12 +16,9 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.state import Modifier
 from hsr_nous.sim_schema.action import Action
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
+from tests._kit import compile_build, dummy, engine_from, stage, stats
 
 HYA_BASE_HP = 1086.624
 HYA_EFF_HP = 1086.624 * 1.1          # 1195.2864（行迹生命节点 ×2）
@@ -31,7 +28,7 @@ UNBROKEN = 0.9
 CRIT_EXP = 1 + 1.0 * 0.5             # 1.5（忆灵继承暴击 1.0/0.5，rulebook 封顶口径）
 SKILL_ALLY_HEAL = 0.08 * HYA_EFF_HP + 160     # 255.622912（lv10 战技·除小伊卡）
 SKILL_IKA_HEAL = 0.1 * HYA_EFF_HP + 200       # 319.52864（lv10 战技·小伊卡）
-TALENT_HEAL = 0.02 * HYA_EFF_HP + 20          # 43.905728（忆灵天赋 lv6 #2-#5——E0 上限 lv6 勘正后，两笔同值）
+TALENT_HEAL = 0.02 * HYA_EFF_HP + 20          # 43.905728（忆灵天赋 lv6 #2-#5——E0 上限 lv6 修正后，两笔同值）
 
 
 def _build(*, pre_battle=None):
@@ -50,20 +47,16 @@ def _build(*, pre_battle=None):
     return b
 
 
-_STAGE = {"stage": {"stage_id": "s", "enemies": [
-    {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000,
-     "max_toughness": 9999, "weakness": ["wind"]}],
-    "termination": {"mode": "fixed_av", "max_action_value": 1500}}}
+_STAGE = stage(dummy(1, def_=0, max_toughness=9999, weakness=["wind"], name="假人"))
 
 
 @pytest.fixture(scope="module")
 def compiled():
-    return compile_encounter(_build(), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_build(), _STAGE)
 
 
 def _make(compiled, *, initial_sp=10):
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED,
-                                     initial_energy_ratio=0.0, initial_sp=initial_sp)
+    eng = engine_from(compiled, initial_sp=initial_sp)
     eng.setup()
     return eng
 
@@ -89,7 +82,7 @@ class TestHyacineCompile:
         assert math.isclose(sd.max_hp_ratio, 0.5), "140904：初始上限 = 风堇 ×50%"
         assert sd.actor.summon_flags == {"av": False}, "1140903：不上行动条"
         assert "hyacine_cumulative_heal" not in sd.resource_decls, (
-            "tally 已迁出忆灵侧（曾=忆灵 custom_resources v1.2 首实例——布场重置清账偏离在案）")
+            "tally 已迁出忆灵侧（曾=忆灵 custom_resources v1.2 首实例——布场重置清账偏离）")
         # tally 账挂风堇（官方"本场累计"跨重召保留）；资源并入全队 decl 并集（收尾交叉校验与引擎初始化同源）
         assert "hyacine_cumulative_heal" in compiled.resource_decls_by_actor["1409"]
         assert "_ika_first_summon" in compiled.resource_decls_by_actor["1409"]
@@ -188,7 +181,7 @@ class TestUltimateAndRainclouds:
         hya = eng.state.actors["1409"]
         e1 = eng.state.actors["e1"]
         assert math.isclose(e1.toughness, 9999.0 - 10.0), (
-            "1140901 忆灵技削韧 10（米游社在案——hook toughness_dmg 回填，风弱点匹配）")
+            "1140901 忆灵技削韧 10（米游社——hook toughness_dmg 回填，风弱点匹配）")
         tally_pre = sum(g["amount"] for g in gains)   # 战技+终结技全部实际治疗逐笔记账
         # 自动施放（雨过天晴·插入档）：伤害 = tally×20%（lv6 #1）× 全乘区（3 层增伤 2.4）
         auto_dmg = eng.state.total_damage - dmg0
@@ -301,9 +294,7 @@ class TestDismissAndTechnique:
 
     def test_technique_prebattle(self):
         build = _build(pre_battle=[{"actor_id": "1409", "technique": "140907"}])
-        eng = CombatEngine.from_compiled(
-            compile_encounter(build, _STAGE, template_roots=TEST_TEMPLATE_ROOTS),
-            mode=MODE_EXPECTED, initial_energy_ratio=0.0)
+        eng = engine_from(compile_build(build, _STAGE))
         gains = []
         eng.bus.subscribe("on_hp_increase", lambda et, p, ctx: gains.append(p))
         eng.setup()                                    # on_battle_start 在此发射——先订阅再 setup
@@ -489,7 +480,7 @@ def _build_eidolon(n: int):
 
 
 def _compile_eidolon(n: int):
-    return compile_encounter(_build_eidolon(n), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_build_eidolon(n), _STAGE)
 
 
 class TestHyacineEidolons:

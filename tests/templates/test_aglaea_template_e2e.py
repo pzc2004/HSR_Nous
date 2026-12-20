@@ -13,11 +13,7 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
-
+from tests._kit import compile_build, engine_from, stage, stats
 AGL_ATK = 698.544
 AGL_SPD = 102.0
 GM_HP = 1539.625                    # 1241.856×0.66 + 720（140204 lv10 #5/#6 烘焙）
@@ -61,8 +57,7 @@ _STAGE = {"stage": {"stage_id": "s", "enemies": [
 
 
 def _compiled(*, eidolon: int = 0, pre_battle: bool = False):
-    return compile_encounter(_build(eidolon=eidolon, pre_battle=pre_battle), _STAGE,
-                             template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_build(eidolon=eidolon, pre_battle=pre_battle), _STAGE)
 
 
 @pytest.fixture(scope="module")
@@ -71,8 +66,7 @@ def compiled():
 
 
 def _make(compiled, *, initial_sp: int = 3):
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED,
-                                     initial_energy_ratio=0.0, initial_sp=initial_sp)
+    eng = engine_from(compiled, initial_sp=initial_sp)
     eng.setup()
     return eng
 
@@ -280,7 +274,7 @@ class TestSpdStacks:
             _gm_cast(eng, target="e2")             # 衣匠攻击带标目标 → 每层 +1
 
     def test_gm_attack_stacks_and_gm_dmg(self, compiled):
-        """基础轨仅衣匠攻击叠层：6 层衣匠速度 35.7+6×55（1140203 lv6——忆灵槽勘正）；
+        """基础轨仅衣匠攻击叠层：6 层衣匠速度 35.7+6×55（1140203 lv6——忆灵槽修正）；
         姿态外阿格莱雅速度不变."""
         eng = _make(compiled)
         rec = _hits(eng)
@@ -293,7 +287,7 @@ class TestSpdStacks:
         gm_main = [h for h in rec if h.get("action_type") == "memosprite_skill" and h["target"] == "e2"]
         assert math.isclose(gm_main[0]["amount"],
                             _dmg(AGL_ATK, 1.1, dmg_zone=1.0, crit=CRIT_GM), rel_tol=1e-9), (
-            "刺纹之陷 lv6 1.1（忆灵槽勘正——E0 上限 lv6；hsr-optimizer 同取 1.10 互证）"
+            "刺纹之陷 lv6 1.1（忆灵槽修正——E0 上限 lv6；hsr-optimizer 同取 1.10 互证）"
             "×继承 atk×1.0×0.5×0.9×1.025（衣匠无雷伤行迹）")
         self._six_stacks(eng)                      # 已有 1 层 → 再补 5 刀到 6
         for _ in range(4):
@@ -332,7 +326,7 @@ class TestGarmentmakerExit:
         assert _legal(eng) == {"140201", "140202", "140203"}, "姿态解除：锁重开"
 
     def test_resummon_restores_one_stack(self, compiled):
-        """重召按保留层数恢复：衣匠速度 = 35.7 + 1×55（lv6 层速——忆灵槽勘正）."""
+        """重召按保留层数恢复：衣匠速度 = 35.7 + 1×55（lv6 层速——忆灵槽修正）."""
         eng = _make(compiled)
         TestSpdStacks._six_stacks(self, eng)
         eng.dismiss_summon_actor("1402_garmentmaker")
@@ -344,8 +338,7 @@ class TestGarmentmakerExit:
 class TestTechnique:
     def test_prebattle_full_pack(self):
         """秘技四件：进战召唤 + 回能 30（后飞驰之阳钳补 175）+ 全体雷伤 + 随机挂标."""
-        eng = CombatEngine.from_compiled(_compiled(pre_battle=True), mode=MODE_EXPECTED,
-                                         initial_energy_ratio=0.0, initial_sp=3)
+        eng = engine_from(_compiled(pre_battle=True), initial_sp=3)
         rec = _hits(eng)
         eng.setup()
         st = _agl(eng)
@@ -414,7 +407,7 @@ class TestEidolons:
         assert math.isclose(eng.pipeline.effective_stats(st)["def_pen"], 0.0), "清零后无视防御移除"
 
     def test_e3_level_overrides(self):
-        """E3：普攻 lv7（1.1 档）+ 战技 lv12（治疗 0.55）——E1/E2 联动在案（本例只断档位）."""
+        """E3：普攻 lv7（1.1 档）+ 战技 lv12（治疗 0.55）——E1/E2 联动（本例只断档位）."""
         eng = _make(_compiled(eidolon=3))
         _cast(eng, "140202")
         rec = _hits(eng)
@@ -449,7 +442,7 @@ class TestEidolons:
             "209.1（E4 第 7 层也计入姿态 SPD%）")
 
     def test_e5_ult_talent_lv12(self):
-        """E5：终结技 lv12 → 0.16/层；天赋 lv12 → 附加段 0.336（E1-E4 联动在案）."""
+        """E5：终结技 lv12 → 0.16/层；天赋 lv12 → 附加段 0.336（E1-E4 联动）."""
         eng = _make(_compiled(eidolon=5))
         _cast(eng, "140202")
         _cast(eng, "140201", target="e2")          # 挂标（快照：不叠层）

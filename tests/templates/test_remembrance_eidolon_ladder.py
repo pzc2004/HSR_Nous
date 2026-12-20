@@ -19,11 +19,8 @@ from pathlib import Path
 import pytest
 import yaml
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
 from tests._data_env import data_skip_reason, starrailres_available
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
+from tests._kit import compile_build, engine_from, stage
 
 pytestmark = pytest.mark.skipif(not starrailres_available(), reason=data_skip_reason())
 
@@ -59,8 +56,8 @@ def _demo_build_stage(eidolon: int):
 def _rung(n: int):
     """单档：编译 + 固定预算截断 run → (state, 触发件集, 日志文本, 四角色 skill_levels)."""
     build, stage = _demo_build_stage(n)
-    compiled = compile_encounter(build, stage, template_roots=TEST_TEMPLATE_ROOTS)
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED)
+    compiled = compile_build(build, stage)
+    eng = engine_from(compiled)
     applied: list[str] = []
     eng.bus.subscribe("after_apply_modifier",
                       lambda et, p, ctx: applied.append(str(p.get("modifier_id", ""))))
@@ -84,11 +81,6 @@ class TestRemembranceEidolonLadder:
         for n in range(7):
             state = ladder[n][0]
             rows.append((n, state.total_damage, state.turn_count, state.truncated))
-        with capsys.disabled():
-            print("\n===== 记忆战舰星魂 ladder（demo_记忆战舰 full run 截断局，EXPECTED）=====")
-            print(f"{'档位':<4}{'总伤':>18}{'行动数':>8}{'截断':>6}")
-            for n, dmg, turns, trunc in rows:
-                print(f"E{n:<3}{dmg:>18,.0f}{turns:>8}{'⚠' if trunc else '':>6}")
         for n in range(1, 7):
             assert rows[n][1] >= rows[n - 1][1] - 1e-6, (
                 f"星魂单调性：E{n} 总伤 {rows[n][1]:,.0f} < E{n - 1} {rows[n - 1][1]:,.0f}")

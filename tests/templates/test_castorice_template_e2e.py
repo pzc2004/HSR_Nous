@@ -6,7 +6,7 @@
 死龙承担 5%）→ 焰息连发倍率递增（lv6 0.24/0.28/0.34 不清零 + 西风驻足 + 天赋增伤命中）
 → 3 回合消失 / 低血消失 → 1140706 消逝 6 段+全体治疗（**2026-09-17 时序扶正——
 before_actor_exit 生前自爆**：伤害/治疗在死龙在世时按死龙面板结算）+境界摘除（actor_exit
-死后清理）→ 收容的暗潮（**2026-09-23 读数勘正**：治疗 100% 转化为新蕊/死龙 HP——
+死后清理）→ 收容的暗潮（**2026-09-23 读数修正**：治疗 100% 转化为新蕊/死龙 HP——
 旧 12% 误读；每目标累计 ≤ 新蕊上限 12% = 4080、任意单位行动后重置，超/不超两态钉
 TestDarktideCap）。数值全按 expected 模式
 手算对轴（默认档：basic 6 / skill 10 / ult 10 / talent 10 / 忆灵 10——数组 index = 等级-1）。
@@ -21,12 +21,9 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.resources import ultimate_available
 from hsr_nous.sim_schema.action import Action
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
+from tests._kit import compile_build, dummy, engine_from, stage, stats
 
 CAS_HP = 1629.936
 NW_HP = 34000.0                       # = 新蕊上限 ×100%（ult lv10 #3）
@@ -53,20 +50,16 @@ def _build(*, pre_battle=None):
     return b
 
 
-_STAGE = {"stage": {"stage_id": "s", "enemies": [
-    {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000,
-     "max_toughness": 9999, "weakness": ["quantum"]}],
-    "termination": {"mode": "fixed_av", "max_action_value": 1500}}}
+_STAGE = stage(dummy(1, def_=0, max_toughness=9999, weakness=["quantum"], name="假人"))
 
 
 @pytest.fixture(scope="module")
 def compiled():
-    return compile_encounter(_build(), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_build(), _STAGE)
 
 
 def _make(compiled, *, initial_sp=10):
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED,
-                                     initial_energy_ratio=0.0, initial_sp=initial_sp)
+    eng = engine_from(compiled, initial_sp=initial_sp)
     eng.setup()
     return eng
 
@@ -106,7 +99,7 @@ class TestCastoriceCompile:
         assert {"_breath_n", "_nw_turns"} <= set(compiled.resource_decls_by_actor["1407_netherwing"])
         assert "newbud" in compiled.resource_decls_by_actor["1407"]
         assert "_nw_on_field" not in compiled.resource_decls_by_actor["1407"], (
-            "在场闩已绝育——actor_alive 谓词收编（2026-09-17）")
+            "在场闩已绝育——actor_alive 谓词落地（2026-09-17）")
         acts = {a.action_id for a in compiled.actions_by_actor["1407"]}
         assert {"140701", "140702", "140703", "140709"} <= acts
         by_id = {a.action_id: a for a in compiled.actions_by_actor["1407"]}
@@ -231,7 +224,7 @@ class TestConversionNoNewbud:
 
 
 class TestDarktideCap:
-    """收容的暗潮（大行迹 1407101）上限钉（2026-09-23 读数勘正+收编）：
+    """收容的暗潮（大行迹 1407101）上限钉（2026-09-23 读数修正+落地）：
     转化率 100%（#1=1，旧 12% 误读）+ 每目标累计 ≤ 新蕊上限 12% = 4080（#2）
     + 任意单位行动后重置。"""
 
@@ -254,8 +247,7 @@ class TestDarktideCap:
     @staticmethod
     @pytest.fixture(scope="class")
     def big():
-        return compile_encounter(TestDarktideCap._build_big(), _STAGE,
-                                 template_roots=TEST_TEMPLATE_ROOTS)
+        return compile_build(TestDarktideCap._build_big(), _STAGE)
 
     @staticmethod
     def _heal(eng, target, amount):
@@ -270,7 +262,7 @@ class TestDarktideCap:
         return actual
 
     def test_under_cap_full_conversion(self, big):
-        """不超 4080：治疗数值 100% 全量转化（旧 12% 误读勘正钉——转化量 8.3× 正确化）."""
+        """不超 4080：治疗数值 100% 全量转化（旧 12% 误读修正钉——转化量 8.3× 正确化）."""
         eng = _make(big)
         _ult(eng)
         nw = _nw(eng)
@@ -350,7 +342,7 @@ class TestBreathRamp:
         nw = _nw(eng)
         breath = next(a for a in eng.actions_by_actor["1407_netherwing"]
                       if a.action_id == "1140702")
-        expected_mults = [0.24, 0.28, 0.34]   # 忆灵技 lv6（E0 上限——种子 6 勘正后）
+        expected_mults = [0.24, 0.28, 0.34]   # 忆灵技 lv6（E0 上限——种子 6 修正后）
         for i, mult in enumerate(expected_mults):
             nw_boost = nw.modifiers.get("NEWBUD_DMG_BOOST")
             talent = nw_boost.stat_effects["all_dmg"] if nw_boost else 0.0
@@ -380,9 +372,9 @@ class TestBreathRamp:
         # 生前自爆（2026-09-17 时序扶正）：drain floor 1 降到 1 → dismiss →
         # before_actor_exit（死龙在世）晦翼全链——全体治疗含在场死龙（1 血吃到
         # 0.06×CAS_HP+800=897.79616）+ 收容的暗潮按「死龙在场」把队友治疗 100%
-        # 转化为死龙 HP（897.79616——2026-09-23 读数勘正，旧 12% 误读；≪4080 上限
+        # 转化为死龙 HP（897.79616——2026-09-23 读数修正，旧 12% 误读；≪4080 上限
         # 不介入）→ 离场前 HP=1796.59232；
-        # 死后即离场，HP 终态仅日志可观察（移位在案——旧逆时序口径死龙不吃治疗）
+        # 死后即离场，HP 终态仅日志可观察（移位——旧逆时序口径死龙不吃治疗）
         assert math.isclose(nw.current_hp, 1.0 + 2 * (0.06 * CAS_HP + 800)), (
             "低血档：降 1 后生前自爆——死龙吃晦翼治疗+收容转化（1+897.79616×2）")
         assert not nw.alive, "≤25% 档施放 → 触发等同 1140706 的消失"
@@ -407,7 +399,7 @@ class TestDismissAndWings:
         eng.bus.subscribe("on_hp_increase", lambda et, p, ctx: gains.append(p))
         assert eng.dismiss_summon_actor("1407_netherwing") is True
         assert math.isclose(e1.toughness, 9999.0 - 30.0), (
-            "1140706 消逝 6 段逐段各削 5（米游社在案——hook toughness_dmg 回填）")
+            "1140706 消逝 6 段逐段各削 5（米游社——hook toughness_dmg 回填）")
         # 1140706：6 段随机单体（expected 确定化按序取首=e1），每段 40%×遐蝶上限（lv6）；
         # 增伤区只有怒啸 10%（开大链无失血，天赋 0 层）——死龙面板与遐蝶面板对称全等
         #（扶正前后逐位不变=对称场不变性实证）
@@ -421,10 +413,10 @@ class TestDismissAndWings:
         assert math.isclose(healed.get("ally", 0.0), heal_amount)
         assert healed["1407_netherwing"] == 0.0, (
             "生前自爆：死龙在场吃治疗事件（满血实回 0+溢出照发——旧口径「已离场不吃」"
-            "为逆时序 artifact，扶正移位在案）")
+            "为逆时序 artifact，扶正移位）")
         # 收容的暗潮：本链治疗发生在死龙在世时（闩未落）→ 按「死龙在场」100% 转化为
         # 死龙 HP（满血 capped 0）——新蕊不再吃本链转化（旧「闩先落」逆时序打法删除，
-        # 移位在案待实测；转化 ~898 ≪ 4080 上限，上限不介入）
+        # 移位待实测；转化 ~898 ≪ 4080 上限，上限不介入）
         assert math.isclose(cas.resources["newbud"], 0.0), (
             "生前时序：晦翼治疗转化为死龙 HP（满血 capped），不产新蕊")
         assert "LOST_NETHERLAND" not in cas.modifiers, "境界随死龙消失解除（死后清理钩）"
@@ -442,7 +434,7 @@ class TestDismissAndWings:
         e1 = eng.state.actors["e1"]
         _cast(eng, "1407", "140709")
         assert math.isclose(e1.toughness, 9999.0 - 20.0), (
-            "遐蝶半 action 10 + 死龙半 hook 10（米游社/fandom 在案——hook toughness_dmg 回填）")
+            "遐蝶半 action 10 + 死龙半 hook 10（米游社/fandom ——hook toughness_dmg 回填）")
 
     def test_three_turns_dismiss(self, compiled):
         """140703 #2：死龙经过 3 个回合后消失（行动计数满 3 即 dismiss）."""
@@ -501,9 +493,7 @@ class TestDismissAndWings:
 class TestTechnique:
     def test_technique_prebattle(self):
         build = _build(pre_battle=[{"actor_id": "1407", "technique": "140707"}])
-        eng = CombatEngine.from_compiled(
-            compile_encounter(build, _STAGE, template_roots=TEST_TEMPLATE_ROOTS),
-            mode=MODE_EXPECTED, initial_energy_ratio=0.0)
+        eng = engine_from(compile_build(build, _STAGE))
         drops = []
         eng.bus.subscribe("on_hp_decrease", lambda et, p, ctx: drops.append(p))
         eng.setup()                                    # on_battle_start 在此发射——先订阅再 setup
@@ -592,15 +582,12 @@ class TestInvertedTorch:
         "termination": {"mode": "fixed_av", "max_action_value": 1500}}}
 
     def _wipe_engine(self, stage):
-        eng = CombatEngine.from_compiled(
-            compile_encounter(_build(), stage, template_roots=TEST_TEMPLATE_ROOTS),
-            mode=MODE_EXPECTED, initial_energy_ratio=0.0, initial_sp=10)
+        eng = engine_from(compile_build(_build(), stage), initial_sp=10)
         eng.setup()
         _ult(eng)
         return eng
 
     def test_hp_gate_flip_and_scheduler_resync(self, compiled):
-        from hsr_nous.sim.state import Modifier  # noqa: F401（对称导入——本类无新件，仅占位防回归）
         eng = _make(compiled)
         cas = eng.state.actors["1407"]
         handle = eng.scheduler.handle_of("1407")
@@ -626,7 +613,7 @@ class TestInvertedTorch:
         """死龙半①（致命全灭）：焰息击杀使场上无存活敌方 → 死龙速度+100%（1 回合）.
 
         on_kill 逐杀发射：AoE 逐目标顺序结算，最后一杀 enemies_alive()==0 方挂（致命判定
-        通道 2026-09-09 收编——action_id 归属 hook 伤害继承触发事件）。
+        通道 2026-09-09 落地——action_id 归属 hook 伤害继承触发事件）。
         """
         eng = self._wipe_engine(self._WIPE_STAGE)
         nw = _nw(eng)
@@ -686,7 +673,7 @@ class TestInvertedTorch:
 def _compile_eidolon(n: int):
     b = _build()
     b["build"]["team"][0]["eidolon"] = n
-    return compile_encounter(b, _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(b, _STAGE)
 
 
 def _claw_total(n: int, enemy_hp_ratio: float) -> float:
@@ -771,13 +758,13 @@ class TestCastoriceEidolons:
             "E6：晦翼弹射 +3 → 9 段逐段各削 5（基础 6 段 30 + 追加 3 段 15）")
         assert math.isclose(eng.pipeline.effective_stats(cas)["res_pen"], 0.2), (
             "境界解除后 E6 自带 0.2 常驻")
-        # E3 忆灵天赋+1 → lv7 段倍率 0.44（E0 lv6 0.40——忆灵槽等级口径勘正后实值）
+        # E3 忆灵天赋+1 → lv7 段倍率 0.44（E0 lv6 0.40——忆灵槽等级口径修正后实值）
         # 2026-09-17 时序扶正：全 9 段在死龙在世时结算（before_actor_exit 生前自爆）——
         # 境界「持续至死龙消失」覆盖追加 3 段（旧逆时序追加段落在境界摘除后吃 E6 自带
         # 1.2 顶替=时序 artifact），基础/追加同食境界 lv12+E6 双叠 1.42（死龙面板）
         seg_realm = 0.44 * CAS_HP * CRIT_EXP * DEF_RES * 1.42 * UNBROKEN * (1 + QDMG + 0.1)
         assert math.isclose(hp0 - e1.current_hp, 9 * seg_realm, rel_tol=1e-6), (
-            "生前自爆：全 9 段吃境界 lv12+E6 双叠 1.42（移位在案——旧追加 3 段吃 1.2）")
+            "生前自爆：全 9 段吃境界 lv12+E6 双叠 1.42（移位——旧追加 3 段吃 1.2）")
 
 
 class TestArdentWillOffset:

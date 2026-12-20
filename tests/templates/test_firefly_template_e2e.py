@@ -4,7 +4,7 @@
 链：天赋补能 50%（0→120）→ T1 战技 131002（耗血 40% 上限、回能 144=0.6×240、行动提前 25%）
 → 满大 → after 窗口终结技 131003（进【完全燃烧】、行动提前 100% 首动立即弹出、通用回能 5）
 → 倒计时 3 动（131009×2 耗点回血、131008×1 产点回血）→ 倒计时耗尽退出 → 技能组还原。
-数值口径：战技回能 lv10 档（param(131002,3)=0.6×240=144，ERR 豁免清单具名——param() 回填勘正：旧取 lv15 行 0.65，fixture 约定档 = skill 10）；形态加成 lv10 档
+数值口径：战技回能 lv10 档（param(131002,3)=0.6×240=144，ERR 豁免清单具名——param() 回填修正：旧取 lv15 行 0.65，fixture 约定档 = skill 10）；形态加成 lv10 档
 （与 build 默认 skill_levels 对齐）。
 
 版本双轨（2026-09-14）：本文件钉 **legacy 轨**（1310xx——旧版：植弱单体 hook 通道 +
@@ -17,16 +17,13 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.scheduler import EXTRA_COUNTDOWN
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
+from tests._kit import compile_build, engine_from, stage
 
 MAX_HP = 814.968
 MAX_ENERGY = 240.0
-SKILL_ENERGY = 0.6 * MAX_ENERGY       # 144：131002 lv10 档回能（param 随档勘正——旧 lv15 行 0.65；ERR 豁免）
-BASE_SPD = 109.0          # 104+5（B-FF① 勘正——旧 114 为双轨节点重复并账）
+SKILL_ENERGY = 0.6 * MAX_ENERGY       # 144：131002 lv10 档回能（param 随档修正——旧 lv15 行 0.65；ERR 豁免）
+BASE_SPD = 109.0          # 104+5（B-FF① 修正——旧 114 为双轨节点重复并账）
 COMBAT_SPD = BASE_SPD + 60.0          # 燃烧内面板速度 169（131003 lv10 #3）
 
 
@@ -46,7 +43,7 @@ def _build(*, eidolon: int = 0, version: str | None = "legacy", stage_enemies: l
                            {"condition": "not in_state", "action": "skill", "priority": 40},
                            {"condition": "true", "action": "basic", "priority": 0}]}}}
     stage = {"stage": {"stage_id": "s", "enemies": enemies,
-        # B-FF① 速度勘正 114→109 后原 360 窗截断末动（时间线重排余量 430）
+        # B-FF① 速度修正 114→109 后原 360 窗截断末动（时间线重排余量 430）
         "termination": {"mode": "fixed_av", "max_action_value": 430}}}
     return build, stage
 
@@ -54,7 +51,7 @@ def _build(*, eidolon: int = 0, version: str | None = "legacy", stage_enemies: l
 @pytest.fixture(scope="module")
 def compiled():
     build, stage = _build()
-    return compile_encounter(build, stage, template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(build, stage)
 
 
 def _run(compiled):
@@ -63,7 +60,7 @@ def _run(compiled):
     on_gain_energy 是 waterfall——订阅必须先于 setup()（on_battle_start 在 setup 内发射，
     天赋补能那笔晚了就漏记）。逐步 step 收集回合类型 / SP 轨迹 / 燃烧内面板速度快照。
     """
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED, initial_energy_ratio=0.0)
+    eng = engine_from(compiled)
     probe: dict = {"energy": [], "hp_down": [], "apply_mod": [],
                    "steps": [], "sp": [], "spd_in_state": []}
     eng.bus.subscribe_waterfall(
@@ -195,7 +192,7 @@ class TestFireflyEnhanced:
     def test_default_loads_enhanced_track(self):
         """默认（不写 version）= enhanced：11310xx 行动组 + state_config 换绑 + 植弱在 action."""
         build, stage = _build(version=None)
-        c = compile_encounter(build, stage, template_roots=TEST_TEMPLATE_ROOTS)
+        c = compile_build(build, stage)
         acts = {a.action_id for a in c.actions_by_actor["1310"]}
         assert acts == {"1131001", "1131002", "1131003", "1131008", "1131009"}
         cfg, entry = c.state_configs_by_actor["1310"]
@@ -206,9 +203,9 @@ class TestFireflyEnhanced:
         assert spec["weakness_add"] == ["fire"] and spec["duration"] == 2
 
     def test_blast_weakness_implant_two_enemies(self):
-        """新版植弱=主+相邻（apply_modifiers all_enemies 口径注在案）——双敌两只都中."""
+        """新版植弱=主+相邻（apply_modifiers all_enemies 口径注）——双敌两只都中."""
         build, stage = _build(version=None, stage_enemies=_TWO_ENEMIES)
-        c = compile_encounter(build, stage, template_roots=TEST_TEMPLATE_ROOTS)
+        c = compile_build(build, stage)
         _, probe = _run(c)
         targets = {p["target"] for p in probe["apply_mod"]
                    if p["modifier_id"] == "FF_FIRE_WEAK"}
@@ -217,8 +214,8 @@ class TestFireflyEnhanced:
     def test_e2_extra_turn_reset_per_turn(self):
         """E2 新版：燃烧内击破→立即额外回合；闩同回合挡第二次；回合开始清零可再触发."""
         build, stage = _build(eidolon=2, version=None)
-        c = compile_encounter(build, stage, template_roots=TEST_TEMPLATE_ROOTS)
-        eng = CombatEngine.from_compiled(c, mode=MODE_EXPECTED, initial_energy_ratio=0.0)
+        c = compile_build(build, stage)
+        eng = engine_from(c)
         eng.setup()
         st = eng.state.actors["1310"]
         st.current_energy = 240.0
@@ -241,8 +238,8 @@ class TestFireflyEnhanced:
         """E2 旧版（legacy 轨）：CD「1 回合后可再次触发」——闩在回合**结束**清零
         （与新版回合**开始**清零分版，连动密度差异即加强点）."""
         build, stage = _build(eidolon=2, version="legacy")
-        c = compile_encounter(build, stage, template_roots=TEST_TEMPLATE_ROOTS)
-        eng = CombatEngine.from_compiled(c, mode=MODE_EXPECTED, initial_energy_ratio=0.0)
+        c = compile_build(build, stage)
+        eng = engine_from(c)
         eng.setup()
         st = eng.state.actors["1310"]
         st.current_energy = 240.0
@@ -266,11 +263,11 @@ class TestBetaModule:
     legacy 档 200%/360%→35%/50%；燃烧门控 + 阈值 stat_exprs 现场求值（含 α+25%/遗器动态）."""
 
     def test_enhanced_beta_tiers_and_gate(self):
-        """enhanced：燃烧外 0；燃烧内基础 BE 0.623（B-FF① 勘正后 0.373+α 0.25）不够档；
+        """enhanced：燃烧外 0；燃烧内基础 BE 0.623（B-FF① 修正后 0.373+α 0.25）不够档；
         抬到 1.623 → 1.0；抬到 3.123 → 1.5."""
         build, stage = _build(version=None)
-        c = compile_encounter(build, stage, template_roots=TEST_TEMPLATE_ROOTS)
-        eng = CombatEngine.from_compiled(c, mode=MODE_EXPECTED, initial_energy_ratio=0.0)
+        c = compile_build(build, stage)
+        eng = engine_from(c)
         eng.setup()
         st = eng.state.actors["1310"]
         es = lambda: eng.pipeline.effective_stats(st).get("super_break_modifier", 0.0)
@@ -278,7 +275,7 @@ class TestBetaModule:
         st.current_energy = 240.0
         ult = next(a for a in eng.actions_by_actor["1310"] if a.action_id == "1131003")
         assert eng._fire_ultimate(st, ult) is True
-        assert es() == 0.0, "燃烧内基础 BE 0.623（0.373+α 0.25——B-FF① 勘正）未达 150% 档"
+        assert es() == 0.0, "燃烧内基础 BE 0.623（0.373+α 0.25——B-FF① 修正）未达 150% 档"
         from hsr_nous.sim.state import Modifier
         eng._apply_modifier(st, Modifier(
             modifier_id="BE1", name="BE", modifier_type="buff",
@@ -290,14 +287,14 @@ class TestBetaModule:
         assert math.isclose(es(), 1.5, rel_tol=1e-9), "BE 3.123 ≥ 300% → 转化 150%"
 
     def test_enhanced_super_break_chain(self):
-        """燃烧内 BE 2.0（0.623+注入 1.377——B-FF① 勘正后重选档）：强战首发破敌
+        """燃烧内 BE 2.0（0.623+注入 1.377——B-FF① 修正后重选档）：强战首发破敌
         （直伤+击破）→ 二发超击破 = 45（B-FF③ 削韧 30×1.5 效率）×系数×3.0×0.5×
         转化 1.0（舞台韧性 100 档——击破基数按满韧读）."""
         build, stage = _build(version=None, stage_enemies=[
             {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100,
              "max_toughness": 100, "weakness": ["physical"]}])
-        c = compile_encounter(build, stage, template_roots=TEST_TEMPLATE_ROOTS)
-        eng = CombatEngine.from_compiled(c, mode=MODE_EXPECTED, initial_energy_ratio=0.0)
+        c = compile_build(build, stage)
+        eng = engine_from(c)
         eng.setup()
         st = eng.state.actors["1310"]
         from hsr_nous.sim.state import Modifier
@@ -308,7 +305,7 @@ class TestBetaModule:
         ult = next(a for a in eng.actions_by_actor["1310"] if a.action_id == "1131003")
         assert eng._fire_ultimate(st, ult) is True
         tgt = eng.state.actors["e1"]
-        tgt.toughness = 15.0   # 强战 30×1.5=45 首发即破（B-FF③ 削韧勘正后同结论——植火弱同动作生效 fire 削韧放行实证）
+        tgt.toughness = 15.0   # 强战 30×1.5=45 首发即破（B-FF③ 削韧修正后同结论——植火弱同动作生效 fire 削韧放行实证）
         eng.decision.select_target = lambda a, t, cands, e: (
             tgt if tgt in cands else (cands[0] if cands else None))
         eskill = next(a for a in eng.actions_by_actor["1310"] if a.action_id == "1131009")
@@ -329,18 +326,18 @@ class TestBetaModule:
             "二发：直伤（已击破）+ 超击破（有效削韧 30=20×1.5 效率）")
 
     def test_legacy_beta_tiers_and_alpha_correction(self):
-        """legacy：燃烧内 BE 不得含 α+25%（行迹层版本勘正实证）；BE 2.073 → 0.35、
-        3.673 → 0.5（旧版档显著低于加强版；基线 BE 0.373=B-FF① 勘正）."""
+        """legacy：燃烧内 BE 不得含 α+25%（行迹层版本修正实证）；BE 2.073 → 0.35、
+        3.673 → 0.5（旧版档显著低于加强版；基线 BE 0.373=B-FF① 修正）."""
         build, stage = _build(version="legacy")
-        c = compile_encounter(build, stage, template_roots=TEST_TEMPLATE_ROOTS)
-        eng = CombatEngine.from_compiled(c, mode=MODE_EXPECTED, initial_energy_ratio=0.0)
+        c = compile_build(build, stage)
+        eng = engine_from(c)
         eng.setup()
         st = eng.state.actors["1310"]
         st.current_energy = 240.0
         ult = next(a for a in eng.actions_by_actor["1310"] if a.action_id == "131003")
         assert eng._fire_ultimate(st, ult) is True
         assert math.isclose(eng.pipeline.effective_stats(st)["break_effect"],
-                            0.373, rel_tol=1e-9), "旧版无 α+25%（勘正实证；B-FF① 基线勘正）"
+                            0.373, rel_tol=1e-9), "旧版无 α+25%（修正实证；B-FF① 基线修正）"
         es = lambda: eng.pipeline.effective_stats(st).get("super_break_modifier", 0.0)
         from hsr_nous.sim.state import Modifier
         eng._apply_modifier(st, Modifier(

@@ -1,7 +1,7 @@
 """桂乃芬 1210 模板端到端对轴（验收型批·组3）：真模板 YAML → 编译 → 灼烧链/
 FIREKISS 层数驱动/爆燃/Walking on Knives 真伤/星魂全链 → 手算全等.
 
-过堂勘正四件（fixture 头注同录）：FIREKISS vulnerability+stat_exprs 动态层数 /
+复核修正四件（fixture 头注同录）：FIREKISS vulnerability+stat_exprs 动态层数 /
 E4 gain_energy 内建通道 / WoK 真伤 damage_type 留源元素 / High Poles
 mechanic_chance(0.8) 概率通道——**2026-09-22 双通道合并**：灼烧 DoT 迁声明式
 dot 通道（不暴击+施加时刻快照+dot_base_chance 期望权重），FIREKISS/E4 触发点
@@ -17,11 +17,7 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
-
+from tests._kit import compile_build, dummy, engine_from, stage
 GNF_ATK = 582.12
 Z = 0.5 * 0.9 * 1.025
 
@@ -39,21 +35,16 @@ def _build(*, eidolon: int = 0, pre_battle: list | None = None):
     return {"build": b}
 
 
-_STAGE = {"stage": {"stage_id": "s", "enemies": [
-    {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000,
-     "max_toughness": 9999, "weakness": ["fire"]},
-    {"actor_id": "e2", "name": "假人二", "hp": 1e9, "spd": 100, "atk": 1000,
-     "max_toughness": 9999, "weakness": ["fire"]}],
-    "termination": {"mode": "fixed_av", "max_action_value": 1500}}}
+_STAGE = stage(dummy(1, def_=0, max_toughness=9999, weakness=["fire"], name="假人"), dummy(2, def_=0, max_toughness=9999, weakness=["fire"], name="假人二"))
 
 
 @pytest.fixture(scope="module")
 def compiled():
-    return compile_encounter(_build(), _STAGE, template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_build(), _STAGE)
 
 
 def _make(compiled):
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED, initial_energy_ratio=0.0)
+    eng = engine_from(compiled)
     eng.setup()
     return eng
 
@@ -83,7 +74,7 @@ class TestGuinaifenCompile:
 
 class TestSkillBurn:
     def test_skill_blast_and_burn(self, compiled):
-        """战技：主 1.2 邻 0.4 lv10 对轴 + 灼烧挂主目标（相邻灼烧待收在案）."""
+        """战技：主 1.2 邻 0.4 lv10 对轴 + 灼烧挂主目标（相邻灼烧未实现）."""
         eng = _make(compiled)
         e1, e2 = eng.state.actors["e1"], eng.state.actors["e2"]
         hp1, hp2 = e1.current_hp, e2.current_hp
@@ -91,7 +82,7 @@ class TestSkillBurn:
         assert math.isclose(hp1 - e1.current_hp, 1.2 * GNF_ATK * Z, rel_tol=1e-9)
         assert math.isclose(hp2 - e2.current_hp, 0.4 * GNF_ATK * Z, rel_tol=1e-9)
         assert "GUINAIFEN_BURN" in e1.modifiers
-        assert "GUINAIFEN_BURN" not in e2.modifiers, "相邻灼烧通道缺在案"
+        assert "GUINAIFEN_BURN" not in e2.modifiers, "相邻灼烧通道缺"
 
     def test_burn_tick_and_firekiss(self, compiled):
         """灼烧 tick 2.1821×atk（lv10 #4，声明式 dot 通道：不暴击×0.45）+ WoK 真伤
@@ -104,7 +95,7 @@ class TestSkillBurn:
         eng._tick_dots(e1)   # 声明式跳伤走引擎 A 类结算（非 on_turn_start 事件）
         burn = 2.1821 * GNF_ATK
         assert math.isclose(hp1 - e1.current_hp, burn * 0.45 * 1.2, rel_tol=1e-9), (
-            "灼烧 ×0.45（不暴击）+ WoK 真伤 0.2（跳伤本体火伤同吃——官方未限定在案）")
+            "灼烧 ×0.45（不暴击）+ WoK 真伤 0.2（跳伤本体火伤同吃——官方未限定）")
         fk = e1.modifiers["FIREKISS"]
         assert fk.stacks == 1
         assert math.isclose(eng.pipeline.effective_stats(e1).get("vulnerability", 0.0),
@@ -170,19 +161,17 @@ class TestTraces:
 class TestEidolons:
     def test_e1_res_down(self):
         """E1：战技主目标效果抵抗 −10% 2 回合."""
-        eng = _make(compile_encounter(_build(eidolon=1), _STAGE,
-                                      template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(eidolon=1), _STAGE))
         e1, e2 = eng.state.actors["e1"], eng.state.actors["e2"]
         _cast(eng, "121002")
         assert "E1_EFFECT_RES_DOWN" in e1.modifiers
-        assert "E1_EFFECT_RES_DOWN" not in e2.modifiers, "限主目标（相邻受益待实测在案）"
+        assert "E1_EFFECT_RES_DOWN" not in e2.modifiers, "限主目标（相邻受益待实测）"
         assert math.isclose(eng.pipeline.effective_stats(e1).get("effect_res", 0.0),
                             -0.1, rel_tol=1e-9)
 
     def test_s2_burn_multiplier(self):
         """S2：本体灼烧 ×1.4（dot_ratio 表达式烘焙——施加时刻读 res__s2_burn）."""
-        eng = _make(compile_encounter(_build(eidolon=2), _STAGE,
-                                      template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(eidolon=2), _STAGE))
         _cast(eng, "121002")
         e1 = eng.state.actors["e1"]
         hp1 = e1.current_hp
@@ -192,8 +181,7 @@ class TestEidolons:
 
     def test_e4_tick_energy(self):
         """E4：本体灼烧每跳回 2 能（gain_energy 内建通道——跳伤 on_hp_decrease 触发）."""
-        eng = _make(compile_encounter(_build(eidolon=4), _STAGE,
-                                      template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(eidolon=4), _STAGE))
         _cast(eng, "121002")
         gnf = _gnf(eng)
         gnf.current_energy = 50.0
@@ -204,9 +192,7 @@ class TestEidolons:
 class TestTechnique:
     def test_tech_four_hits_firekiss(self):
         """秘技：4 击 ×0.5 确定化同目标 + FIREKISS cap 3 + vuln 逐击递增对轴."""
-        eng = _make(compile_encounter(
-            _build(pre_battle=[{"actor_id": "1210", "technique": "121007"}]),
-            _STAGE, template_roots=TEST_TEMPLATE_ROOTS))
+        eng = _make(compile_build(_build(pre_battle=[{"actor_id": "1210", "technique": "121007"}]), _STAGE))
         e1 = eng.state.actors["e1"]
         hit = 0.5 * GNF_ATK * Z
         expect = hit * (1 + 1.07 + 1.14 + 1.21)   # vuln 逐击 0/0.07/0.14/0.21

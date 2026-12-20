@@ -13,11 +13,8 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.state import Modifier
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
+from tests._kit import cast, compile_build, dummy, engine_from, stage
 
 ATK_BASE = 640.332
 HP_BASE = 1280.664
@@ -55,17 +52,11 @@ def _build(*, eidolon: int = 0, pre_battle: bool = False):
     return build
 
 
-_STAGE = {"stage": {"stage_id": "s", "enemies": [
-    {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100, "atk": 1000, "def": 1000,
-     "max_toughness": 100, "weakness": ["physical", "fire"]},
-    {"actor_id": "e2", "name": "假人二", "hp": 1e9, "spd": 100, "atk": 1000, "def": 1000,
-     "max_toughness": 100, "weakness": ["physical", "fire"]}],
-    "termination": {"mode": "fixed_av", "max_action_value": 1500}}}
+_STAGE = stage(dummy(1, weakness=["physical", "fire"], name="假人"), dummy(2, weakness=["physical", "fire"], name="假人二"))
 
 
 def _compiled(*, eidolon: int = 0, pre_battle: bool = False):
-    return compile_encounter(_build(eidolon=eidolon, pre_battle=pre_battle), _STAGE,
-                             template_roots=TEST_TEMPLATE_ROOTS)
+    return compile_build(_build(eidolon=eidolon, pre_battle=pre_battle), _STAGE)
 
 
 @pytest.fixture(scope="module")
@@ -74,8 +65,7 @@ def compiled():
 
 
 def _make(compiled, *, initial_sp: int = 3):
-    eng = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED,
-                                     initial_energy_ratio=0.0, initial_sp=initial_sp)
+    eng = engine_from(compiled, initial_sp=initial_sp)
     eng.setup()
     return eng
 
@@ -87,18 +77,6 @@ def _robin(eng):
 def _remaining(eng, aid):
     return eng.scheduler._remaining[eng.scheduler._handles[aid]]
 
-
-def _cast(eng, owner, aid, *, target=None):
-    st = eng.state.actors[owner]
-    a = next(x for x in eng.actions_by_actor[owner] if x.action_id == aid)
-    tgt = target or eng.state.actors["e1"]
-    eng.decision.select_target = lambda actor_state, action_type, candidates, engine: (
-        tgt if tgt in candidates else (candidates[0] if candidates else None))
-    eng._execute_action(st, a)
-    eng.bus.emit("on_action", {
-        "actor": owner, "action_type": a.action_type, "action_id": aid,
-        "target_type": a.target_type, "target": tgt.actor.actor_id,
-        "actor_type": st.actor.actor_type}, eng.state)
 
 
 def _ult(eng, *, eidolon_energy: float = 160.0):
@@ -150,9 +128,9 @@ class TestSkillAria:
         增伤 0.5 双方同吃；owner_turn_start 走 3 字到期."""
         eng = _make(compiled, initial_sp=3)
         robin, ally = _robin(eng), eng.state.actors["ally"]
-        _cast(eng, "1309", "130902", target=robin)
+        cast(eng, "1309", "130902", target=robin)
         assert math.isclose(eng.state.skill_points, 2.0), "耗 1 SP"
-        assert math.isclose(robin.current_energy, 35.0), "30+5——天赋 +2 不误触（勘正②）"
+        assert math.isclose(robin.current_energy, 35.0), "30+5——天赋 +2 不误触（修正②）"
         mod = robin.modifiers["ROBIN_SKILL_DMG"]
         assert mod.duration == 3 and mod.tick_anchor == "owner_turn_start"
         assert mod.effect_scope == "team"
@@ -172,7 +150,7 @@ class TestBasicWhiteNoise:
         eng = _make(compiled, initial_sp=3)
         robin, e1 = _robin(eng), eng.state.actors["e1"]
         hp0, sp0 = e1.current_hp, eng.state.skill_points
-        _cast(eng, "1309", "130901")
+        cast(eng, "1309", "130901")
         expected = ATK_EFF * 1.0 * DEF_RES * 1.0 * UNBROKEN * CRIT_EXP
         assert math.isclose(hp0 - e1.current_hp, expected, rel_tol=1e-9), (
             "白值×倍率×防御区×抗性区×未击破×期望暴击 手算全等")
@@ -184,9 +162,9 @@ class TestBasicWhiteNoise:
         """战技增伤 0.5 并入增伤区：819.62496×1.5×0.5×1.0×0.9×1.035=572.61048768."""
         eng = _make(compiled)
         robin, e1 = _robin(eng), eng.state.actors["e1"]
-        _cast(eng, "1309", "130902", target=robin)
+        cast(eng, "1309", "130902", target=robin)
         hp0 = e1.current_hp
-        _cast(eng, "1309", "130901")
+        cast(eng, "1309", "130901")
         expected = ATK_EFF * 1.0 * 1.5 * DEF_RES * 1.0 * UNBROKEN * CRIT_EXP
         assert math.isclose(hp0 - e1.current_hp, expected, rel_tol=1e-9)
 
@@ -196,14 +174,14 @@ class TestTalentEnergyTriggerDomain:
         """触发域：我方攻击命中敌方 +2（含插入式 FUA）；对友方施放辅助不触发."""
         eng = _make(compiled)
         robin, ally = _robin(eng), eng.state.actors["ally"]
-        _cast(eng, "ally", "ally_basic")
+        cast(eng, "ally", "ally_basic")
         assert math.isclose(robin.current_energy, 2.0), "辅手普攻命中 → +2"
-        _cast(eng, "ally", "ally_bless", target=ally)
+        cast(eng, "ally", "ally_bless", target=ally)
         assert math.isclose(robin.current_energy, 2.0), "对友方施放 → 不触发（目标过滤）"
         ally_basic = next(a for a in eng.actions_by_actor["ally"] if a.action_id == "ally_basic")
         eng.decision.select_target = lambda s, t, c, e: eng.state.actors["e1"]
         eng.trigger_action(ally, ally_basic, tag="test")   # 插入式攻击（FUA 同通道）
-        assert math.isclose(robin.current_energy, 4.0), "插入式攻击同触发（勘正②——去 insert 排除）"
+        assert math.isclose(robin.current_energy, 4.0), "插入式攻击同触发（修正②——去 insert 排除）"
 
 
 class TestUltimateOpus:
@@ -221,7 +199,7 @@ class TestUltimateOpus:
 
 class TestTechniqueOverture:
     def test_pre_battle_latch_and_wave_energy(self):
-        """秘技：进战 latch TECH_DRUNK_OVERTURE；转波回能 5（单挂——勘正⑧ 双挂已拆）."""
+        """秘技：进战 latch TECH_DRUNK_OVERTURE；转波回能 5（单挂——修正⑧ 双挂已拆）."""
         eng = _make(_compiled(pre_battle=True))
         robin = _robin(eng)
         assert "TECH_DRUNK_OVERTURE" in robin.modifiers
@@ -244,21 +222,21 @@ class TestEidolons:
         """E2：天赋回能 2+1=3（辅手命中 → 3；Robin 自普攻 20+3=23）."""
         eng = _make(_compiled(eidolon=2))
         robin = _robin(eng)
-        _cast(eng, "ally", "ally_basic")
+        cast(eng, "ally", "ally_basic")
         assert math.isclose(robin.current_energy, 3.0), "天赋 2 + E2 1"
-        _cast(eng, "1309", "130901")
+        cast(eng, "1309", "130901")
         assert math.isclose(robin.current_energy, 3.0 + 23.0)
 
     def test_e3_skill_lv12(self):
         """E3 战技+2 → lv12 实取 param(130902,1)=0.55（等级轨联动）."""
         eng = _make(_compiled(eidolon=3))
         robin = _robin(eng)
-        _cast(eng, "1309", "130902", target=robin)
+        cast(eng, "1309", "130902", target=robin)
         assert math.isclose(eng.pipeline.effective_stats(eng.state.actors["ally"])["dmg_bonus"]["all"],
                             0.55, rel_tol=1e-9), "lv12 档 0.55"
 
     def test_e4_ult_dispels_cc_all_allies(self):
-        """E4：终结技驱散双方全部控制类（无个数限制——勘正③）；普通 debuff 保留."""
+        """E4：终结技驱散双方全部控制类（无个数限制——修正③）；普通 debuff 保留."""
         eng = _make(_compiled(eidolon=4))
         robin, ally = _robin(eng), eng.state.actors["ally"]
         for st in (robin, ally):
@@ -273,33 +251,33 @@ class TestEidolons:
         _ult(eng)
         for st in (robin, ally):
             assert "FRZ" not in st.modifiers and "FRZ2" not in st.modifiers, (
-                "控制类全摘（$mod.kind == 'control'，勘正④）")
+                "控制类全摘（$mod.kind == 'control'，修正④）")
         assert "SHRED" in ally.modifiers, "非控制类 debuff 不误摘"
 
     def test_e5_basic_lv7_talent_lv12(self):
-        """E5：普攻+1 → lv7 实取 1.1（勘正⑥——非 lv10 表尾）；天赋+2 → 暴伤 0.23.
+        """E5：普攻+1 → lv7 实取 1.1（修正⑥——非 lv10 表尾）；天赋+2 → 暴伤 0.23.
         普攻期望 = 819.62496×1.1×0.5×1.0×0.9×1.0365."""
         eng = _make(_compiled(eidolon=5))
         robin, e1 = _robin(eng), eng.state.actors["e1"]
         assert math.isclose(eng.pipeline.effective_stats(robin)["crit_dmg"],
                             CD_LV12, rel_tol=1e-9), "天赋 lv12 光环 0.23"
         hp0 = e1.current_hp
-        _cast(eng, "1309", "130901")
+        cast(eng, "1309", "130901")
         expected = ATK_EFF * 1.1 * DEF_RES * 1.0 * UNBROKEN * CRIT_EXP_E5
         assert math.isclose(hp0 - e1.current_hp, expected, rel_tol=1e-9), (
             "lv7 档 1.1 + lv12 暴伤 0.73 期望暴击区 1.0365")
 
     def test_e6_full_linkage(self):
-        """E6 全联动（E3+E5 同激活）：战技 0.55 / 暴伤 0.73 / 普攻 lv7——E6 本体待收不误件."""
+        """E6 全联动（E3+E5 同激活）：战技 0.55 / 暴伤 0.73 / 普攻 lv7——E6 本体未实现不误件."""
         eng = _make(_compiled(eidolon=6))
         robin, e1 = _robin(eng), eng.state.actors["e1"]
-        _cast(eng, "1309", "130902", target=robin)
+        cast(eng, "1309", "130902", target=robin)
         assert math.isclose(eng.pipeline.effective_stats(eng.state.actors["ally"])["dmg_bonus"]["all"],
                             0.55, rel_tol=1e-9)
         assert math.isclose(eng.pipeline.effective_stats(robin)["crit_dmg"],
                             CD_LV12, rel_tol=1e-9)
         hp0 = e1.current_hp
-        _cast(eng, "1309", "130901")
+        cast(eng, "1309", "130901")
         expected = ATK_EFF * 1.1 * 1.55 * DEF_RES * 1.0 * UNBROKEN * CRIT_EXP_E5
         assert math.isclose(hp0 - e1.current_hp, expected, rel_tol=1e-9), (
             "增伤 0.55 并入 + lv7 倍率 + lv12 暴伤 三段联动")

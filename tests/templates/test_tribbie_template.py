@@ -5,11 +5,7 @@ import math
 
 import pytest
 
-from hsr_nous.sim.compile import compile_encounter
-from hsr_nous.sim.engine import CombatEngine
-from hsr_nous.sim.pipeline import MODE_EXPECTED
-from tests._template_materialize import TEST_TEMPLATE_ROOTS
-
+from tests._kit import compile_build, engine_from, stage, stats
 
 def _ally(actor_id: str, name: str, with_ult: bool = True):
     actions = [{"action_id": f"{actor_id}_basic", "name": "普攻", "action_type": "basic",
@@ -48,9 +44,7 @@ def engine_factory():
         "termination": {"mode": "fixed_av", "max_action_value": 800}}}
 
     def make(with_technique: bool = False):
-        eng = CombatEngine.from_compiled(
-            compile_encounter(build(with_technique), stage, template_roots=TEST_TEMPLATE_ROOTS),
-            mode=MODE_EXPECTED, initial_energy_ratio=1.0)
+        eng = engine_from(compile_build(build(with_technique), stage), initial_energy_ratio=1.0)
         eng.setup()
         return eng
     return make
