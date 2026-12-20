@@ -17,7 +17,7 @@ import pytest
 from hsr_nous.sim.compile import compile_encounter
 from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
-from tests.template_materialize import TEST_TEMPLATE_ROOTS
+from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
 TB_ATK = 601.524 * 1.18          # 白值 × (1+行迹 atk_pct 0.18) = 709.79832
 TB_DEF = 606.375 * 1.35          # 白值 × (1+行迹 def_pct 0.35) = 818.60625

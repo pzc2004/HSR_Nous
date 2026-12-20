@@ -20,7 +20,7 @@ from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED, MODE_ROLL
 from hsr_nous.sim.state import Modifier
 from hsr_nous.sim_schema.action import Action
-from tests.template_materialize import TEST_TEMPLATE_ROOTS
+from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
 ATK_EFF = 546.84 * 1.18               # 645.2712（行迹 atk_pct 0.18 同池）
 WIND = 1.224                          # 行迹风伤节点

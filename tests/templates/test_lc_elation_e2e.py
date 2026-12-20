@@ -19,7 +19,7 @@ import pytest
 from hsr_nous.sim.compile import compile_encounter
 from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
-from tests.template_materialize import TEST_TEMPLATE_ROOTS
+from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
 #: 光锥白值三围（生成器数值区照抄——验收只读不手改；loader 白值病修复后官方正确值）
 LC_BASE = {

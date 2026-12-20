@@ -99,7 +99,7 @@ from tests.crosscheck.test_crosscheck_optimizer import REL_TOL, optimizer_driver
 from tests.crosscheck.test_crosscheck_characters import (  # noqa: F401
     _POLICY, _cast, _dummy, _hit_amounts, _make_logged, _stage,
 )
-from tests.template_materialize import TEST_TEMPLATE_ROOTS
+from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
 # ---------------------------------------------------------------------------
 # 词条值（rulebook relic_affixes——driver RELIC_AFFIX_MAIN/SUB 同值镜像；对拍数值闸看守）

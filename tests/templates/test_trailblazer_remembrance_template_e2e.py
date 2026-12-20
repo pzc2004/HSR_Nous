@@ -20,7 +20,7 @@ from hsr_nous.sim.compile import compile_encounter
 from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.state import Modifier
-from tests.template_materialize import TEST_TEMPLATE_ROOTS
+from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
 TB_ATK = 543.312 * 1.14              # 619.37568（行迹 atk_pct 0.14 已入面板）
 MEM_ATK = 543.312                    # 迷迷继承忆主白值（无行迹）

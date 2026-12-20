@@ -20,7 +20,7 @@ from hsr_nous.sim.compile import compile_encounter
 from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.state import Modifier
-from tests.template_materialize import TEST_TEMPLATE_ROOTS
+from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
 CL_ATK = 737.352
 CL_EFF = CL_ATK * 1.28                        # 943.81056（B-TR② 行迹 atk 0.28 回填后面板）

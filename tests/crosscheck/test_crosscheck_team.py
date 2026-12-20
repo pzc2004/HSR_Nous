@@ -82,7 +82,7 @@ from tests.crosscheck.test_crosscheck_characters import (  # noqa: F401
     _make_logged, _stage,
 )
 from tests.crosscheck.test_crosscheck_equipment import _clean_knots  # noqa: F401
-from tests.template_materialize import TEST_TEMPLATE_ROOTS
+from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
 # ---------------------------------------------------------------------------
 # 口径常数（两侧钉死）

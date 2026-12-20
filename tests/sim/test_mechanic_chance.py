@@ -12,7 +12,7 @@ from hsr_nous.sim.compile import compile_encounter
 from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED, MODE_ROLL
 
-from tests.template_materialize import TEST_TEMPLATE_ROOTS
+from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
 _STAGE = {"stage": {"stage_id": "s", "enemies": [
     {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 50,

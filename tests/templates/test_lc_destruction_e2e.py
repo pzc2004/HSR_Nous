@@ -19,7 +19,7 @@ import pytest
 from hsr_nous.sim.compile import compile_encounter
 from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
-from tests.template_materialize import TEST_TEMPLATE_ROOTS
+from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
 # ---------------------------------------------------------------------------
 # 模子（手册光锥 e2e 模子扩展：四行动 + 可选队友/能量上限分例）

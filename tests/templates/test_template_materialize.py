@@ -3,7 +3,7 @@
 loader（`BuildCompiler._load_template`）的 roots 由调用方注入：测试用
 `TEST_TEMPLATE_ROOTS`（data/library 正典根优先于生成根），生产缺省
 RUNTIME_TEMPLATE_ROOTS（同构双根链，见 sim_schema/templates.py）。历史 copy 物化机制已退役
-（见 tests/template_materialize.py docstring），本文件钉死根注入语义，
+（见 tests/_template_materialize.py docstring），本文件钉死根注入语义，
 防"人工模板/生成器副本静默选边"复发（1303/1403/1408 曾双文件同存）。
 """
 from __future__ import annotations
@@ -12,7 +12,7 @@ import pytest
 
 from hsr_nous.sim.compile import compile_encounter
 from hsr_nous.sim.compile.build_compiler import BuildCompiler
-from tests.template_materialize import (
+from tests._template_materialize import (
     DATA_CHARS_DIR, FIXTURES_DIR, TEST_TEMPLATE_ROOTS, materialize_template)
 
 _TPL = 'actor_id: "{aid}"\nname: "{name}"\nbase_stats: {{atk: 1000}}\nactions: []\n'

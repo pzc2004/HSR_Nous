@@ -19,7 +19,7 @@ from hsr_nous.sim.compile import compile_encounter
 from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.state import Modifier
-from tests.template_materialize import TEST_TEMPLATE_ROOTS
+from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
 NA_ATK = 476.28
 NA_HP = 1164.24 * 1.28     # 1490.2272（行迹 hp_pct 0.28 回填——B-TR①）

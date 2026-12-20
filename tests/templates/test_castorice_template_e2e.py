@@ -26,7 +26,7 @@ from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.resources import ultimate_available
 from hsr_nous.sim_schema.action import Action
-from tests.template_materialize import TEST_TEMPLATE_ROOTS
+from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
 CAS_HP = 1629.936
 NW_HP = 34000.0                       # = 新蕊上限 ×100%（ult lv10 #3）

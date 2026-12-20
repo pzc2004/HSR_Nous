@@ -19,7 +19,7 @@ import pytest
 from hsr_nous.sim.compile import compile_encounter
 from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
-from tests.template_materialize import TEST_TEMPLATE_ROOTS
+from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
 GE_ATK = 543.312
 GE_DEF = 654.885 * 1.125   # 736.745625（行迹 def_pct 0.125 回填——B-TR①）

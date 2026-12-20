@@ -7,7 +7,7 @@ import random
 import pytest
 
 from hsr_nous.sim_schema.rulebook import get_rulebook
-from tests.scheduler_debug import preview
+from tests._scheduler_debug import preview
 
 
 def test_rulebook_loads_precompiled():

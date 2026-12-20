@@ -27,7 +27,7 @@ from hsr_nous.sim.compile import compile_encounter
 from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.state import Modifier
-from tests.template_materialize import TEST_TEMPLATE_ROOTS
+from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
 WELT_ATK = 620.928 * 1.0             # 620.928（行迹无 ATK 节点——B1 三族无攻击，2026-09-24 勘正双轨+多抄）
 Z = 0.5 * 0.9 * (1 + 0.05 * 0.5)      # 防御区×未击破×期望暴击区

@@ -21,7 +21,7 @@ import pytest
 from hsr_nous.sim.compile import compile_encounter
 from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
-from tests.template_materialize import TEST_TEMPLATE_ROOTS
+from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
 HK_ATK = 617.4 * 1.28      # 790.272（行迹 atk_pct 0.28 回填——B-TR①）
 HK_HP = 1340.64 * 1.18     # 1581.9552（行迹 hp_pct 0.18 回填——B-TR①）

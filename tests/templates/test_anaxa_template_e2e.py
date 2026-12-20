@@ -15,7 +15,7 @@ import pytest
 from hsr_nous.sim.compile import compile_encounter
 from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
-from tests.template_materialize import TEST_TEMPLATE_ROOTS
+from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
 ATK = 756.756
 CRIT = 1 + 0.17 * 1.9          # 单智识：期望暴击区 1.323（暴伤 0.5+行迹2 1.4）

@@ -20,7 +20,7 @@ import pytest
 from hsr_nous.sim.compile import compile_encounter
 from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
-from tests.template_materialize import TEST_TEMPLATE_ROOTS
+from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
 SW_ATK = 640.332 * 1.38    # 883.65816（行迹 atk_pct 0.28 + 旁注 0.10——B-TR①/B-SW①；2026-09-24 勘正双轨聚合 0.56→0.28，旁注读 EHR 0.18 档 1 档 +0.10，角色基础 EHR 为 0）
 Z = 0.5 * 0.9 * (1 + 0.05 * 0.5)

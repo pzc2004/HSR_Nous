@@ -19,7 +19,7 @@ from hsr_nous.sim.policy_api import ScriptedPolicy
 from hsr_nous.sim_schema.actor import Actor, StatBlock
 from hsr_nous.sim_schema.encounter import Encounter, TerminationConfig
 
-from tests.template_materialize import TEST_TEMPLATE_ROOTS
+from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
 
 # ---------------------------------------------------------------------------

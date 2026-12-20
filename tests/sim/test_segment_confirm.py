@@ -38,7 +38,7 @@ def _release_blocked_web_threads():
     yield
     release_all_sessions()
 
-from tests.template_materialize import TEST_TEMPLATE_ROOTS
+from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
 
 # ---------------------------------------------------------------------------

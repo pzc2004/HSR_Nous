@@ -133,7 +133,7 @@ from tests.crosscheck.test_crosscheck_elation import (  # noqa: F401
     _el, _fire_ult, _opt_silver_wolf, _opt_sparxie, _opt_tb, _opt_yaoguang,
     _pin_banger, _pin_pool_gain, _sw_cr, _tm_yaoguang,
 )
-from tests.template_materialize import TEST_TEMPLATE_ROOTS
+from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
 # ---------------------------------------------------------------------------
 # 口径常数（两侧钉死；fixture 终审值同单人波——三人场唯一变量=调色盘随池）

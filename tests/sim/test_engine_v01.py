@@ -18,7 +18,7 @@ from hsr_nous.sim.state import ActorState
 from hsr_nous.sim_schema.action import Action
 from hsr_nous.sim_schema.actor import Actor, StatBlock
 from hsr_nous.sim_schema.encounter import Encounter, TerminationConfig
-from tests.scheduler_debug import preview
+from tests._scheduler_debug import preview
 
 
 def _make_actor(actor_id, name, spd, actor_type="character", **stats):

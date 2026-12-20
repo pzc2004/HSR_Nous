@@ -18,7 +18,7 @@ from hsr_nous.sim.compile import compile_encounter
 from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.state import Modifier
-from tests.template_materialize import TEST_TEMPLATE_ROOTS
+from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
 ATK = 640.332
 DEF_Z, RES, UNB, CRIT, QDMG = 0.5, 1.0, 0.9, 1.025, 1.144

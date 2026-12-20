@@ -104,7 +104,7 @@ from tests.crosscheck.test_crosscheck_characters import (  # noqa: F401
     AC_ATK, HT_ATK, Z, _POLICY, _cast, _dummy, _hit_amounts, _inject, _make_logged,
     _stage,
 )
-from tests.template_materialize import TEST_TEMPLATE_ROOTS
+from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
 # ---------------------------------------------------------------------------
 # 口径常数（两侧钉死）

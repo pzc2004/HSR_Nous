@@ -25,7 +25,7 @@ import pytest
 from hsr_nous.sim.compile import compile_encounter
 from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
-from tests.template_materialize import TEST_TEMPLATE_ROOTS
+from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
 IL_ATK = 698.544
 IL_CR = 0.05 + 0.12                     # 0.17（行迹暴击——B-TR③ 回填）

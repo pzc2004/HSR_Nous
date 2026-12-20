@@ -5,7 +5,7 @@ import math
 
 from hsr_nous.sim.scheduler import DISTANCE, EXTRA_COUNTDOWN, Scheduler
 from hsr_nous.sim_schema.actor import Actor, StatBlock
-from tests.scheduler_debug import current_av
+from tests._scheduler_debug import current_av
 
 
 def _actor(aid, spd):

@@ -15,7 +15,7 @@ from hsr_nous.sim.compile.sugar import SugarError, desugar
 from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
 
-from tests.template_materialize import TEST_TEMPLATE_ROOTS
+from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
 
 # ---------------------------------------------------------------------------

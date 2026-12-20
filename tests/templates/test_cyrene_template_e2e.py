@@ -28,7 +28,7 @@ from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.policy_api import legal_action_set
 from hsr_nous.sim.state import Modifier
-from tests.template_materialize import TEST_TEMPLATE_ROOTS
+from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
 CYRENE_HP = 1397.088 * 1.1              # 1536.7968（行迹 hp_pct 0.1）
 CYRENE_HP_FULL = 1397.088 * 1.34        # 1872.09792（+德谬歌 24%——1141503 lv6 #1，忆灵槽勘正后）

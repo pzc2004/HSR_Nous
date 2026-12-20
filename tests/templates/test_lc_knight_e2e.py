@@ -21,7 +21,7 @@ from hsr_nous.sim.compile import compile_encounter
 from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.state import ShieldInstance
-from tests.template_materialize import TEST_TEMPLATE_ROOTS
+from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
 Z = 0.5 * 0.9 * 1.025          # 直伤链：防御区×未击破×期望暴击区（lv80 vs def 1000 假人）
 

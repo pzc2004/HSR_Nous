@@ -20,7 +20,7 @@ from hsr_nous.sim.compile import compile_encounter
 from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.state import Modifier
-from tests.template_materialize import TEST_TEMPLATE_ROOTS
+from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
 LC_ATK = 756.756 * 1.28   # 968.64768（行迹攻击+28%——B-TR③ 回填）
 Z = 0.5 * 0.9 * (1 + 0.05 * 0.5)

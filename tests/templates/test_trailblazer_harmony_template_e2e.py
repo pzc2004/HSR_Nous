@@ -17,7 +17,7 @@ import pytest
 from hsr_nous.sim.compile import compile_encounter
 from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
-from tests.template_materialize import TEST_TEMPLATE_ROOTS
+from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
 ATK = 446.292              # 开拓者白值（管线实值）
 DMG_IMG = 0.144            # 行迹虚数增伤聚合（0.032+0.048+0.064）

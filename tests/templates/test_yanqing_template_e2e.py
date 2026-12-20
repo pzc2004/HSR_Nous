@@ -21,7 +21,7 @@ from hsr_nous.sim.compile import compile_encounter
 from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.state import Modifier
-from tests.template_materialize import TEST_TEMPLATE_ROOTS
+from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
 YQ_ATK = 679.14
 YQ_EFF = YQ_ATK * 1.28                        # 869.2992（B-TR② 行迹 atk 0.28 回填后面板）

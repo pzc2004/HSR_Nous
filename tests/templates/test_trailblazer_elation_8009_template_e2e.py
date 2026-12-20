@@ -34,7 +34,7 @@ from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.policy_api import legal_action_set
 from hsr_nous.sim.state import Modifier
-from tests.template_materialize import TEST_TEMPLATE_ROOTS
+from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
 TB_ATK = 465.696 * 1.28                    # 行迹 atk_pct 0.28 后实战面板 = 596.09088
 Z = 0.5 * 0.9 * (1 + 0.32 * 0.633)         # 直伤链：防御区×未击破×期望暴击区（行迹后面板）

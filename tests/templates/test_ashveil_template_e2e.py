@@ -17,7 +17,7 @@ import pytest
 from hsr_nous.sim.compile import compile_encounter
 from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
-from tests.template_materialize import TEST_TEMPLATE_ROOTS
+from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
 ATK = 776.16                       # 白值（管线 calc_character_stats lv80）
 EFF_ATK = ATK * 1.1                # 行迹 atk_pct +0.1 → 853.776

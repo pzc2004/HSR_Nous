@@ -18,7 +18,7 @@ import pytest
 from hsr_nous.sim.compile import compile_encounter
 from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
-from tests.template_materialize import TEST_TEMPLATE_ROOTS
+from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
 ATK_W = 679.1400000000001          # 白值（管线实值）
 ATK0 = ATK_W * 1.18                # 行迹 atk_pct 0.18 后

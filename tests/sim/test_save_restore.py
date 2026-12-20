@@ -29,7 +29,7 @@ from hsr_nous.sim.pipeline import MODE_EXPECTED, MODE_ROLL
 from hsr_nous.sim.save_load import FIELD_CODECS, SAVE_VERSION
 from hsr_nous.sim.state import ActorState, BattleState, Modifier, ShieldInstance, StateConfig
 from hsr_nous.sim_schema.actor import Actor, StatBlock
-from tests.template_materialize import TEST_TEMPLATE_ROOTS
+from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
 N_STEPS = 30   # 存档点（原局先跑 N 步）
 M_STEPS = 20   # 续跑段（读档后续 M 步；对照组一口气 N+M 步）

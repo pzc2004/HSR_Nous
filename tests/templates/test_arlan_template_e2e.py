@@ -21,7 +21,7 @@ from hsr_nous.sim.compile import compile_encounter
 from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.state import Modifier
-from tests.template_materialize import TEST_TEMPLATE_ROOTS
+from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
 AR_ATK = 599.76 * 1.28     # 767.6928（行迹 atk_pct 0.28 回填——B-TR①）
 AR_HP = 1199.52 * 1.10     # 1319.472（行迹 hp_pct 0.10 回填——B-TR①）

@@ -2,7 +2,7 @@
 
 两字段曾是两局全等比对盲区——倒计时剩余动数/倒计时速度、on_speed_change 后的调度口径
 速度不进快照，同种子两局全等校验盖不住它们。句柄是 int，序列化转 str 键保持风格一致。
-（快照函数原在 sim/scheduler.py 上，生产零调用，已挪 tests/scheduler_debug.py）
+（快照函数原在 sim/scheduler.py 上，生产零调用，已挪 tests/_scheduler_debug.py）
 """
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ import math
 
 from hsr_nous.sim.scheduler import Scheduler
 from hsr_nous.sim_schema.actor import Actor, StatBlock
-from tests.scheduler_debug import snapshot
+from tests._scheduler_debug import snapshot
 
 
 def _actor(aid, spd, atype="ally"):

@@ -24,7 +24,7 @@ import pytest
 from hsr_nous.sim.compile import compile_encounter
 from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
-from tests.template_materialize import TEST_TEMPLATE_ROOTS
+from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
 JQ_ATK = 601.524
 Z_FIRE = 0.5 * 0.9 * 1.025 * 1.144   # 防御区×未击破×期望暴击×增伤池（行迹火 0.144——B-TR④）

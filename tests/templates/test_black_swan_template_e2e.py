@@ -18,7 +18,7 @@ from hsr_nous.sim.compile import compile_encounter
 from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.state import Modifier
-from tests.template_materialize import TEST_TEMPLATE_ROOTS
+from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
 BS_ATK = 659.736
 Z = 0.5 * 0.9   # 防御区 0.5 × 未击破 0.9（声明式 DoT 不暴击——期望暴击区 1.025 随迁移消灭）

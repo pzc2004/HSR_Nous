@@ -21,7 +21,7 @@ import pytest
 from hsr_nous.sim.compile import compile_encounter
 from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
-from tests.template_materialize import TEST_TEMPLATE_ROOTS
+from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
 TY_ATK = 529.2
 TY_EFF = TY_ATK * 1.28                        # 677.376（B-TR② 行迹 atk 0.28 回填后停云面板）

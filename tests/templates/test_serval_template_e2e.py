@@ -20,7 +20,7 @@ import pytest
 from hsr_nous.sim.compile import compile_encounter
 from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
-from tests.template_materialize import TEST_TEMPLATE_ROOTS
+from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
 SV_ATK = 652.68
 Z = 0.5 * 0.9 * (1 + 0.237 * 0.5)   # 暴击区 1.1185（行迹 crit_rate 0.187 回填——B-TR①）

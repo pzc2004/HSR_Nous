@@ -19,7 +19,7 @@ import pytest
 from hsr_nous.sim.compile import compile_encounter
 from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
-from tests.template_materialize import TEST_TEMPLATE_ROOTS
+from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
 BL_HP = 1319.472 * 1.28    # 1688.92416（行迹 hp_pct 0.28 回填——B-TR①）
 

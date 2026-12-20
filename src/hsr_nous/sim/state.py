@@ -299,7 +299,7 @@ class BattleState:
         """两局全等比对投影（回归钉专用）——**非全状态恢复**.
 
         收录结算相关战斗状态（数值 4 位小数取舍）；**不含** scheduler（距离树/
-        倒计时/冻结集——scheduler 侧投影见 tests/scheduler_debug.snapshot）、
+        倒计时/冻结集——scheduler 侧投影见 tests/_scheduler_debug.snapshot）、
         RNG 流位置与完整 modifier 字段（modifier 投影只有 Modifier.snapshot 的
         固定键集），也无 from_snapshot 对偶。真存档与恢复已落地——
         `CombatEngine.save_state`/`CombatEngine.load_state`（全精度、可 JSON 落盘、

@@ -18,7 +18,7 @@ import pytest
 from hsr_nous.sim.compile import compile_encounter
 from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
-from tests.template_materialize import TEST_TEMPLATE_ROOTS
+from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
 # 面板推导常数（手算锚）
 ATK = 717.948 * 1.38            # 行迹 0.18 + 1509103 光环 0.20

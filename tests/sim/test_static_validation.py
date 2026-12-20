@@ -8,7 +8,7 @@ from hsr_nous.sim.compile import compile_encounter
 from hsr_nous.sim.compile.build_compiler import BuildCompiler
 from hsr_nous.sim.compile.stage_compiler import StageCompiler
 
-from tests.template_materialize import TEST_TEMPLATE_ROOTS
+from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
 
 def _member(**kw):

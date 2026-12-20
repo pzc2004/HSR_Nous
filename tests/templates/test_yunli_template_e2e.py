@@ -25,7 +25,7 @@ from hsr_nous.sim.compile import compile_encounter
 from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.state import Modifier
-from tests.template_materialize import TEST_TEMPLATE_ROOTS
+from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
 YL_ATK = 679.14
 YL_ATK_E = YL_ATK * 1.28                      # 869.2992（行迹 atk_pct 0.28——B-TR④）

@@ -23,7 +23,7 @@ import pytest
 from hsr_nous.sim.compile import compile_encounter
 from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
-from tests.template_materialize import TEST_TEMPLATE_ROOTS
+from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
 LS_ATK = 679.14
 LS_ATK_E = LS_ATK * (1 + 0.10 + 0.09325)   # 810.3838（行迹 atk_pct 0.10+朱殷焚心转化——B-TR④）

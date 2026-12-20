@@ -20,7 +20,7 @@ from hsr_nous.sim.compile import compile_encounter
 from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.state import Modifier
-from tests.template_materialize import TEST_TEMPLATE_ROOTS
+from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
 # ---- 手算口径常数（全部可由上文推导链复算） --------------------------------
 ATK = 620.928 * 1.18                      # 白值 × (1+行迹 atk_pct 0.18)

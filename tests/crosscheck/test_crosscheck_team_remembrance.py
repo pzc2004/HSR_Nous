@@ -156,7 +156,7 @@ from tests.crosscheck.test_crosscheck_optimizer import REL_TOL, optimizer_driver
 from tests.crosscheck.test_crosscheck_characters import (  # noqa: F401
     _POLICY, _cast, _dummy, _hit_amounts, _inject, _make_logged, _stage,
 )
-from tests.template_materialize import TEST_TEMPLATE_ROOTS
+from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
 # ---------------------------------------------------------------------------
 # 口径常数（两侧钉死；fixture 终审值，行迹平铺按模板 trace_stat_effects 并入）

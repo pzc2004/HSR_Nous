@@ -14,7 +14,7 @@ from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.structured_log import StructuredLogger
 
-from tests.template_materialize import TEST_TEMPLATE_ROOTS
+from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
 _BUILD = {"build": {"team": [{
     "character_template": "inline", "actor_id": "hero", "name": "英雄", "level": 80,

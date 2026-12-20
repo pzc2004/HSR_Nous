@@ -25,7 +25,7 @@ import pytest
 from hsr_nous.sim.compile import compile_encounter
 from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
-from tests.template_materialize import TEST_TEMPLATE_ROOTS
+from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
 ATK = 776.16 * 1.28          # 有效攻击 993.4848（白值 × (1+行迹 28%)）
 DEF_EFF = 460.845 * 1.125    # 有效防御 518.450625

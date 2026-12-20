@@ -19,7 +19,7 @@ from hsr_nous.sim.enemy_ai import config_ai_dynamic_value
 from hsr_nous.sim.pipeline import MODE_ROLL
 from hsr_nous.sim_schema.expression import parse
 from tests._builders import basic_action, engine_vs_dummy
-from tests.template_materialize import TEST_TEMPLATE_ROOTS
+from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
 SEED = 42
 # 绑定点的期望采样值：MODE_ROLL 下首段直伤暴击判定先消耗主流一次，after_being_hit

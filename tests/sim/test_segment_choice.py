@@ -24,7 +24,7 @@ from hsr_nous.sim_schema.encounter import Encounter, TerminationConfig
 
 from tests._web_pending import (release_all_sessions, session_signal,
                                 tracked_app, wait_pending)
-from tests.template_materialize import TEST_TEMPLATE_ROOTS
+from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
 
 def create_app(*args, **kwargs):

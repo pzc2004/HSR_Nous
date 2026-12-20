@@ -22,7 +22,7 @@ import pytest
 from hsr_nous.sim.compile import compile_encounter
 from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
-from tests.template_materialize import TEST_TEMPLATE_ROOTS
+from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
 ASTA_ATK = 511.56
 Z = 0.5 * 0.9 * (1 + 0.117 * 0.5)   # 自身暴击区 1.0585（行迹 crit_rate 0.067 回填——B-TR①）

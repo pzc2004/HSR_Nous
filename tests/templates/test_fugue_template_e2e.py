@@ -16,7 +16,7 @@ import pytest
 from hsr_nous.sim.compile import compile_encounter
 from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
-from tests.template_materialize import TEST_TEMPLATE_ROOTS
+from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
 SB_BASE = 3767.5533 / 10           # 超击破基数系数
 BREAK_DMG_BASE = 3767.5533 * 2.0 * 3.0   # 火击破基数（scaling×(0.5+max_tough/40)）

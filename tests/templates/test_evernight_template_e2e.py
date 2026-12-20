@@ -24,7 +24,7 @@ from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
 from hsr_nous.sim.state import Modifier
 from hsr_nous.sim_schema.action import Action
-from tests.template_materialize import TEST_TEMPLATE_ROOTS
+from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
 EVN_HP = 1319.472 * 1.18             # 1556.97696（行迹 hp_pct 0.18）
 EVEY_HP = EVN_HP * 0.5               # 778.48848（141304 #5 max_hp_ratio）

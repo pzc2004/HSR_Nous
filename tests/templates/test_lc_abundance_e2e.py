@@ -18,7 +18,7 @@ import pytest
 from hsr_nous.sim.compile import compile_encounter
 from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
-from tests.template_materialize import TEST_TEMPLATE_ROOTS
+from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
 Z = 0.5 * 0.9 * 1.025            # 直伤链：防御区×未击破×期望暴击区
 BASE_DMG = 1000 * Z              # 461.25

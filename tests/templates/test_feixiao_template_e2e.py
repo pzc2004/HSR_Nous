@@ -19,7 +19,7 @@ import pytest
 from hsr_nous.sim.compile import compile_encounter
 from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED
-from tests.template_materialize import TEST_TEMPLATE_ROOTS
+from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
 FX_ATK = 601.524
 FX_ATK_E = FX_ATK * 1.28              # 769.95072（行迹 atk_pct 0.28——B-TR④）

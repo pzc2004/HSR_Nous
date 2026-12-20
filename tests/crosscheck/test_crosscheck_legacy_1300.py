@@ -344,7 +344,7 @@ from tests.crosscheck.test_crosscheck_optimizer import REL_TOL, optimizer_driver
 from tests.crosscheck.test_crosscheck_characters import (  # noqa: F401
     _POLICY, _cast, _dummy, _hit_amounts, _inject, _make_logged, _stage,
 )
-from tests.template_materialize import TEST_TEMPLATE_ROOTS
+from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
 # ---------------------------------------------------------------------------
 # 我方侧引擎件（前几波同模——本文件自足，不跨 test 文件 import 波次件）

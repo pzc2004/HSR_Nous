@@ -16,7 +16,7 @@ import pytest
 from hsr_nous.sim.compile import compile_encounter
 from hsr_nous.sim.engine import CombatEngine
 from hsr_nous.sim.pipeline import MODE_EXPECTED, MODE_ROLL
-from tests.template_materialize import TEST_TEMPLATE_ROOTS
+from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
 ATK = 599.76
 CRIT_ZONE = 1 + 0.117 * 0.5          # 1.0585（行迹 crit_rate +0.067 已并入面板）
