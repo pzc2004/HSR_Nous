@@ -120,6 +120,26 @@ def get_battle_target_param(battle_target_id: int, *, tbgd_dir: Optional[str] = 
     return _battle_target_map(tbgd_dir).get(int(battle_target_id))
 
 
+@lru_cache(maxsize=4)
+def _body_part_index(tbgd_dir: Optional[str] = None) -> Dict[int, List[Dict[str, Any]]]:
+    """部位 ID → 声明该 PartEntityN_MonsterID 的主体 custom_values（一次全扫建索引）.
+
+    旧实现每个 enemy_id 缺直接键时都全扫 632 模板（实测冷跑 1.61s/个）；建一次
+    索引后查表 O(1)。**每个候选只登记一次**（同候选多个 PartEntity 键指向同一部位
+    ID 时不重复入列）——与旧 `any(...)` 逐候选 append 的口径一致，否则「唯一匹配」
+    判定会被自身重复项破坏成多匹配。
+    """
+    index: Dict[int, List[Dict[str, Any]]] = {}
+    for candidate in list_monster_ids(tbgd_dir=tbgd_dir):
+        values = get_enemy_ability_sources(candidate, tbgd_dir=tbgd_dir).get("custom_values") or {}
+        hits = {int(value) for key, value in values.items()
+                if str(key).startswith("PartEntity") and str(key).endswith("_MonsterID")
+                and _is_int_like(value)}
+        for target in hits:
+            index.setdefault(target, []).append(values)
+    return index
+
+
 @lru_cache(maxsize=32)
 def get_body_part_values(enemy_id: str, *, tbgd_dir: Optional[str] = None) -> Dict[str, Any]:
     """主体及部位变体共享的 PartEntityN_MonsterID 配置；由部位 ID 反查所属主体."""
@@ -127,13 +147,7 @@ def get_body_part_values(enemy_id: str, *, tbgd_dir: Optional[str] = None) -> Di
     if any(str(key).startswith("PartEntity") and str(key).endswith("_MonsterID")
            for key in direct):
         return direct
-    matches = []
-    for candidate in list_monster_ids(tbgd_dir=tbgd_dir):
-        values = get_enemy_ability_sources(candidate, tbgd_dir=tbgd_dir).get("custom_values") or {}
-        if any(str(key).startswith("PartEntity") and str(key).endswith("_MonsterID")
-               and _is_int_like(value) and int(value) == int(enemy_id)
-               for key, value in values.items()):
-            matches.append(values)
+    matches = _body_part_index(tbgd_dir).get(int(enemy_id), [])
     return matches[0] if len(matches) == 1 else {}
 
 

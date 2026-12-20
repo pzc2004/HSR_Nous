@@ -197,7 +197,7 @@ class TestUltimateAndRainclouds:
             f"乌云乌云快走开 = tally {tally_pre:.2f}×20%×乘区：手算 {expected_auto:.2f} vs {auto_dmg:.2f}")
         assert math.isclose(hya.resources["hyacine_cumulative_heal"], tally_pre * 0.5), (
             "施放后清空 tally 的 50%（忆灵侧 set_resource 跨 actor 写风堇账）")
-        # 额外回合施放（非插入档）：tally 减半后再缩放，本动增伤仍在（回合末才走字）
+        # 额外回合施放（自身回合）：tally 减半后再缩放，本动增伤仍在（施放后才 -1）
         dmg1 = eng.state.total_damage
         rec = eng.step()
         assert rec["actor_id"] == "1409_ika" and rec["kind"] == "normal_extra", (
@@ -207,6 +207,19 @@ class TestUltimateAndRainclouds:
         assert math.isclose(extra_dmg, expected_extra, rel_tol=1e-6)
         assert math.isclose(hya.resources["hyacine_cumulative_heal"], tally_pre * 0.25)
         assert math.isclose(e1.toughness, 9999.0 - 20.0), "额外回合档再削 10（每次施放各削）"
+
+    def test_ika_cast_ticks_own_buffs_on_both_paths(self, compiled):
+        """1140903 末句：小伊卡每次施放后两个持续效果各 -1（施放触发，不依赖回合末锚）."""
+        eng = _make(compiled)
+        self._ult_with_tally(eng)                      # 战技 + 开大：自动施放一次
+        ika = _ika(eng)
+        assert ika.modifiers["IKA_HEAL_STACKS"].duration == 1, "自动施放后 -1"
+        assert ika.modifiers["IKA_DMG_BOOST"].duration == 1
+
+        rec = eng.step()                               # 小伊卡自身额外回合施放
+        assert rec["actor_id"] == "1409_ika" and rec["kind"] == "normal_extra"
+        assert "IKA_HEAL_STACKS" not in ika.modifiers, "自身额外回合施放后 -1 → 到期摘除"
+        assert "IKA_DMG_BOOST" not in ika.modifiers
 
     def test_tally_survives_ika_dismiss_and_resummon(self, compiled):
         """tally 跨重召保留（官方"本场累计"——账挂风堇，忆灵离场布场重置不清账）."""

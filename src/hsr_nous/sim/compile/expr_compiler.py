@@ -35,5 +35,10 @@ class ExprCompiler:
         rng: Any = None,
         functions: Optional[Mapping[str, Any]] = None,
     ) -> Any:
-        """纯函数求值：context 注入命名空间，rng 决定 chance/random."""
-        return evaluate(prepared, context=context, rng=rng, functions=functions).value
+        """纯函数求值：context 注入命名空间，rng 决定 chance/random.
+
+        固定走 trace=False 快路径：调用方只要值、没人读节点值树（求值序/短路/rng 消耗序
+        与 trace 路径一致，仅不建树）——本入口是 hook 条件/数值的热路径，建树纯是浪费。
+        """
+        return evaluate(prepared, context=context, rng=rng, functions=functions,
+                        trace=False).value

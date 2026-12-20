@@ -27,6 +27,9 @@ DISTANCE = float(get_rulebook().constants["action_distance"])
 # 额外回合类型
 EXTRA_NORMAL = "normal_extra"  # 吃回合事件（与普通回合 kind="normal" 区分，发射 on_extra_turn）
 EXTRA_COUNTDOWN = "countdown"  # 不广播，自身回合点存在
+#: 「本回合不会结束」战技类额外回合（grant_extra_turn 的 after_action 模式）：排在 insert
+#: 队列之后、行动条之前；buff 同样不走字——mechanics 03 §3.4
+EXTRA_AFTER_ACTION = "after_action_extra"
 
 
 class Scheduler:
@@ -39,6 +42,7 @@ class Scheduler:
         self._tie_of: Dict[int, int] = {}   # 实体句柄 → 稳定 tie_break（我方先于敌方、编队位小者先）
         self._frozen: set[int] = set()       # banish/冻结：键保留，pop 时略过
         self._extra_queue: List[Tuple[int, str]] = []  # (实体句柄, 额外回合类型) FIFO
+        self._after_action_queue: List[Tuple[int, str]] = []  # after_action 额外回合 FIFO（排在上一队列之后）
         self._countdown: Dict[int, Dict[str, float]] = {}  # 倒计时回合状态（句柄 → {left, spd}）
         # 波次重置豁免集（21_elation.md §21.4 阿哈时刻「转面不重跑」族——倒计时之外的
         # 第二类跨波续跑实体；句柄注册后 reset_action_gauge(except_countdown=True) 同豁免）
@@ -117,8 +121,12 @@ class Scheduler:
     # ------------------------------------------------------------------
 
     def grant_extra_turn(self, actor_id: str, kind: str = EXTRA_NORMAL) -> None:
-        """授予额外回合（FIFO 队首执行；倒计时类不广播但自身回合点存在）."""
-        self._extra_queue.append((self._handles[actor_id], kind))
+        """授予额外回合（FIFO 队首执行；倒计时类不广播但自身回合点存在）.
+
+        `kind=EXTRA_AFTER_ACTION` 入 after_action 队列：排在 insert 队列之后、行动条之前。
+        """
+        queue = self._after_action_queue if kind == EXTRA_AFTER_ACTION else self._extra_queue
+        queue.append((self._handles[actor_id], kind))
 
     def grant_countdown(self, actor_id: str, n: int, spd: float, initial_ratio: float = 1.0) -> None:
         """倒计时回合（白厄变身族）：按**固定速度占 AV 流逝**，排入行动条不走即时队列.
@@ -135,15 +143,23 @@ class Scheduler:
         self._remaining[handle] = DISTANCE * min(max(initial_ratio, 0.0), 1.0)
         self._reschedule(self._actors[handle], self._eta(handle))
 
+    def _extra_queues(self) -> Tuple[List[Tuple[int, str]], ...]:
+        """待执行额外回合队列，按优先序（单一顺序来源）：insert 在前、after_action 在后.
+
+        `next_actor` 与 `preview` 同读本序——两处各写一份顺序会漂移（mechanics 03 §3.4）。
+        """
+        return (self._extra_queue, self._after_action_queue)
+
     def next_actor(self) -> Tuple[Actor, str, float]:
         """取下一行动者，返回 (actor, 回合类型, now).
 
         额外回合队列优先于正常行动条（额外回合优先级高于普通回合，mechanics 03）。
-        回合类型："normal"（正常回合）/ EXTRA_NORMAL / EXTRA_COUNTDOWN。
+        回合类型："normal"（正常回合）/ EXTRA_NORMAL / EXTRA_AFTER_ACTION / EXTRA_COUNTDOWN。
         """
-        if self._extra_queue:
-            handle, kind = self._extra_queue.pop(0)
-            return self._actors[handle], kind, self.clock
+        for queue in self._extra_queues():
+            if queue:
+                handle, kind = queue.pop(0)
+                return self._actors[handle], kind, self.clock
 
         while True:
             time, _tie, handle = self._tree.pop_min()
@@ -182,7 +198,7 @@ class Scheduler:
         """
         items: List[Tuple[Actor, str, float]] = [
             (self._actors[h], kind, self.clock)
-            for h, kind in self._extra_queue if h not in self._frozen
+            for queue in self._extra_queues() for h, kind in queue if h not in self._frozen
         ]
         rest = [
             (self._actors[h], EXTRA_COUNTDOWN if h in self._countdown else "normal", self._eta(h))

@@ -476,7 +476,7 @@ class TestCompletenessGate:
                                      template_roots=TEST_TEMPLATE_ROOTS)
         eng = CombatEngine.from_compiled(compiled, mode=MODE_ROLL, seed=42)
         _steps(eng, 5)
-        saved = {"_tie_of", "_frozen", "_extra_queue", "_countdown",
+        saved = {"_tie_of", "_frozen", "_extra_queue", "_after_action_queue", "_countdown",
                  "_wave_reset_exempt", "_remaining", "_spd_now", "clock"}
         derived = {"_tree", "_actors", "_handles"}  # 恢复时从存档逐句柄 insert 派生
         unknown = set(vars(eng.scheduler)) - saved - derived
@@ -497,11 +497,15 @@ class TestCompletenessGate:
         assert not unknown, f"管线新字段未二分：{sorted(unknown)}"
 
     def test_hooks_attrs_partitioned(self):
-        """HookRuntime 字段二分闸：累积队列存档（按编译钩编号），引擎门面豁免."""
+        """HookRuntime 字段二分闸：累积队列存档（按编译钩编号），引擎门面与瞬态记忆豁免.
+
+        `_hook_fn_memo` 是宿主函数表单条目记忆（键=对象身份）：不存档、不随深拷贝；
+        读档后状态与载荷都是新对象，旧条目不可能被命中，残留也只是多持一个引用。
+        """
         compiled = compile_encounter(_acc_build(), _acc_stage(),
                                      template_roots=TEST_TEMPLATE_ROOTS)
         eng = CombatEngine.from_compiled(compiled, mode=MODE_ROLL, seed=11)
-        unknown = set(vars(eng._hooks)) - {"_engine", "_acc_queues"}
+        unknown = set(vars(eng._hooks)) - {"_engine", "_acc_queues", "_hook_fn_memo"}
         assert not unknown, f"HookRuntime 新字段未二分：{sorted(unknown)}"
 
     def test_save_is_json_serializable(self):

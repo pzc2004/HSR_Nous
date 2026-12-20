@@ -29,7 +29,7 @@ _STAGE_KEYS = frozenset({
 _ENEMY_KEYS = frozenset({
     "enemy_template", "actor_id", "name", "level", "hp", "atk", "def", "spd",
     "max_toughness", "max_special_sp", "toughness_bars", "taunt", "weakness", "resistance", "policy", "groups",
-    "initial_special_sp",
+    "initial_special_sp", "rank",
 })
 
 #: 敌人序列/冷却策略合法键（v1 不开放其他 AI 字段）
@@ -150,6 +150,14 @@ def _apply_level_overrides(stage: Dict[str, Any], overrides: Any) -> None:
             spec["level"] = overrides[enemy_id]
 
 
+def _enemy_rank(value: Any, *, where: str) -> str:
+    """敌方档位（Actor.rank）：空 = 未标注（回落 actor_type 推导）；非空须在 MONSTER_RANK_VALUES 词表内."""
+    rank = str(value or "")
+    if rank and rank not in MONSTER_RANK_VALUES:
+        raise ValueError(f"{where} 的 rank 非法：{rank!r}（合法：{sorted(MONSTER_RANK_VALUES)}）")
+    return rank
+
+
 def _parse_enemy_policy(value: Any, *, where: str) -> Optional[CompiledEnemyPolicy]:
     """模板 policy 块 → CompiledEnemyPolicy；空序列不做表序兜底."""
     if value is None:
@@ -266,6 +274,9 @@ class StageCompiler:
                 stats=stats,
                 initial_special_sp=float(tpl.get("initial_special_sp", 0.0)),
                 groups=list(tpl.get("groups") or []),
+                # rank 引用侧可覆盖（同 name/actor_id 口径）；缺省取模板（生成器写 monster.json rank）
+                rank=_enemy_rank(spec.get("rank") or tpl.get("rank"),
+                                 where=f"enemy {spec.get('actor_id') or spec['enemy_template']!r} rank"),
             )
             capabilities = tpl.get("capabilities") or {}
             _check_keys(capabilities, _SUMMON_CAPABILITY_KEYS,
@@ -313,6 +324,7 @@ class StageCompiler:
             stats=stats,
             initial_special_sp=float(spec.get("initial_special_sp", 0.0)),
             groups=list(spec.get("groups") or []),
+            rank=_enemy_rank(spec.get("rank"), where=f"inline enemy {spec.get('actor_id')!r}"),
         )
         policy = _parse_enemy_policy(spec.get("policy"), where=f"{e_desc} policy")
         return actor, [], policy, [], [], {}

@@ -8,21 +8,22 @@ CompiledHook 订阅进事件总线、hook 条件/数值的白名单表达式求�
 """
 from __future__ import annotations
 
+import copy
 import json
 import math
 import re
 import types
 from dataclasses import replace
-from typing import TYPE_CHECKING, Any, Dict, List, Optional
+from typing import TYPE_CHECKING, Any, Callable, Dict, List, Mapping, Optional, Tuple
 
 from hsr_nous.sim.frame import ExecutionFrame
 from hsr_nous.sim.pipeline import MODE_ROLL
-from hsr_nous.sim.scheduler import DISTANCE, EXTRA_NORMAL
+from hsr_nous.sim.scheduler import DISTANCE, EXTRA_AFTER_ACTION, EXTRA_NORMAL
 from hsr_nous.sim.state import MOON_COCOON_ID, ActorState
 from hsr_nous.sim_schema.action import DOT_KIND_ELEMENTS, ELEMENTS, Action
 from hsr_nous.sim_schema.actor import Actor, StatBlock
 from hsr_nous.sim_schema.config_ai import MONSTER_RANK_VALUES
-from hsr_nous.sim_schema.effect_types import HOOK_TARGET_SELECTORS
+from hsr_nous.sim_schema.effect_types import EXTRA_TURN_QUEUE_MODES, HOOK_TARGET_SELECTORS
 from hsr_nous.sim_schema.expression import ExpressionError
 
 if TYPE_CHECKING:
@@ -38,6 +39,41 @@ def _scoped_roll_key(key: Any, payload: Dict[str, Any]) -> str:
         return f"{name}@loop:{'.'.join(str(i) for i in path)}"
     index = payload.get("loop_index")
     return f"{name}@loop:{index}" if index is not None else name
+
+
+class _LazyHookTable(Mapping[str, Any]):
+    """宿主函数表的惰性只读视图：首次读取才构建（与 `_HookSelfNS` 面板键同款按需）.
+
+    实测六到八成的索取最终没读表（表达式不调宿主函数），急切构建纯是浪费；闭包全是
+    调用时读活对象，何时建不影响结果。
+    """
+
+    __slots__ = ("_build", "_table")
+
+    def __init__(self, build: Callable[[], Dict[str, Any]]) -> None:
+        self._build = build
+        self._table: Optional[Dict[str, Any]] = None
+
+    def _resolve(self) -> Dict[str, Any]:
+        table = self._table
+        if table is None:
+            table = self._table = self._build()
+        return table
+
+    def __getitem__(self, key: str) -> Any:
+        return self._resolve()[key]
+
+    def __iter__(self):
+        return iter(self._resolve())
+
+    def __len__(self) -> int:
+        return len(self._resolve())
+
+    def items(self):
+        return self._resolve().items()
+
+    def __bool__(self) -> bool:
+        return True   # 恒真：真值判断（如 `functions or {}`）不得触发构建——不读不建
 
 
 class _HookSelfNS:
@@ -115,6 +151,25 @@ class HookRuntime:
         # 累积队列（§23.9）：id(CompiledHook) → [payload 快照...]——挂在实例上随引擎深拷贝
         # （检查点语义：back/goto 恢复的是检查点时刻的未消费队列；放共享 _cell 会串账）
         self._acc_queues: Dict[int, list] = {}
+        # 宿主函数表单条目记忆（见 _hook_functions）：上一次构建的 (st, payload, 域, 只读函数表)。
+        # 首项用 engine 占位——它永远不是 ActorState，空记忆不会误命中。
+        self._hook_fn_memo: Tuple[Any, Any, bool, Mapping[str, Any]] = (
+            engine, None, False, types.MappingProxyType({}))
+
+    def __deepcopy__(self, memo: Dict[int, Any]) -> "HookRuntime":
+        """深拷贝（debug 检查点）不带函数表记忆。
+
+        记忆里的闭包绑着本引擎与本 st/payload：拷过去后新引擎的 st 恰好是它的深拷贝，
+        `is` 判定会命中、拿到绑旧引擎的闭包。丢掉最省事。
+        """
+        clone = self.__class__.__new__(self.__class__)
+        memo[id(self)] = clone
+        for name, value in self.__dict__.items():
+            if name == "_hook_fn_memo":   # 记忆整体丢弃（闭包绑本引擎，拷过去会误命中），不拷
+                continue
+            setattr(clone, name, copy.deepcopy(value, memo))
+        clone._hook_fn_memo = (clone._engine, None, False, types.MappingProxyType({}))
+        return clone
 
     def _subscribe_compiled_hooks(self) -> None:
         by_event: Dict[str, list] = {}
@@ -364,7 +419,26 @@ class HookRuntime:
             spec, owner, event_payload, allow_sample=False)))
 
     def _hook_functions(self, st: ActorState, payload: Optional[Dict[str, Any]] = None,
-                        *, _roll_readonly: bool = False) -> Dict[str, Any]:
+                        *, _roll_readonly: bool = False) -> Mapping[str, Any]:
+        """宿主函数表（带单条目记忆；构建体见 `_build_hook_functions`）.
+
+        同一 (st, payload, 域) 在一次 hook 执行链上会被连续索取多次（target_filter /
+        condition / amount 各求值一次）。函数表里全是调用时读活对象的闭包、构建期零求值，
+        故复用与重建等价。**只记一条**：实测（demo_白厄队 400 回合）命中几乎全来自紧邻
+        重复——单条即命中约四成，128 条 LRU 才多出几个百分点，而多留的闭包会抬高分代 GC
+        成本、128 条 LRU 反而慢约三成，单条快约一成。按 `is` 比身份，不靠 id。
+        返回的是惰性只读视图（`_LazyHookTable`）：首次读到才构建，不花拷贝钱；想改它的
+        调用方当场报 TypeError、伤不到记忆——现有两处要改表的调用方本就先 `dict()` 拷贝。"""
+        last_st, last_payload, last_readonly, last_table = self._hook_fn_memo
+        if last_st is st and last_payload is payload and last_readonly == _roll_readonly:
+            return last_table
+        table = _LazyHookTable(
+            lambda: self._build_hook_functions(st, payload, _roll_readonly=_roll_readonly))
+        self._hook_fn_memo = (st, payload, _roll_readonly, table)
+        return table
+
+    def _build_hook_functions(self, st: ActorState, payload: Optional[Dict[str, Any]] = None,
+                              *, _roll_readonly: bool = False) -> Dict[str, Any]:
         """hook 表达式可用的宿主函数实现（stacks/enemies_alive：§22.4 登记，缺省 0 钉死）.
 
         `_roll_readonly`：condition（快照）域为 True——roll 只读已绑定、禁止采样；
@@ -2670,8 +2744,17 @@ class HookRuntime:
     def _h_grant_extra_turn(self, st, eff, payload, updates):
         # target 同其他 hook effect 走统一解析（曾恒授 hook 携带者——1313 拉目标
         # 变拉自己的雷）；缺省 self = 再现/青雀族原行为不变
+        # queue_mode（词表 sim_schema/effect_types.py；编译期已闸）：insert（缺省）=
+        # 第 2 层额外回合队列；after_action =「本回合不会结束」战技类，排在 insert 之后；
+        # 两者都不消耗 buff 回合
+        mode = str(eff.get("queue_mode", "insert"))
+        if mode not in EXTRA_TURN_QUEUE_MODES:
+            raise ValueError(
+                f"grant_extra_turn 的 queue_mode 非法：{mode!r}"
+                f"（合法：{list(EXTRA_TURN_QUEUE_MODES)}）")
+        kind = EXTRA_AFTER_ACTION if mode == "after_action" else EXTRA_NORMAL
         for t2 in self._hook_target_states(eff.get("target", "self"), st, payload):
-            self._engine.scheduler.grant_extra_turn(t2.actor.actor_id, EXTRA_NORMAL)
+            self._engine.scheduler.grant_extra_turn(t2.actor.actor_id, kind)
 
 
     def _h_immediate_action(self, st, eff, payload, updates):

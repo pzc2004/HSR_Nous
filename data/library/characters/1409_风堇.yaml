@@ -580,10 +580,10 @@ summons:
               max_stack: 3
               stack_mode: "refresh"
               duration: 2
-              # 1140903 末句"小伊卡施放技能后其所有持续效果 -1 回合"双通道：
-              # 额外回合施放（非插入）= owner_turn_end 锚在小伊卡回合末走字（结算序在
-              # 该回合忆灵技伤害之后——on_action 锚会在 _execute_action 内先于 hook 伤害
-              # 走字，本回合增伤被提前吃掉，故不用）；插入式自动施放 = 下方补 tick hook
+              # 1140903 末句"小伊卡施放技能后其所有持续效果 -1 回合"= 施放触发单通道
+              # （下方 adjust_duration hook；自动施放与自身额外回合施放同走，声明序在
+              # 结算 hook 之后=先伤害后走字）。不依赖回合末 owner_turn_end 锚——小伊卡
+              # 只走 insert 额外回合（av: false），该锚不走字（03_actor §3.5）
               dispellable: False
           - effect_type: "apply_modifier"
             target: "self"
@@ -621,11 +621,11 @@ summons:
             resource_id: "hyacine_cumulative_heal"
             amount: "resource_of('1409', 'hyacine_cumulative_heal') * param(1140901, 2)"
 
-      # 1140903 末句补：插入式施放（雨过天晴自动施放）不走回合、owner_turn_end 锚不覆盖——
-      # 插入档持续效果 -1 由本 hook 补齐（声明序在结算 hook 之后=先伤害后走字；
-      # 非插入档由小伊卡回合末锚走字承担，两通道按 $event.insert 互斥不重叠）
+      # 1140903 末句：施放即 -1（自动施放与自身额外回合施放同走本 hook；声明序在结算
+      # hook 之后=先伤害后走字）。不再按 $event.insert 分流——insert 额外回合不走回合末
+      # 锚（03_actor §3.5），原先靠该锚承担的那一档改由本 hook 统一触发
       - event: "on_action"
-        condition: "$event.actor == '1409_ika' && $event.action_id == '1140901' && $event.insert"
+        condition: "$event.actor == '1409_ika' && $event.action_id == '1140901'"
         effects:
           - effect_type: "adjust_duration"
             modifier_id: "IKA_HEAL_STACKS"

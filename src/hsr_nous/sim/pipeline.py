@@ -58,6 +58,60 @@ def _scoped_override_equal(left: float, right: float) -> bool:
     return math.fabs(left - right) <= _SCOPED_OVERRIDE_EPS
 
 
+class _ScopedAggregate:
+    """scoped 聚合单源：三模式（sum / multiply_complement / override）的初值、折叠与合并.
+
+    三个消费点共用：`_scoped_boost` 折原始命中值、`_SettleCtx._scoped_total` 折各
+    携带者的已聚合值、`_merge_scoped` 与面板值合并。旧三处各写一份三模式分支，
+    漂移风险——初值/冲突判定/合并口径收在此处。
+
+    **两个折叠层级口径不同**：命中值折原值（complement 取 1-v 后连乘），携带者值
+    折的已是 ∏(1-v) 结果（complement 直接连乘），不可混用——故分 add_hit/add_group。
+    """
+
+    MODES = ("sum", "multiply_complement", "override")
+
+    def __init__(self, aggregate: str) -> None:
+        if aggregate not in self.MODES:
+            raise ValueError(f"未知 scoped 聚合方式：{aggregate!r}")
+        self.mode = aggregate
+        self.total: Optional[float] = (None if aggregate == "override"
+                                       else 1.0 if aggregate == "multiply_complement" else 0.0)
+
+    def _set_override(self, value: float) -> None:
+        if self.total is None:
+            self.total = value
+        elif not _scoped_override_equal(self.total, value):
+            raise ValueError(f"scoped_override 存在冲突值：{self.total!r} / {value!r}")
+
+    def add_hit(self, value: float) -> None:
+        """折一个原始命中值（complement 取 1-value 后连乘）."""
+        if self.mode == "override":
+            self._set_override(value)
+        elif self.mode == "multiply_complement":
+            self.total *= 1.0 - value
+        else:
+            self.total += value
+
+    def add_group(self, value: Optional[float]) -> None:
+        """折一个携带者的已聚合结果（complement 直接连乘，不再取补；override 跳过 None）."""
+        if self.mode == "override":
+            if value is not None:
+                self._set_override(value)
+        elif self.mode == "multiply_complement":
+            self.total *= value
+        else:
+            self.total += value
+
+    def merge_panel(self, panel: float) -> float:
+        """聚合结果与面板值合并（override 无命中回退面板值）."""
+        if self.mode == "override":
+            return panel if self.total is None else self.total
+        if self.mode == "multiply_complement":
+            return 1.0 - (1.0 - panel) * self.total
+        return panel + self.total
+
+
 @dataclass
 class SettleResult:
     """结算结果：值 + 节点值树（每次结算的对拍对齐粒度）."""
@@ -127,9 +181,9 @@ class SettlementPipeline:
         return evaluate(self._rb.zones[name], context=ctx, rng=self.rng)
 
     def _formula(self, category: str, ctx: Dict[str, Any]) -> float:
-        """顶层公式求值：伤害类别经 route 表映射到本模式的公式键."""
+        """顶层公式求值：伤害类别经 route 表映射到本模式的公式键（只要值 → trace=False）."""
         key = self._rb.route[category][self.mode]
-        return evaluate(self._rb.formulas[key], context=ctx, rng=self.rng).value
+        return evaluate(self._rb.formulas[key], context=ctx, rng=self.rng, trace=False).value
 
     # ------------------------------------------------------------------
     # 两层属性求值（§4.10：Layer 1 白值+flat → Layer 2 转化/覆写）
@@ -355,23 +409,7 @@ class SettlementPipeline:
         aggregate=multiply_complement 时返回各命中值的 ∏(1-value)，供减伤与既有乘算桶合并；
         override 时无命中返回 None，唯一命中返回其值，不同固定值冲突显式报错。
         """
-        if aggregate not in {"sum", "multiply_complement", "override"}:
-            raise ValueError(f"未知 scoped 聚合方式：{aggregate!r}")
-        total = (None if aggregate == "override"
-                 else 1.0 if aggregate == "multiply_complement" else 0.0)
-
-        def fold(value: float) -> None:
-            nonlocal total
-            if aggregate == "override":
-                if total is None:
-                    total = value
-                elif not _scoped_override_equal(total, value):
-                    raise ValueError(f"scoped_override 存在冲突值：{total!r} / {value!r}")
-            elif aggregate == "multiply_complement":
-                total *= 1.0 - value
-            else:
-                total += value
-
+        agg = _ScopedAggregate(aggregate)
         if target is not None:
             event_ctx = {**event_ctx, "target": target}
         ctx = {"event": types.SimpleNamespace(**event_ctx)}
@@ -392,7 +430,7 @@ class SettlementPipeline:
             if ok:
                 for stat, val in mod.stat_effects.items():
                     if accept(stat):
-                        fold(val)
+                        agg.add_hit(val)
                 # 命中域表达式值（hit_stat_exprs——按目标状态伸缩的 per-hit 值槽，
                 # 与 hit_condition 同语境现场求值；失败静默不计，B8 同口径）
                 for stat, expr in mod.hit_stat_exprs.items():
@@ -402,8 +440,8 @@ class SettlementPipeline:
                         value = float(self.expr_evaluate(expr, mod_ctx, functions=functions))
                     except Exception:
                         continue
-                    fold(value)
-        return total
+                    agg.add_hit(value)
+        return agg.total
 
     def expr_evaluate(self, prepared: Any, ctx: Dict[str, Any], *,
                       functions: Optional[Any] = None) -> Any:
@@ -551,7 +589,7 @@ class SettlementPipeline:
         regen = 1.0 if err_exempt else float(self.effective_stats(target)["energy_regen"])
         value = evaluate(self._rb.formulas["gain_energy"], context={
             "amount": amount, "energy_regen": regen,
-        }, rng=self.rng).value
+        }, rng=self.rng, trace=False).value
         old = target.current_energy
         target.current_energy = (target.current_energy + value
                                  if target.actor.actor_type == "battle_event"
@@ -617,7 +655,7 @@ class SettlementPipeline:
             "weakness_break_efficiency_boost": se.get("weakness_break_efficiency_boost", 0.0),
             "toughness_taken": target_se.get("toughness_taken", 0.0),
             "fixed_toughness_dmg": 0.0,  # 固定削韧：无实例，中性喂入
-        }, rng=self.rng).value
+        }, rng=self.rng, trace=False).value
 
     def toughness_damage(
         self,
@@ -808,17 +846,33 @@ class SettlementPipeline:
         }
         return {"self": self_ns, "snapshot": snapshot_ns, "modifier": modifier_ns}
 
+    def _bleed_tier(self, actor: Any) -> str:
+        """裂伤敌类型档（rulebook break_effects.physical.bleed_coeff 的键）.
+
+        按 Actor.rank 取（rulebook bleed_rank_tier：Minion/MinionLv2=normal，
+        Elite/LittleBoss/BigBoss=elite）；未标注回落 actor_type 推导（怪物一律 elite——
+        手写沙包/测试假人/旧模板口径不变）；声明了词表外的档位显式报错，不静默兜底。
+        档位归属按 rank 命名推定（文档只给两档系数、无逐 rank 对照），待实测终审。
+        """
+        if not actor.rank:
+            return "elite" if actor.actor_type in ("monster", "enemy") else "normal"
+        tier = (self._rb.break_effects.get("physical") or {}).get("bleed_rank_tier", {}).get(actor.rank)
+        if tier is None:
+            raise ValueError(
+                f"裂伤档位未知：Actor.rank={actor.rank!r}"
+                f"（词表见 rulebook break_effects.physical.bleed_rank_tier）")
+        return str(tier)
+
     def _bleed_base_multi(self, holder: ActorState) -> tuple:
         """击破裂伤基数区（bleed_base_multi zone 求值 + rank 档回传——dot_tick_base 裂伤档用）.
 
         min（敌人类型系数×目标生命上限, 2×3767.5533×(0.5+最大韧性/40)）；敌类型系数
-        （rulebook break_effects.physical.bleed_coeff：elite 7% / normal 16%）——
-        sim_schema Actor 无 rank/elite 字段，按现有最贴近的 actor_type 喂入，
-        怪物（monster/enemy）一律精英档（rank 字段落地后接真实档位）。
+        （rulebook break_effects.physical.bleed_coeff：elite 7% / normal 16%）按
+        `_bleed_tier` 取（Actor.rank 档位；未标注回落 actor_type）。
         target_hp 取裸面板生命上限（spec 未写 effective 口径，按代码现状冻结）。
         """
         coeff_table = self._rb.break_effects["physical"].get("bleed_coeff", {})
-        rank = "elite" if holder.actor.actor_type in ("monster", "enemy") else "normal"
+        rank = self._bleed_tier(holder.actor)
         return self._zone("bleed_base_multi", {
             "enemy_type_coeff": coeff_table.get(rank, 0.0),
             "target_hp": holder.actor.stats.hp,
@@ -1362,44 +1416,34 @@ class _SettleCtx:
         raise ValueError(f"通用 settle：未知解析原语 {name!r}")
 
     def _bleed_rank(self) -> str:
-        """裂伤敌类型档（引擎原语——Actor 无 rank 字段，按 actor_type 最贴近喂入）."""
-        return "elite" if self.tgt.actor.actor_type in ("monster", "enemy") else "normal"
+        """裂伤敌类型档（引擎原语——单源 SettlementPipeline._bleed_tier）."""
+        return self.pipe._bleed_tier(self.tgt.actor)
 
     # ---- scoped 聚合（通用原语——_scoped_boost 复用；携带侧声明驱动） ----
 
-    def _scoped_total(self, sd: Dict[str, Any]) -> float:
+    def _scoped_agg(self, sd: Dict[str, Any]) -> _ScopedAggregate:
+        """按声明聚出跨携带者结果——`_scoped_total` 取值 / `_merge_scoped` 合并面板共用."""
         side = sd.get("from")
         if side == "target_or_attacker":
             carriers = [self.tgt, self._scoped_attacker()]
         else:
             carriers = [self.tgt if side == "target" else self._scoped_attacker()]
         aggregate = str(sd.get("aggregate") or "sum")
-        total = (None if aggregate == "override"
-                 else 1.0 if aggregate == "multiply_complement" else 0.0)
+        agg = _ScopedAggregate(aggregate)
         seen: set[int] = set()
         for carrier in carriers:
             if carrier is None or id(carrier) in seen:
                 continue
             seen.add(id(carrier))
-            value = self.pipe._scoped_boost(
-                carrier, self.event, _settle_accept(sd), target=self.tgt, aggregate=aggregate)
-            if aggregate == "override":
-                if value is not None:
-                    if total is None:
-                        total = value
-                    elif not _scoped_override_equal(total, value):
-                        raise ValueError(f"scoped_override 存在冲突值：{total!r} / {value!r}")
-            else:
-                total = total * value if aggregate == "multiply_complement" else total + value
-        return total
+            agg.add_group(self.pipe._scoped_boost(
+                carrier, self.event, _settle_accept(sd), target=self.tgt, aggregate=aggregate))
+        return agg
+
+    def _scoped_total(self, sd: Dict[str, Any]) -> float:
+        return self._scoped_agg(sd).total
 
     def _merge_scoped(self, value: float, sd: Dict[str, Any]) -> float:
-        scoped = self._scoped_total(sd)
-        if sd.get("aggregate") == "override":
-            return value if scoped is None else scoped
-        if sd.get("aggregate") == "multiply_complement":
-            return 1.0 - (1.0 - value) * scoped
-        return value + scoped
+        return self._scoped_agg(sd).merge_panel(value)
 
     def _merge_scoped_input(self, value: float, in_decl: Dict[str, Any], active: bool) -> float:
         if not active:

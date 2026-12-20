@@ -29,6 +29,7 @@ from hsr_nous.sim_schema.actor import (
 from hsr_nous.sim_schema.effect_types import (
     EFFECT_EXPR_SLOTS,
     ENGINE_EFFECT_TYPES,
+    EXTRA_TURN_QUEUE_MODES,
     HOOK_TARGET_SELECTORS,
     POLICY_SELECTOR_DICT_TYPES,
     POLICY_TARGET_SELECTORS,
@@ -323,7 +324,7 @@ _EFFECT_PARAM_KEYS: Dict[str, frozenset] = {
     "reduce_toughness": frozenset({"amount", "floor", "damage_type"}),
     "trigger_break": frozenset({"damage_type", "ignore_mute_break"}),
     "trigger_stance_countdown": frozenset({"ignore_mute_break"}),
-    "grant_extra_turn": frozenset(),
+    "grant_extra_turn": frozenset({"queue_mode"}),
     "immediate_action": frozenset(),
     "set_action_delay": frozenset({"amount", "near_target"}),
     "delay_action": frozenset({"amount", "apply_chance"}),
@@ -2055,6 +2056,12 @@ class BuildCompiler:
                     f"子块键（enable_if/stat_exprs/stat_effects/duration/grants_immune 等）一律"
                     f"写进 modifier: {{...}} 内，写在 effect 层必被键闸打回（1001 打标实证）")
             _check_keys(eff, _eff_allowed, where=e_desc)
+            if t == "grant_extra_turn":
+                mode = eff.get("queue_mode", "insert")
+                if mode not in EXTRA_TURN_QUEUE_MODES:
+                    raise ValueError(
+                        f"{e_desc} grant_extra_turn 的 queue_mode 非法：{mode!r}"
+                        f"（合法：{list(EXTRA_TURN_QUEUE_MODES)}）")
             if t == "loop_effects":
                 nested = eff.get("effects")
                 if not isinstance(nested, list):
