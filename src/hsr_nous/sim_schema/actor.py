@@ -5,7 +5,7 @@ from typing import Dict, List, Optional
 
 #: 命途 canonical key 闭合词表（03_actor §3.1 Actor.path）——词表唯一源。
 #: 全集从官方数据派生（StarRailRes characters.json path 原值经 PATH_ALIASES 映射的
-#: 值集；tests/test_path_enum_gate.py 派生闸双向对账，新命途入库先同步本表），
+#: 值集；tests/sim/test_path_enum_gate.py 派生闸双向对账，新命途入库先同步本表），
 #: 词表外值编译期炸（build_compiler path 闸——'the_hunt'/'rogue' 类拼写分裂的正解指路）。
 PATHS = frozenset({
     "destruction",  # 毁灭（官方内部类目 Warrior）

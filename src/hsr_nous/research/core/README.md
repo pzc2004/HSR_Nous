@@ -29,4 +29,4 @@
 - [11_async_tasks.md](../research/schema/docs/11_async_tasks.md)：后台任务、部分结果、取消恢复与持久通知。
 - [12_workbench.md](../research/schema/docs/12_workbench.md)：只读研究台的任务、图表与证据下钻。
 
-模块 import 边界只以根目录 `AGENTS.md` 与 `tests/test_doc_lint.py` 的边界闸为准。
+模块 import 边界只以根目录 `AGENTS.md` 与 `tests/docs/test_doc_lint.py` 的边界闸为准。

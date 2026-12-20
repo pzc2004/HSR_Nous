@@ -15,7 +15,7 @@
 | `confidence` | 0.95 | CI 置信度 |
 | `bootstrap_seed` | 0 | bootstrap 专用固定随机种子 |
 
-协议文档与代码镜像由 `tests/test_research_protocol.py` 校验，上述起止 seed 和数值不应独立手工漂移。
+协议文档与代码镜像由 `tests/research/test_research_protocol.py` 校验，上述起止 seed 和数值不应独立手工漂移。
 
 ## Cohort 不变量
 

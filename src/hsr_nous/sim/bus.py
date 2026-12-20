@@ -77,7 +77,7 @@ DEFAULT_CONTRACT: Dict[str, str] = {
 
 
 #: 事件 payload 字段注册表（与 23 章事件表"实发集"同义——AST 收割闸双向校验，见
-#: tests/test_event_payload_registry.py；勿手改，改发射点后跑收割闸同步）——双侧闸：
+#: tests/sim/test_event_payload_registry.py；勿手改，改发射点后跑收割闸同步）——双侧闸：
 #: ① 发射侧：bus.emit/waterfall 入口校验 payload 键 ⊆ 表（waterfall 放行链控键 cancel）
 #: ② 模板侧：build_compiler 对 hook condition/effects 表达式槽的 `$event.<字段>` 对账
 #: （打标稿 `$event.crit` 错拼族实证——载荷无此键=B8 静默死钩，compile 期锁死）

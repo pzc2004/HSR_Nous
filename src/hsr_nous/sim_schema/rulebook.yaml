@@ -2,7 +2,7 @@
 #
 # 唯一来源纪律：本文件是伤害公式/乘区表达式的**可执行唯一来源**；
 # `docs/01_formula.md` 是同内容的文档镜像，两边逐字一致由
-# `tests/test_doc_lint.py` 镜像闸（rulebook ↔ 01_formula）保证。
+# `tests/docs/test_doc_lint.py` 镜像闸（rulebook ↔ 01_formula）保证。
 #
 # 引擎纪律：下列数值只允许出现在本文件/表达式里，引擎代码零数值字面量。
 # 绑定期由 `sim_schema/rulebook.py` 一次性白名单预编译（layer="formula"），
@@ -63,7 +63,7 @@
 #
 # 乘区取值映射档案（冻结口径——每伤害类别引用哪些乘区、各值如何组装；函数名为已删
 # per-type 函数的历史锚，当前唯一消费端 = 通用 settle_damage。本清单与下方声明同文件
-# 就近维护，逐类别公式预期验收见 tests/test_settle_parity.py）：
+# 就近维护，逐类别公式预期验收见 tests/sim/test_settle_parity.py）：
 #   direct（deal_damage）: ability=ability_base(action.scaling×攻击侧面板 + base_dmg_add
 #     面板域+scoped 命中域（21030 终结技伤害值族）；base_override 直写)；dmg_boost=
 #     表达式(攻击侧三桶)+scoped_post(攻击侧 dmg_*/all_dmg)；ind_dmg/
@@ -98,7 +98,7 @@
 # 三元先条件后分支、调用参数左到右，与 expression.evaluate 一致；括号/优先级决定，
 # 非源码书写位序）逐个给公式引用的乘区/绑定取值；rulebook.py formula_idents 绑定期
 # 预解析成本序。多 random() 区场景的随机流消耗序由此逐比特钉死——公式换序/改括号
-# 即改消耗序，属有意变更，须过随机流回归（tests/test_rulebook.py 钉死）。
+# 即改消耗序，属有意变更，须过随机流回归（tests/sim/test_rulebook.py 钉死）。
 
 # 引擎侧解析/兜底用的数据常数（非公式）
 constants:
@@ -551,7 +551,7 @@ modes:
 # 遗器词条数值表（5★，build 编译期 apply_relics 消费；06_relics §6 口径）：
 # 唯一来源 = pipeline StarRailRes relic_main/sub_affixes.json（main = +15 满级 base+15×step，
 # sub = 高档 roll base+step_num×step），查询函数 pipeline.calc_relic_main/sub_affix_values；
-# 本表是其镜像，逐值精确一致由 tests/test_doc_lint.py 遗器词条镜像闸（重算比对）保证。
+# 本表是其镜像，逐值精确一致由 tests/docs/test_doc_lint.py 遗器词条镜像闸（重算比对）保证。
 # 注意：主词条无效果抵抗（effect_res）——5★ 主词条数据共 19 项，旧硬编码表的 effect_res 主词条
 # 系编造值已清除；写不在表的词条编译期炸。
 relic_affixes:

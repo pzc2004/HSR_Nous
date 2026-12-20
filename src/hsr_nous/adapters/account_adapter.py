@@ -2,7 +2,7 @@
 
 唯一认识两侧的层：account（领域事实）× build schema（`_MEMBER_KEYS` 作者面）。
 词条名映射 = `template_generator._PROP_MAP`（pct/特殊族单一事实源）+ flat 四项补充；
-产出形状由 tests/test_account_snapshot.py 对拍 `_MEMBER_KEYS`/`_AFFIX_FIELD` 钉死——
+产出形状由 tests/account/test_account_snapshot.py 对拍 `_MEMBER_KEYS`/`_AFFIX_FIELD` 钉死——
 schema 改动当场红，不静默漂移。
 
 纪律：模板不存在（`data/library/<kind>/<id>_*.yaml`）→ member=None；词表外词条/未知

@@ -31,7 +31,7 @@ template_verifier.py 回读校验（不 import 生成器映射表，双份映射
 
 ### 8.3 模块边界
 
-模块边界表的唯一事实来源是根目录 `AGENTS.md`（受 `tests/test_doc_lint.py` 边界闸三向校验：表格 ↔ 闸门配置 ↔ 实际 import），本节不另维护副本。
+模块边界表的唯一事实来源是根目录 `AGENTS.md`（受 `tests/docs/test_doc_lint.py` 边界闸三向校验：表格 ↔ 闸门配置 ↔ 实际 import），本节不另维护副本。
 
 ### 8.4 角色数据映射
 

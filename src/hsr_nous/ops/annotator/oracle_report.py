@@ -8,7 +8,7 @@
 **报告型闸语义**：异常不打回、不阻塞 DAG——误报率没实证前不做硬闸；人过堂时
 看报告裁量（staging notes 挂摘要，全文 oracle_report.json）。
 
-场景自动生成口径（与 tests/test_crosscheck_characters.py L2 先例同钉）：
+场景自动生成口径（与 tests/crosscheck/test_crosscheck_characters.py L2 先例同钉）：
 - 动作集 = 模板 actions 中 action_type ∈ {basic, skill, ultimate} 的核心件
   （follow_up 触发条件/忆灵技/assist 自动场景不可达——跳过并记 skipped 行，
   对拍战役人工场景兜底）；每动作独立 fresh 编译 + fresh 引擎（状态零污染）。
@@ -26,13 +26,13 @@
   标 optimizer_not_covered；缺 node/rolldown → env_no_node。均不阻塞 DAG。
 - B1 id 映射：对方注册表加强版以 B1 后缀 id 登记（OPT_B1_IDS）——我方现役 id
   先经映射再查询（1006→1006b1 族）；映射表来源=对拍战役 wave① 版本对齐口径
-  （tests/test_crosscheck_legacy_1000/1300.py：B1 加强版套件按对方 id 直呼，
+  （tests/crosscheck/test_crosscheck_legacy_{1000,1300}.py：B1 加强版套件按对方 id 直呼，
   我方 fixture=现役加强版）。
 
 **装备分支（光锥/遗器）**：装备模板无行动块——对拍借**载体角色**（金样验收
 fixture + 对方注册表双在册）穿装备打核心行动，比值口径同角色版。场景=对方
 kind=character + equipment 块（LC 用 light_cone 子块、遗器/位面用 relic_sets），
-载体/面板/开关钉死值照对拍战役装备先例逐键抄录（tests/test_crosscheck_equipment*.py
+载体/面板/开关钉死值照对拍战役装备先例逐键抄录（tests/crosscheck/test_crosscheck_equipment*.py
 的场景 builder）。光锥属性段（官方 properties——暴击/命中/增伤族，对方控制器
 不承载）按叠影档钉进对方面板，我方走模板 hooks 通道（先例同口径）；遗器套装
 基础件（p2c/p4c）两侧各自原生通道不钉面板。LC 命途门控两侧同构（path 不匹配
@@ -76,7 +76,7 @@ _ACTION_KINDS = {"basic": "basic", "skill": "skill", "ultimate": "ult"}
 #: （external/hsr-optimizer src/lib/conditionals/character/** 实证：1004b1 WeltB1/
 #: 1005b1 KafkaB1/1006b1 SilverWolfB1/1205b1 BladeB1/1212b1 JingliuB1/
 #: 1217b1 HuohuoB1/1306b1 SparkleB1/1310b1 FireflyB1）。来源=对拍战役 wave①
-#: 版本对齐口径（tests/test_crosscheck_legacy_1000/1300.py：B1 加强版套件按对方
+#: 版本对齐口径（tests/crosscheck/test_crosscheck_legacy_{1000,1300}.py：B1 加强版套件按对方
 #: id 直呼，我方 fixture=现役加强版）。对方原版多为 stub 空壳（1102 希儿族，
 #: 对拍战役实证不拍）——不在本表且注册表查无 → optimizer_not_covered pass-through。
 OPT_B1_IDS = {
@@ -450,7 +450,7 @@ _EQUIP_CARRIERS = {
                  "stygianResurgeHitsOnTarget": 6, "e4UltVulnerability": True,
                  "e6UltBuffs": True},
         "setup": "clean_knots",
-        "precedent": "tests/test_crosscheck_equipment.py _acheron_opt",
+        "precedent": "tests/crosscheck/test_crosscheck_equipment.py _acheron_opt",
     },
     "erudition": {
         "cid": "1013", "template": "1013_黑塔.yaml", "opt_id": "1013",
@@ -460,7 +460,7 @@ _EQUIP_CARRIERS = {
                  "enemyHpGte50": False, "enemyHpLte50": False,
                  "e2TalentCritStacks": 0, "e6UltAtkBuff": True},
         "setup": None,
-        "precedent": "tests/test_crosscheck_characters.py _opt_herta（角色版金样同套钉）",
+        "precedent": "tests/crosscheck/test_crosscheck_characters.py _opt_herta（角色版金样同套钉）",
     },
     "hunt": {
         "cid": "1305", "template": "1305_真理医生.yaml", "opt_id": "1305",
@@ -468,7 +468,7 @@ _EQUIP_CARRIERS = {
         "actions": ["basic", "ult"],
         "pins": {"enemyDebuffStacks": 0, "summationStacks": 0},
         "setup": None,
-        "precedent": "tests/test_crosscheck_equipment.py _ratio_opt",
+        "precedent": "tests/crosscheck/test_crosscheck_equipment.py _ratio_opt",
     },
     "destruction": {
         "cid": "1408", "template": "1408_phainon.yaml", "opt_id": "1408",
@@ -479,7 +479,7 @@ _EQUIP_CARRIERS = {
                  "spdBuff": False, "cyreneSpecialEffect": False,
                  "e1Buffs": True, "e2ResPen": True, "e6TrueDmg": True},
         "setup": None,
-        "precedent": "tests/test_crosscheck_equipment_batch.py _pha_opt（batch2 毁灭 8 件同钉）",
+        "precedent": "tests/crosscheck/test_crosscheck_equipment_batch.py _pha_opt（batch2 毁灭 8 件同钉）",
     },
     "preservation": {
         "cid": "1304", "template": "1304_砂金.yaml", "opt_id": "1304",
@@ -489,7 +489,7 @@ _EQUIP_CARRIERS = {
                  "fortifiedWagerBuff": False, "enemyUnnervedDebuff": False,
                  "e2ResShred": False, "e4DefBuff": False, "e6ShieldStacks": 0},
         "setup": None,
-        "precedent": "tests/test_crosscheck_equipment_batch5.py _av_opt",
+        "precedent": "tests/crosscheck/test_crosscheck_equipment_batch5.py _av_opt",
     },
     "abundance": {
         "cid": "1203", "template": "1203_罗刹.yaml", "opt_id": "1203",
@@ -497,7 +497,7 @@ _EQUIP_CARRIERS = {
         "actions": ["basic", "ult"],
         "pins": {"fieldActive": True, "e6ResReduction": True},
         "setup": None,
-        "precedent": "tests/test_crosscheck_legacy_1300.py _opt_luocha",
+        "precedent": "tests/crosscheck/test_crosscheck_legacy_1300.py _opt_luocha",
     },
     "remembrance": {
         "cid": "1407", "template": "1407_遐蝶.yaml", "opt_id": "1407",
@@ -508,7 +508,7 @@ _EQUIP_CARRIERS = {
                  "teamDmgBoost": False, "memoDmgStacks": 0,
                  "cyreneSpecialEffect": False, "e1EnemyHp50": True, "e6Buffs": True},
         "setup": None,
-        "precedent": "tests/test_crosscheck_team_remembrance.py _opt_castorice",
+        "precedent": "tests/crosscheck/test_crosscheck_team_remembrance.py _opt_castorice",
     },
     "elation": {
         "cid": "1501", "template": "1501_火花.yaml", "opt_id": "1501",
@@ -520,7 +520,7 @@ _EQUIP_CARRIERS = {
                  "punchlineCritDmg": True, "e1PunchlineResPen": True,
                  "e2ThrillStacks": 4, "e4UltElation": True, "e6ResPen": True},
         "setup": None,
-        "precedent": "tests/test_crosscheck_elation.py _opt_sparxie",
+        "precedent": "tests/crosscheck/test_crosscheck_elation.py _opt_sparxie",
     },
 }
 

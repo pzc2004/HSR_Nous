@@ -117,7 +117,7 @@ YAML 输入 ──► [1] 前端 parse ──► [2] 绑定/编译（符号解�
 2. **游戏实测 golden case**（待实测清单）：白厄变身全链、AV999 等——用户有空时做，回报注进文档
 3. **自洽**：同配置连跑两局逐字段全等；property test（调度树、求值器）
 
-v0.1 验收（单角色白板打木桩手算对轴 + 两局全等）已通过——golden case 在 `tests/test_engine_v01.py` 在册；optimizer 批量对拍按本地待办台账推进。
+v0.1 验收（单角色白板打木桩手算对轴 + 两局全等）已通过——golden case 在 `tests/sim/test_engine_v01.py` 在册；optimizer 批量对拍按本地待办台账推进。
 
 ## 模块落点（sim/ 现行）
 

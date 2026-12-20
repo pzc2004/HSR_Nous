@@ -47,7 +47,7 @@ DEFAULT_TEMPLATE_ROOTS = RUNTIME_TEMPLATE_ROOTS
 
 # DSL 词条 id → StatBlock 字段（纯词表映射，零数值；与 06_relics §6 词表一致）。
 # 数值唯一来源 = rulebook.yaml relic_affixes 段（pipeline StarRailRes 词条数据的镜像，
-# 逐值一致由 tests/test_doc_lint.py 遗器词条镜像闸重算保证）；词表外词条编译期炸
+# 逐值一致由 tests/docs/test_doc_lint.py 遗器词条镜像闸重算保证）；词表外词条编译期炸
 # （与 _check_keys 同哲学：静默吞=幻觉温床，报错带词条名）。
 # 注意无 effect_res 主词条（5★ 数据不存在——旧硬编码表的 effect_res 主词条系编造值已清除）。
 _AFFIX_FIELD: Dict[str, str] = {

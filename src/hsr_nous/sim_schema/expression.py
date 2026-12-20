@@ -179,7 +179,7 @@ def _unmask_strings(expr: str, literals: List[str]) -> str:
 
 #: effect 表达式允许的函数（**函数白名单唯一事实来源**；
 #: 13_validator §13.5.2 + 22_syntax_reference §22.4/§22.10 为镜像复述，
-#: 一致由 tests/test_doc_lint.py 词表闸保证——改白名单只改这里）
+#: 一致由 tests/docs/test_doc_lint.py 词表闸保证——改白名单只改这里）
 EFFECT_FUNCTIONS = frozenset(
     {"min", "max", "abs", "round", "clamp", "sum", "chance", "roll", "in_zone", "stacks", "sum_stacks",
      "modifier_duration", "modifier_max_stacks", "modifier_dynamic_of",

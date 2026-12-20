@@ -15,7 +15,7 @@ mechanics/02_damage_formula.md 镜像。
 通用结算形态：`settle_damage` 为全数据驱动并行新路径——
 乘区取值声明在 rulebook zones 段（每乘区一次），类别结算规格在 route.<类别>.settle，
 新路径零特定乘区/伤害类别知识（只剩通用 settle + 通用原语）；per-type 函数保留
-作对拍基准，逐比特全等对拍见 tests/test_settle_parity.py。
+作对拍基准，逐比特全等对拍见 tests/sim/test_settle_parity.py。
 
 统一 AST 形态（2026-10-11 裁决）：公式 = 大 AST，按名字**引用**乘区子 AST
 （zone_refs——乘区在 rulebook 定义一次、处处引用，子树共享不做文本拷贝）；乘区
@@ -915,7 +915,7 @@ class SettlementPipeline:
     # ------------------------------------------------------------------
     # 通用伤害结算（全数据驱动 settle——**唯一结算路径**，per-type
     # 函数已全删；数值行为逐比特不变，逐类别公式预期验收见
-    # tests/test_settle_parity.py）
+    # tests/sim/test_settle_parity.py）
     #
     # 统一 AST 形态（2026-10-11 裁决）：route[category] 按当前 mode 取公式
     # → `_settle_composition` 静态分析（缓存：乘区/绑定分派 inline/const/ctx 三形态，

@@ -31,5 +31,5 @@
 
 ## 测试
 
-一致性由单一来源闸守着（`tests/test_doc_lint.py`：全库扫描禁止在 `common/` 之外
+一致性由单一来源闸守着（`tests/docs/test_doc_lint.py`：全库扫描禁止在 `common/` 之外
 重新定义路径根/`.env` 解析，防止重复实现回潮）。

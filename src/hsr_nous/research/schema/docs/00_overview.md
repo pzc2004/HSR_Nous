@@ -135,4 +135,4 @@ canonical bytes、完整 SHA-256、临时文件加 `os.replace`、只读位和�
 
 ## 文档导航
 
-章节索引以 [`../README.md`](../README.md) 为唯一入口，并由 `tests/test_doc_lint.py` 做 README 与磁盘文件的双向一致性检查。
+章节索引以 [`../README.md`](../README.md) 为唯一入口，并由 `tests/docs/test_doc_lint.py` 做 README 与磁盘文件的双向一致性检查。

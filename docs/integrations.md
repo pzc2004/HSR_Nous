@@ -84,7 +84,7 @@ UID: 12345678
 ### 1.6 测试
 
 ```bash
-uv run pytest tests/test_account_snapshot.py -v
+uv run pytest tests/account/test_account_snapshot.py -v
 ```
 
 覆盖（离线，假 client 注入 `_make_client` 接缝，不接真 API）：
@@ -92,7 +92,7 @@ uv run pytest tests/test_account_snapshot.py -v
 - 成功响应 → 解析出全粒度结构（遗器主/副词条、光锥叠影、星魂明细、技能等级、面板、忆灵标记）
 - genshin 侧异常 → 静默返回 None
 - `account_adapter.account_character_to_member` → build.yaml 成员字典；模板缺失 → None（不脑补）；产出形状对拍编译器词表（`_MEMBER_KEYS`/`_AFFIX_FIELD` 漂移闸）
-- 设备身份（`tests/test_account_device.py`）：getFp 签发幂等不重复、env 覆写优先
+- 设备身份（`tests/account/test_account_device.py`）：getFp 签发幂等不重复、env 覆写优先
   不发网络、拒签降级不抛、login/client 共用身份接线、风控失败 warning 留痕
 
 ### 1.7 模块结构
@@ -185,7 +185,7 @@ bash scripts/annotator.sh ping
 ### 2.2 离线调试（不需要 API key）
 
 ```bash
-uv run pytest tests/test_ops_annotator_llm.py -v
+uv run pytest tests/ops/test_ops_annotator_llm.py -v
 ```
 
 mock 传输层验证 LLM 接线、热更和消息形状，不接真 API。

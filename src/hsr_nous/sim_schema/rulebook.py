@@ -5,7 +5,7 @@
 
 绑定期一次性 `parse(..., layer="formula")` 白名单预编译（B8），进程内缓存；
 热循环只带 context `evaluate` 求值。与 `docs/01_formula.md` 的文档镜像一致由
-`tests/test_doc_lint.py` 镜像闸保证。
+`tests/docs/test_doc_lint.py` 镜像闸保证。
 """
 from __future__ import annotations
 
@@ -33,7 +33,7 @@ def _expression_idents(tree: ast.AST) -> List[str]:
     位序），同名首见去重；白名单调用函数名不是数据槽，排除。
 
     通用 settle 按本表序逐个给公式引用的乘区/绑定取值——多 random() 区场景的
-    随机流消耗序由此逐比特钉死（回归见 tests/test_rulebook.py）。
+    随机流消耗序由此逐比特钉死（回归见 tests/sim/test_rulebook.py）。
     """
     out: List[str] = []
 

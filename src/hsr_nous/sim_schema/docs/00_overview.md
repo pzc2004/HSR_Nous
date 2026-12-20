@@ -166,7 +166,7 @@ CompiledEncounter（不可变编译产物）
 
 ## 文档索引
 
-章节清单唯一来源：[../README.md](../README.md)（索引闸 `tests/test_doc_lint.py` 双向校验 README ↔ 磁盘），本文件不另维护副本。
+章节清单唯一来源：[../README.md](../README.md)（索引闸 `tests/docs/test_doc_lint.py` 双向校验 README ↔ 磁盘），本文件不另维护副本。
 
 ## 波次机制
 

@@ -14,7 +14,7 @@ description: 一致性审计——规则文档(docs/mechanics)与 schema 文档(
 - 新数据源接入（新 wiki 页、新社区攻略、游戏版本更新）
 - 用户点名"再审一轮"
 
-小改不用全量审计，跑 `tests/test_doc_lint.py` 即可（详见 `tests/README.md`）。
+小改不用全量审计，跑 `tests/docs/test_doc_lint.py` 即可（详见 `tests/README.md`）。
 
 ## 四层模型
 

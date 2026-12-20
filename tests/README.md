@@ -10,7 +10,7 @@
 
 ```bash
 uv pip install -e ".[dev]"
-.venv/bin/python -m pytest tests/test_doc_lint.py -v
+.venv/bin/python -m pytest tests/docs/test_doc_lint.py -v
 ```
 
 ### 全量回归
@@ -26,7 +26,7 @@ bash scripts/setup_test_env.sh
 
 本地已有完整数据时默认复用；需要强制从 Release 刷新时运行 `TEST_ENV_REFRESH_DATA=1 bash scripts/setup_test_env.sh`。CI 每次都会从 Release 恢复快照。缺依赖导致的 skip 是环境诊断信息，应先检查环境而不是直接接受。
 
-## 文档 lint（tests/test_doc_lint.py）
+## 文档 lint（tests/docs/test_doc_lint.py）
 
 把 `sim_schema/docs` 全部章节当代码做机械全量检查——文档即代码，全量、机械、无语义判断。
 闸按编号组织（编号见下表；部分闸拆多个测试函数，数量以现场 `pytest --collect-only` 为准）：
@@ -55,7 +55,7 @@ bash scripts/setup_test_env.sh
 | 20 | import 有效闸 | 全库 `hsr_nous.*` import 必须解析到磁盘真实模块（合法模块集现场推导，无人工清单） | 导入路径拼错/模块删搬后漏改 |
 
 ```bash
-pytest tests/test_doc_lint.py -v
+pytest tests/docs/test_doc_lint.py -v
 ```
 
 原则：能写成闸的规矩就不要只靠口头约定。新增"文档必须遵守"的硬规矩时，优先加闸。

@@ -121,7 +121,7 @@ variable_bindings:
 
 > **唯一事实来源**：`sim_schema/expression.py` 的 `EFFECT_FUNCTIONS` / `FORMULA_FUNCTIONS`
 > （`parse()` 按 layer 校验，非白名单函数编译期炸）。本表"状态"列与白名单的一致由
-> lint 词表闸保证（`tests/test_doc_lint.py`）——**标"未实现"的函数写了编译期炸**。
+> lint 词表闸保证（`tests/docs/test_doc_lint.py`）——**标"未实现"的函数写了编译期炸**。
 
 | 函数 | 说明 | 状态 |
 |------|------|------|

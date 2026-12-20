@@ -23,7 +23,7 @@
 （Modifier/ActorState/BattleState/Actor/StatBlock/ShieldInstance/StateConfig）每个
 字段必须在表内登记编解码方式（无豁免件——actor 本体全字段嵌套存档）；tests 闸用
 `dataclasses.fields` 反射双向比对，新增字段未登记即炸。引擎/调度器/管线/hooks 运行期
-字段的存档↔豁免二分清单同理由 tests 闸钉死（清单在 tests/test_save_restore.py，
+字段的存档↔豁免二分清单同理由 tests 闸钉死（清单在 tests/sim/test_save_restore.py，
 与所指物就近维护）。
 """
 from __future__ import annotations
@@ -246,7 +246,7 @@ FIELD_CODECS: Dict[type, Dict[str, str]] = {
 }
 
 #: 引擎运行期字段存档清单（save["engine"] 键集——编译产物与注入件不在此列，
-#: 由 from_compiled 重带；完备性闸在 tests/test_save_restore.py 与结构豁免单同钉）
+#: 由 from_compiled 重带；完备性闸在 tests/sim/test_save_restore.py 与结构豁免单同钉）
 _ENGINE_RUNTIME_FIELDS = (
     "current_wave",
     "battle_events",

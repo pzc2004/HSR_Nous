@@ -39,7 +39,7 @@ git clone git@github.com:pzc2004/HSR_Nous.git
 cd HSR_Nous
 uv venv
 uv pip install -e ".[dev]"
-.venv/bin/python -m pytest tests/test_doc_lint.py -q
+.venv/bin/python -m pytest tests/docs/test_doc_lint.py -q
 ```
 
 只装核心和 `dev` 时，不需要 `data/`、optimizer、DSH 或浏览器。

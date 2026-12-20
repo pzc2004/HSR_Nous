@@ -5,7 +5,7 @@
 - B 组（人工锚版）：template_roots = ["data/library", "data/sim_templates"]
   （正典根压制锚角色本身，队友/敌人/其余解析两组一致）
 - 每锚同一 build/stage/policy/seed：锚 + 2 inline 假人队友（产点） vs inline 全弱点木桩
-  （敌人行动 setup 后注入——stage inline 不支持 actions 键，同 tests/test_phainon_full_kit 先例）
+  （敌人行动 setup 后注入——stage inline 不支持 actions 键，同 tests/templates/test_phainon_full_kit 先例）
 - 输出：stdout 人读摘要 + data/annotator/anchor_diff.json（--out 可覆盖）
 - 预期差异分离：data/annotator/run_state.json 的 needs_primitive 按角色登记；
   差异明细命中其主题名 → [预期]，否则 [意外]（意外 = LLM 标注问题/引擎问题候选）

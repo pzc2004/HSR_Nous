@@ -78,7 +78,7 @@ tests/                 # 纯测试代码（零 YAML——模板正典已全部�
 
 **核心原则**：数据管道与 sim 解耦，中间通过 adapters 桥接。
 
-> 本表受 `tests/test_doc_lint.py` 模块边界闸双向校验（表格文本 ↔ 闸门配置 ↔ 实际 import），改表需同步闸门配置。
+> 本表受 `tests/docs/test_doc_lint.py` 模块边界闸双向校验（表格文本 ↔ 闸门配置 ↔ 实际 import），改表需同步闸门配置。
 
 **关于 `pipeline` 的放宽说明**：`pipeline/` 实际上是数据访问层（下载/更新 + JSON 加载 + 属性计算），
 不包含任何运行时编排逻辑。`adapters/` 需要调用 `pipeline.calc_character_stats`、
@@ -93,7 +93,7 @@ httpx + 公共基座 `common`）；`adapters` 允许 import `llm`——标注流
 **关于 `common/` 的说明**：公共基座（零项目依赖、无业务语义的基建：路径解析 /
 环境变量 / `.env` / IO 基元）——唯一允许被**所有**模块 import 的叶子层，本身允许集为空。
 路径根（`repo_root`/`data_root`/`repo_data_dir`/`research_root`）与 `.env` 解析的单一事实源都在这里；
-禁止在其它模块重新自持实现（`tests/test_doc_lint.py` 单一来源闸盯防）。
+禁止在其它模块重新自持实现（`tests/docs/test_doc_lint.py` 单一来源闸盯防）。
 
 ## 模块分类（命名与依赖归属）
 
@@ -168,7 +168,7 @@ hsr-data-update [--lang cn] [--enemies|--enemies-tbgd|--stages|--mechanics] [--s
 - 实际数据文件放在 `data/`（gitignored），模型代码放在 `src/`
 - **易变数字三原则**：文档/注释不写会过期的精确计数（文件数/行数/章节数/闸数）——规模修饰用模糊量词（十余个/约两千/20+），能算的让工具现场算，承载信息的枚举（对照表/清单）与所指物同文件就近维护
 - **单一来源三层**：每个事实只住一处（规则=rulebook/模板、词表=词表文件、待办=台账、案例=fixture 头注——漂移的第一成因是同一事实写两份）；**能从源机械派生的一律派生**，不维护第二份（白名单由实现表构造、公式=表达式数据、清单从台账现算——「实现严格按文档设计」执行三层同旨）；**不能派生的重复必须挂闸**（文档镜像/索引/边界表，即下条防腐原则）
-- **防腐原则**：上层文档不重复下层事实——能删就删（只指路）；必须重复就让 `tests/test_doc_lint.py` 的闸保证一致，改被检对象时同步闸门配置；已有闸：索引（README↔磁盘）、模块边界（AGENTS.md 表↔实际 import）、镜像公式、§引用等，详见 `tests/README.md`
+- **防腐原则**：上层文档不重复下层事实——能删就删（只指路）；必须重复就让 `tests/docs/test_doc_lint.py` 的闸保证一致，改被检对象时同步闸门配置；已有闸：索引（README↔磁盘）、模块边界（AGENTS.md 表↔实际 import）、镜像公式、§引用等，详见 `tests/README.md`
 - **共享源必验**：多处共用的映射表/清单/词表，本身必须有核对手段（与消费它的代码对照、与官方数据对照、拿真实例子跑一遍验证）——只放一处只能保证"不改出两个版本"，保证不了"那一份本身没写错"（HealRatioBase 病例：生成器与校验器共用同一张错表，自洽地错遍全链）
 - **提交前全量回归必绿**：所有地方从同一处读规则（rulebook/词表/fixture），改错一行则所有地方一起错——每次提交前按 `tests/README.md` 准备环境并跑全量回归，必绿是硬性规矩，不是可选项
 - **回归测试不保证正确性**：它只证明「代码和我预期的一致」，证明不了「预期本身对」——预期错了，测试照样全过，还把错的行为锁死。回归测试的用处是防回归（以后别改坏），不是证明正确；正确性要靠外部依据（游戏实测 / 官方数据 / spec / hsr-optimizer 对拍，分层见下「证据来源五层」）。没有外部依据的机制修复，标「待实测」挂账，别当已修。（教训：敌人冷却语义，两个 agent 的假设都被原始配置数据证伪，自己写的测试却全过）
@@ -205,7 +205,7 @@ python3 .agents/skills/query-game-data/query.py <entity_type> <query>
 - **一致性审计**（规则文档 vs schema 文档四层核对）：`.agents/skills/consistency-audit/`，成批改文档、接新数据源、版本更新后用
 - **打标 DAG 批量调度**：`scripts/annotator.sh batch [--kind character|light_cone|relic|enemy] [--ids|--limit|--include-anchors|--workers N]`（ops/annotator——单实体 DAG：data_pull→crosscheck→社区层→evidence→draft→compile/smoke/golden_diff 三闸内环→oracle_report→finalize；角色版金样对拍=白值/path canonical/技能 id 集/scaling 全表对官方数据锚机械闸；oracle_report=对拍报告型闸（ops/annotator/oracle_report.py——hook 逻辑层数值神谕：模板 actions 核心三件套自动铺场景 vs hsr-optimizer kind=character driver，假人 lvl80/def1000/匹配弱点/未击破，比值口径对方/我方、阈值可配，报告落 runs_root/<cid>/oracle_report.json + staging notes 挂「对拍异常数」；异常不打回不阻塞，对方未覆盖/缺 node 降级 pass-through）；装备分支（光锥/遗器，equipment_nodes）链形同构——draft LLM 只产 hooks 块、数值区机械合并自生成器草稿（杜绝面板幻觉），金样=白值/叠影行/2pc 属性对数据锚，drift 指路重跑生成器；runs_root/<kind>s/<id>/ 断点续跑（角色在 runs_root/<cid>/），汇总 `_batch_summary{,_kind}.json`；staging 候选包合并走人工闸；--workers=多实体外层并行（热更：`~/.config/hsr_nous/annotator_live_config.json` 的 `batch_workers` 键——运行中调档免重启，升档补位/降档排干），宽度受 LLM 客户端 key 并发帽统一限流）
 - **敌人 Ability 打标**：`adapters/enemy_ability.py` 按上游任务/事件节点类型编译（禁止 per-enemy/per-skill 转换分支），`scripts/annotator.sh batch --kind enemy` 完整支持时零 LLM；未知节点、动态哈希、被动绑定或目标语义进入 `unsupported`/human_queue，不脑补。数据链为 JsonConfig→EntryAbility→Ability/Modifier，缺失引用显式报告。
-- 日常小改动只需跑文档 lint：`pytest tests/test_doc_lint.py -v`（详见 `tests/README.md`）
+- 日常小改动只需跑文档 lint：`pytest tests/docs/test_doc_lint.py -v`（详见 `tests/README.md`）
 
 > skill 真身统一放 `.agents/skills/`（Kimi Code Project 域自动扫描）；`.claude/skills/` 内每个条目都是指向前者的软链接（Claude Code 官方支持的兼容入口）。改 skill 只改 `.agents/skills/`。
 

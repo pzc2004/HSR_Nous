@@ -10,7 +10,7 @@
  * 跑法（仓库根目录）：
  *   external/hsr-optimizer/node_modules/.bin/rolldown -c scripts/crosscheck/rolldown.config.mjs
  *   echo '{"kind":"crit", ...}' | node scripts/crosscheck/dist/crosscheck.mjs
- * （pytest 的 tests/test_crosscheck_optimizer.py 会自动完成上述两步）
+ * （pytest 的 tests/crosscheck/test_crosscheck_optimizer.py 会自动完成上述两步）
  *
  * 场景 JSON：
  * {
@@ -57,7 +57,7 @@
  *   已查明为**单位差**（客户端原始韧性点 = 3×显示点，raw/120 ≡ display/40 恒等，
  *   实测已标"基本解决"）。本驱动不做对齐，如实暴露差值。
  *
- * 已核实的结构差（2026-09-16 三路对拍扩展钉住，详见 tests/test_crosscheck_optimizer.py）：
+ * 已核实的结构差（2026-09-16 三路对拍扩展钉住，详见 tests/crosscheck/test_crosscheck_optimizer.py）：
  * - 超击破增伤池：我方有独立乘区 super_break_dmg_boost（忘归人 E4/乱破族，
  *   (1+池) 与击破增伤池乘算）；对方 SuperBreakDamageFunction 无此键（增伤只有
  *   hit 层 HKey.BOOST 一个池）。该池非零时两侧差值恰为 ×(1+池)。
@@ -156,7 +156,7 @@
  * - 忆灵生命链：忆灵实体白值镜像基数 = 钉死+c.a 差额（≡ c.a 终值）——德谬歌
  *   scaling×(钉死+c.a) ≡ 我方 白值×(1+HP_P 池)（池含遗器源——2026-09-23 对拍
  *   试点首修：词条改 RELIC modifier 通道 + _merge_relic_sets 抹列修复 +
- *   召唤继承走遗器件面板视角，详见 tests/test_crosscheck_equipment_relics.py）。
+ *   召唤继承走遗器件面板视角，详见 tests/crosscheck/test_crosscheck_equipment_relics.py）。
  * ---------------------------------------------------------------------------
  * 队友链口径（teammates 块；无 teammates 时行为与 L2/装备级逐字节一致）：
  * - 镜像 comboStateTransform.precomputeConditionals → precomputeTeammates：队友
@@ -222,7 +222,7 @@
  *   好活当赏择优）唯一挂点；其余在册角色 actionModifiers 全空（逐件核实——火花/
  *   绯英/银狼999/欢愉开拓者/记忆战舰 12 件皆 () => []），空挂零行为差。
  * ---------------------------------------------------------------------------
- * 老角色扫荡②扩拍（2026-09-18，tests/test_crosscheck_legacy_1200.py）新增镜像：
+ * 老角色扫荡②扩拍（2026-09-18，tests/crosscheck/test_crosscheck_legacy_1200.py）新增镜像：
  * - enemy.elemental_weak 场景槽 → context.enemyElementalWeak（彦卿 Icing 追加段/
  *   托帕 A4 金融动荡 BOOST/饮月 CD 族的读口——driver 此前无槽恒 false 无落点）。
  * - 召唤物（pet，非忆灵）面板镜像：(钉死+c.a 差额) + applyPercentStats 双段补 SelfAndPet
@@ -231,25 +231,25 @@
  *   （≡c.a 终值，含套装件/词条）含条件 buff；忆灵走 memosprite 专用镜像
  *   不重复铺）。托帕 1112 为首实例（账账 pet）。
  * ---------------------------------------------------------------------------
- * 老角色扫荡③扩拍（2026-09-18，tests/test_crosscheck_legacy_1300.py）新增镜像：
+ * 老角色扫荡③扩拍（2026-09-18，tests/crosscheck/test_crosscheck_legacy_1300.py）新增镜像：
  * - 主 LC/角色 initializeConfigurationsContainer（comboStateTransform.ts:126-127
  *   原位：队友 initialize 与主 effects 之前）——FireflyB1 超击破档（superBreakDmg
  *   → config.enemyWeaknessBroken=true，baseUniversal/击破易伤门控读口）首实例。
  * ---------------------------------------------------------------------------
- * 老角色扫荡④（2026-09-18，tests/test_crosscheck_legacy_final.py——全名册收官
+ * 老角色扫荡④（2026-09-18，tests/crosscheck/test_crosscheck_legacy_final.py——全名册收官
  * 1314/1221/1218/1220/1222/1321）：无新镜像——pet 面板镜像（灵砂浮元，
  * LingshaEntities.Fuyuan pet:true）/dynamic conditionals（椒丘 EHR→ATK 与
  * 灵砂 BE→ATK+OHB 双 conversion）/initialize 翻 enemyWeaknessBroken（飞霄
  * weaknessBrokenUlt、大丽花 superBreakDmg——双闸：主 initialize + 大丽花同槽
  * 队友 initialize 同翻）全走存量通道。
  * ---------------------------------------------------------------------------
- * 装备残部扫荡波（2026-09-21，tests/test_crosscheck_equipment_batch2.py）：
+ * 装备残部扫荡波（2026-09-21，tests/crosscheck/test_crosscheck_equipment_batch2.py）：
  * 22 件 5star 专光（23002/23009/23014/23015/23025/23039/23044/23045 毁灭·白厄，
  * 23022/23024/23035/23043/23050 虚无·黄泉，23012/23016/23031/23046 巡猎·真理，
  * 23018/23028/23041 智识·黑塔，23032 丰饶·罗刹，23005 存护·杰帕德）——无新镜像，
  * LIGHTCONE_REGISTRY 纯登记 +22。
  * ---------------------------------------------------------------------------
- * 装备残部续波（2026-09-21，tests/test_crosscheck_equipment_batch3.py）：
+ * 装备残部续波（2026-09-21，tests/crosscheck/test_crosscheck_equipment_batch3.py）：
  * 37 光锥（3/4 星功能件为主——20000/20002/20005/20018/20022 三星，
  * 21005/21011/21024/21026/21029/21031/21034/21036/21038/21039/21040/21041/
  * 21042/21043/21044/21046/21051/21052/21055/21056/21060/21061/21062/22002/
@@ -263,7 +263,7 @@
  *   ——与行星相会 wearerMeta.element==context.element 闸读口；此前无槽恒 undefined
  *   门控全灭）。
  * ---------------------------------------------------------------------------
- * 装备残部收官波（2026-09-22，tests/test_crosscheck_equipment_batch4.py）：
+ * 装备残部收官波（2026-09-22，tests/crosscheck/test_crosscheck_equipment_batch4.py）：
  * 33 光锥（5star 17 + 4star 12 + 3star 2 + BE 锚 2）+ 9 遗器（107/119/121/124/125/
  * 126/128/129/130——batch3 docstring 已映射未实现的 6 件本波补齐）——新增镜像：
  * - set_threshold_spd 场景槽（124 诗人/130 卜者 p4x 读 x.c.a[BasicKey.SPD] 速度档
@@ -271,7 +271,7 @@
  *   读数，零面板副作用）。
  * - 23027/23037 为 batch3 已登记未拍件，本波补拍（纯登记）。
  * ---------------------------------------------------------------------------
- * 装备残部收官②波（2026-09-23，tests/test_crosscheck_equipment_batch5.py）：
+ * 装备残部收官②波（2026-09-23，tests/crosscheck/test_crosscheck_equipment_batch5.py）：
  * 同谐专光 teammates 镜像链 10 件（23003/23019/23021/23034/23038/23042/23047/
  * 23048/23051/23052）+ 23023（砂金 1304 载体）+ 位面饰品（301-328 有伤害机制件）
  * ——新增镜像：
@@ -293,7 +293,7 @@ import { Aventurine } from 'lib/conditionals/character/1300/Aventurine'
 import { DrRatio } from 'lib/conditionals/character/1300/DrRatio'
 import { Sunday } from 'lib/conditionals/character/1300/Sunday'
 import { Herta } from 'lib/conditionals/character/1000/Herta'
-// --- 名册扩拍老角色批量扫荡① 1000-1100 号段（tests/test_crosscheck_legacy_1000.py） ---
+// --- 名册扩拍老角色批量扫荡① 1000-1100 号段（tests/crosscheck/test_crosscheck_legacy_1000.py） ---
 import { Arlan } from 'lib/conditionals/character/1000/Arlan'
 import { Asta } from 'lib/conditionals/character/1000/Asta'
 import { Himeko } from 'lib/conditionals/character/1000/Himeko'
@@ -306,7 +306,7 @@ import { Pela } from 'lib/conditionals/character/1100/Pela'
 import { Sampo } from 'lib/conditionals/character/1100/Sampo'
 import { Serval } from 'lib/conditionals/character/1100/Serval'
 import { Bailu } from 'lib/conditionals/character/1200/Bailu'
-// --- 老角色批量扫荡② 1100-1200 号段续波（tests/test_crosscheck_legacy_1200.py） ---
+// --- 老角色批量扫荡② 1100-1200 号段续波（tests/crosscheck/test_crosscheck_legacy_1200.py） ---
 import { Qingque } from 'lib/conditionals/character/1200/Qingque'
 import { Sushang } from 'lib/conditionals/character/1200/Sushang'
 import { Tingyun } from 'lib/conditionals/character/1200/Tingyun'
@@ -318,7 +318,7 @@ import { WeltB1 } from 'lib/conditionals/character/1000/WeltB1'
 import { Clara } from 'lib/conditionals/character/1100/Clara'
 import { Topaz } from 'lib/conditionals/character/1100/Topaz'
 import { KafkaB1 } from 'lib/conditionals/character/1000/KafkaB1'
-// --- 老角色批量扫荡③（tests/test_crosscheck_legacy_1300.py）：1212 镜流 B1/1213 饮月/
+// --- 老角色批量扫荡③（tests/crosscheck/test_crosscheck_legacy_1300.py）：1212 镜流 B1/1213 饮月/
 //     1205 刃 B1/1208 符玄/1203 罗刹/1217 藿藿 B1/1302 银枝/1303 阮•梅 ---
 import { JingliuB1 } from 'lib/conditionals/character/1200/JingliuB1'
 import { ImbibitorLunae } from 'lib/conditionals/character/1200/ImbibitorLunae'
@@ -330,7 +330,7 @@ import { Argenti } from 'lib/conditionals/character/1300/Argenti'
 import { RuanMei } from 'lib/conditionals/character/1300/RuanMei'
 import { SparkleB1 } from 'lib/conditionals/character/1300/SparkleB1'
 import { FireflyB1 } from 'lib/conditionals/character/1300/FireflyB1'
-// --- 老角色批量扫荡④（tests/test_crosscheck_legacy_final.py）：1314 翡翠/1221 云璃/
+// --- 老角色批量扫荡④（tests/crosscheck/test_crosscheck_legacy_final.py）：1314 翡翠/1221 云璃/
 //     1218 椒丘/1220 飞霄/1222 灵砂/1321 大丽花（全名册收官——对方 1102 希儿 stub 壳
 //     与 9999xx 测试假人不拍） ---
 import { Jade } from 'lib/conditionals/character/1300/Jade'
@@ -347,9 +347,9 @@ import { Hyacine } from 'lib/conditionals/character/1400/Hyacine'
 import { PermansorTerrae } from 'lib/conditionals/character/1400/PermansorTerrae'
 import { Phainon } from 'lib/conditionals/character/1400/Phainon'
 import { Tribbie } from 'lib/conditionals/character/1400/Tribbie'
-// --- 名册扩拍欢愉波（tests/test_crosscheck_elation.py）：1500 号段欢愉族 + 欢愉开拓者 ---
+// --- 名册扩拍欢愉波（tests/crosscheck/test_crosscheck_elation.py）：1500 号段欢愉族 + 欢愉开拓者 ---
 import { Evanescia } from 'lib/conditionals/character/1500/Evanescia'
-// --- 名册扩拍 1500 混编波（tests/test_crosscheck_1500.py）：1510/1507/1508/1509/1504 ---
+// --- 名册扩拍 1500 混编波（tests/crosscheck/test_crosscheck_1500.py）：1510/1507/1508/1509/1504 ---
 import { Ashveil } from 'lib/conditionals/character/1500/Ashveil'
 import { Gilgamesh } from 'lib/conditionals/character/1500/Gilgamesh'
 import { HimekoNova } from 'lib/conditionals/character/1500/HimekoNova'
@@ -368,7 +368,7 @@ import { InTheNight } from 'lib/conditionals/lightcone/5star/InTheNight'
 import { NightOnTheMilkyWay } from 'lib/conditionals/lightcone/5star/NightOnTheMilkyWay'
 import { GoodNightAndSleepWell } from 'lib/conditionals/lightcone/4star/GoodNightAndSleepWell'
 import { TheSeriousnessOfBreakfast } from 'lib/conditionals/lightcone/4star/TheSeriousnessOfBreakfast'
-// --- 名册批量扫荡波（tests/test_crosscheck_equipment_batch.py）：3star ---
+// --- 名册批量扫荡波（tests/crosscheck/test_crosscheck_equipment_batch.py）：3star ---
 import { DartingArrow } from 'lib/conditionals/lightcone/3star/DartingArrow'
 import { DataBank } from 'lib/conditionals/lightcone/3star/DataBank'
 import { Loop } from 'lib/conditionals/lightcone/3star/Loop'
@@ -396,7 +396,7 @@ import { InTheNameOfTheWorld } from 'lib/conditionals/lightcone/5star/InTheNameO
 import { MemorysCurtainNeverFalls } from 'lib/conditionals/lightcone/5star/MemorysCurtainNeverFalls'
 import { OnTheFallOfAnAeon } from 'lib/conditionals/lightcone/5star/OnTheFallOfAnAeon'
 import { PatienceIsAllYouNeed } from 'lib/conditionals/lightcone/5star/PatienceIsAllYouNeed'
-// --- 装备残部扫荡波（tests/test_crosscheck_equipment_batch2.py）：5star 专光 22 件 ---
+// --- 装备残部扫荡波（tests/crosscheck/test_crosscheck_equipment_batch2.py）：5star 专光 22 件 ---
 import { SomethingIrreplaceable } from 'lib/conditionals/lightcone/5star/SomethingIrreplaceable'
 import { TheUnreachableSide } from 'lib/conditionals/lightcone/5star/TheUnreachableSide'
 import { IShallBeMyOwnSword } from 'lib/conditionals/lightcone/5star/IShallBeMyOwnSword'
@@ -419,7 +419,7 @@ import { LiesAflutterInTheWind } from 'lib/conditionals/lightcone/5star/LiesAflu
 import { NeverForgetHerFlame } from 'lib/conditionals/lightcone/5star/NeverForgetHerFlame'
 import { ScentAloneStaysTrue } from 'lib/conditionals/lightcone/5star/ScentAloneStaysTrue'
 import { MomentOfVictory } from 'lib/conditionals/lightcone/5star/MomentOfVictory'
-// --- 装备残部续波（tests/test_crosscheck_equipment_batch3.py）：3/4 星功能件为主
+// --- 装备残部续波（tests/crosscheck/test_crosscheck_equipment_batch3.py）：3/4 星功能件为主
 //     37 件（三星 20000/20002/20005/20018/20022；四星 21005/21011/21024/21026/
 //     21029/21031/21034/21036/21038/21039/21040/21041/21042/21043/21044/21046/
 //     21051/21052/21055/21056/21060/21061/21062/22002/22003/22004/22005；五星
@@ -462,7 +462,7 @@ import { SheAlreadyShutHerEyes } from 'lib/conditionals/lightcone/5star/SheAlrea
 import { SailingTowardsASecondLife } from 'lib/conditionals/lightcone/5star/SailingTowardsASecondLife'
 import { TheFinaleOfALie } from 'lib/conditionals/lightcone/5star/TheFinaleOfALie'
 import { ThoseManySprings } from 'lib/conditionals/lightcone/5star/ThoseManySprings'
-// --- 装备残部收官波（tests/test_crosscheck_equipment_batch4.py）：33 光锥——
+// --- 装备残部收官波（tests/crosscheck/test_crosscheck_equipment_batch4.py）：33 光锥——
 //     5star 17（23008/23026/23030/23033/23036/23037已登记/23040/23049/23053/23054/
 //     23057/23058/23059/23060/23061/23062/24003/24006）+ 4star 12（21008/21016/
 //     21030/21045/21047/21050/21053/21057/21064/21065/22006/22007）+ 3star 2
@@ -500,7 +500,7 @@ import { MemoriesOfThePast } from 'lib/conditionals/lightcone/4star/MemoriesOfTh
 import { WhatIsReal } from 'lib/conditionals/lightcone/4star/WhatIsReal'
 import { Sneering } from 'lib/conditionals/lightcone/3star/Sneering'
 import { LingeringTear } from 'lib/conditionals/lightcone/3star/LingeringTear'
-// --- 装备残部收官②波（tests/test_crosscheck_equipment_batch5.py）：同谐专光 teammates
+// --- 装备残部收官②波（tests/crosscheck/test_crosscheck_equipment_batch5.py）：同谐专光 teammates
 //     镜像链 10 件（23003/23019/23021/23034/23038/23042/23047/23048/23051/23052——队友
 //     光锥链接入首挂）+ 23023 命运从未公平（砂金 1304 载体） ---
 import { ButTheBattleIsntOver } from 'lib/conditionals/lightcone/5star/ButTheBattleIsntOver'

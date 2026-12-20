@@ -18,4 +18,4 @@
 - [09_candidates.md](../research/schema/docs/09_candidates.md)：有界候选集的共享约束与确认规则。
 - [10_candidate_proposals.md](../research/schema/docs/10_candidate_proposals.md)：候选提案的白名单、类型与生成约束。
 
-文档中的 `paired-v1` 起止 seed、`min_valid_n`、`required_runs` 和 bootstrap 参数由 `tests/test_research_protocol.py` 与代码值做镜像校验。
+文档中的 `paired-v1` 起止 seed、`min_valid_n`、`required_runs` 和 bootstrap 参数由 `tests/research/test_research_protocol.py` 与代码值做镜像校验。

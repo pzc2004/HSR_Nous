@@ -2163,7 +2163,7 @@ class CombatEngine:
             raise
         if _action_broadcast is not None:
             # 载荷全字面 dict（事件 payload 收割闸要求发射点 AST 可见——变量/解包不可见，
-            # 见 tests/test_event_payload_registry）：插入式行动带 insert/tag
+            # 见 tests/sim/test_event_payload_registry）：插入式行动带 insert/tag
             # （trigger_action 口径），常态行动形状对齐（无插入标记——
             # TestUltimateFiresOnAction 钉）。
             if _action_broadcast.get("insert"):

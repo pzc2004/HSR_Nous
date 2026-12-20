@@ -13,7 +13,7 @@
 |----|------|------|
 | 编译期 | 未知键拒绝 / 枚举校验 / effect_type 白名单 / 表达式预编译 / 事件契约对账（§13.2） | `sim/compile/build_compiler.py`、`sim/compile/stage_compiler.py` |
 | 表达式 | 白名单 AST 解析（变量/函数/节点三层，§13.5） | `sim_schema/expression.py` |
-| 文档↔代码 | lint 闸族（模块边界闸、镜像公式闸、effect_type 闸、§引用闸等十余项） | `tests/test_doc_lint.py`（清单见 `tests/README.md`） |
+| 文档↔代码 | lint 闸族（模块边界闸、镜像公式闸、effect_type 闸、§引用闸等十余项） | `tests/docs/test_doc_lint.py`（清单见 `tests/README.md`） |
 
 设计哲学：**"LLM 写模板靠报错自愈"——错拼/未知键/非法枚举必须编译期炸，静默吞 = 幻觉温床**。
 
@@ -43,19 +43,19 @@
 |--------|------|---------|------|
 | 变量引用 | `$self.xxx` 必须对应 Actor 已声明字段（如 `base_stats.max_hp`）或本模板 `variable_bindings` 中绑定的变量 | error | **已落地**（2026-09-07：`_SELF_NS_FIELDS` 白名单 + `dmg_<元素>` 前缀 + owner 绑定参数放行；hook condition / effects 数值槽 / stat_effects 字符串值三道过闸） |
 | 资源平铺键引用 | `res_<rid>` 引用的资源须可静态证真：同 actor `custom_resources` 已声明 ∪ 同 hooks 块有写账（内部 `_` 闩免声明惯例）∪ 引擎/糖内部件（`_state_actions_*`/`_tl_*`） | error | **已落地**（2026-09-12：hook condition / effects 表达式槽 / 秘技双通道对账——万敌 `res__charge` 错拼实证，错拼进白名单求值纪律运行期按不触发=静默死钩；`build_compiler._check_res_refs`） |
-| 事件载荷字段引用 | `$event.<字段>` 必须 ∈ 该事件注册载荷（`sim/bus.py` `DEFAULT_PAYLOAD_FIELDS`）∪ ctx 默认键（`insert`/`cancel`/`targets`） | error | **已落地**（2026-09-12：hook condition / effects 表达式槽 / `target_filter` / 字符串 target 选择器对账——丹恒 `$event.crit` 错拼实证；发射侧 `bus.emit`/`waterfall` 入口同表校验；注册表与 AST 收割闸双向同步，`tests/test_event_payload_registry.py`） |
+| 事件载荷字段引用 | `$event.<字段>` 必须 ∈ 该事件注册载荷（`sim/bus.py` `DEFAULT_PAYLOAD_FIELDS`）∪ ctx 默认键（`insert`/`cancel`/`targets`） | error | **已落地**（2026-09-12：hook condition / effects 表达式槽 / `target_filter` / 字符串 target 选择器对账——丹恒 `$event.crit` 错拼实证；发射侧 `bus.emit`/`waterfall` 入口同表校验；注册表与 AST 收割闸双向同步，`tests/sim/test_event_payload_registry.py`） |
 | 资源 ID | 引用的 `resource_id` 必须存在 | error | **已落地**（2026-09-07：编译期收尾交叉校验——actions/hooks 引用资源 ∈ 全队 decl 并集（bank 派生已注册；内部 `_` 前缀放行），见 `build_compiler._final_cross_checks`） |
 | 表达式语法 | 受限表达式 DSL 的 parser 检查 | error | 现役（= §13.2 表达式预编译闸，`sim_schema/expression.py`） |
 | 非法函数 | 表达式中只允许白名单函数 | error | 现役（同上——白名单三层校验，非白名单函数编译期炸） |
 | 模板引用 | `build.yaml` 中的 `character_template` 必须存在于模板索引 | error | 现役（`_load_template`：不存在 FileNotFoundError / 同 ID 撞名炸；`legacy=True` 改查 `<ref>_*_legacy.yaml`、`enhanced` 命中排除 `_legacy` 后缀——加强双轨同根共存不撞名） |
-| 版本选边 | `member.version` ∈ {`enhanced`（默认=加强后）/ `legacy`（加强前）}；3.4 加强双轨角色编译期选模板文件，inline 角色写 version 无意义 | error | **已落地**（2026-09-14：`_TEMPLATE_VERSIONS` 词表闸 + `_load_template(legacy=)` 分流——错拼/inline 滥用/缺 legacy 文件三态都炸不静默吞；镜流 1212 双文件试点，`tests/test_jingliu_template_e2e.py`） |
+| 版本选边 | `member.version` ∈ {`enhanced`（默认=加强后）/ `legacy`（加强前）}；3.4 加强双轨角色编译期选模板文件，inline 角色写 version 无意义 | error | **已落地**（2026-09-14：`_TEMPLATE_VERSIONS` 词表闸 + `_load_template(legacy=)` 分流——错拼/inline 滥用/缺 legacy 文件三态都炸不静默吞；镜流 1212 双文件试点，`tests/templates/test_jingliu_template_e2e.py`） |
 | 重复 ID | `actor_id`、`modifier_id`、`zone_id` 等不能重复 | error | **部分落地**（2026-09-07：`actor_id`（队伍成员 + 召唤物 + 跨模板召唤物撞名）编译期炸；`modifier_id`（singleton 替换语义允许刷新，不判）/ `zone_id`（zone 体系未实装）未接闸） |
 | override 冲突 | 同一属性多个 `override` modifier 可能同时生效（静态可判的叠加场景） | error | **已落地**（2026-09-07：初始 modifier 集同 stat 多 override 来源编译期炸） |
 | override 互斥 | 同一 modifier 同时携带 `override` 与 `flat_bonus`/`scaling_from_source` | error | **已落地**（2026-09-07：`_validate_modifier_spec`——同 stat 同现 override 与 flat/scaling 编译期炸） |
 | 事件可改性 | `modify_event` 用于 `emit`（只读）事件，或 `event_updates` 键超出可改白名单（`amount` / `target` / `targets` / `cancel` / `source` / `action_type`） | error | 部分现役（bus 层运行期闸：emit 事件禁 waterfall、改写键白名单 v0.1 仅 `amount`/`cancel`；`modify_event` effect_type 未收编——写了编译期炸，见 `23_event_hook_system.md` §23.6） |
 | 发射点对账（引擎侧） | 引擎每个状态变更操作必须在 `23_event_hook_system.md` §23.4 对账表有对应发射点登记（生成式发射原则） | error | **设计原则，未接闸**（见下注） |
 
-> 末行"发射点对账"是**设计原则**（生成式发射——引擎每个状态变更操作应强制自动发射），**未接机器闸**：不存在"引擎变更操作清单 ↔ §23.4 表"的双向校验。现役对账 = §13.2 事件契约闸（模板 hook `event` 必须 ∈ `sim/bus.py` DEFAULT_CONTRACT，写了编译期炸）+ lint 事件契约闸（§23.4 表"状态"列 ↔ DEFAULT_CONTRACT，`tests/test_doc_lint.py`）——两个都是"模板/文档 ↔ 契约"方向，不罩引擎发射点全集。
+> 末行"发射点对账"是**设计原则**（生成式发射——引擎每个状态变更操作应强制自动发射），**未接机器闸**：不存在"引擎变更操作清单 ↔ §23.4 表"的双向校验。现役对账 = §13.2 事件契约闸（模板 hook `event` 必须 ∈ `sim/bus.py` DEFAULT_CONTRACT，写了编译期炸）+ lint 事件契约闸（§23.4 表"状态"列 ↔ DEFAULT_CONTRACT，`tests/docs/test_doc_lint.py`）——两个都是"模板/文档 ↔ 契约"方向，不罩引擎发射点全集。
 >
 > 2026-08-15 落地
 

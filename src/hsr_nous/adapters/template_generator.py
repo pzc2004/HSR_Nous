@@ -79,7 +79,7 @@ _ENEMY_SKILL_ALIAS_SUFFIXES = {
 _BLAST_RE = re.compile(r"相邻目标[^#]{0,30}?#(\d+)\[i\]")
 
 # 原始数据 properties type → 面板 stat（结构化字段直映射，绕开 desc 正则）。
-# 每个目标键必须有消费端（生成键↔消费键双向钉见 tests/test_template_gen.py 治疗全链钉）：
+# 每个目标键必须有消费端（生成键↔消费键双向钉见 tests/templates/test_template_gen.py 治疗全链钉）：
 # dmg_ 前缀族落 dmg_bonus 桶（bucket_element 按 damage_type 消费——elation 非元素，
 # dmg_elation/dmg_heal_bonus 是无消费端死键，2026-10-12 勘正）；HealRatioBase → 顶层
 # heal_bonus（pipeline.heal 治疗公式槽）；ElationDamageAddedRatioBase → elation 面板

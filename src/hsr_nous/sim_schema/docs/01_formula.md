@@ -2,11 +2,11 @@
 
 公式单独定义，参数从运行时状态读取。完整公式参见 `../../../../docs/mechanics/02_damage_formula.md`。
 
-> **可执行唯一来源**：本章全部公式/乘区表达式的 rulebook 数据文件为 `../rulebook.yaml`（引擎结算实际消费它）；本章是同内容的文档镜像，两边逐字一致由 `tests/test_doc_lint.py` 镜像闸保证——改公式必须两边同步。
+> **可执行唯一来源**：本章全部公式/乘区表达式的 rulebook 数据文件为 `../rulebook.yaml`（引擎结算实际消费它）；本章是同内容的文档镜像，两边逐字一致由 `tests/docs/test_doc_lint.py` 镜像闸保证——改公式必须两边同步。
 
 > **两层属性模型**：公式中使用的属性默认是 **effective（Layer 1 + Layer 2）**。但 scaling modifier 在计算 Layer 2 时，读的是 source actor 的 **Layer 1（base）**，避免二次转化循环。详见 `04_modifier.md` §4.10。
 
-> **乘区取值顺序（冻结规则）**：settle 严格按公式 **AST 求值序**（求值器递归消费子节点的顺序——BinOp 先左后右、三元先条件后分支、调用参数左到右，与 `expression.evaluate` 一致；由括号/优先级决定，**不是**源码书写位序的隐式约定）逐个给公式引用的乘区/绑定取值；`rulebook.py` `formula_idents` 绑定期预解析成本序。多 `random()` 区场景的随机流消耗序由此逐比特钉死——公式换序/改括号即改消耗序，属有意变更（`tests/test_rulebook.py` 钉死）。
+> **乘区取值顺序（冻结规则）**：settle 严格按公式 **AST 求值序**（求值器递归消费子节点的顺序——BinOp 先左后右、三元先条件后分支、调用参数左到右，与 `expression.evaluate` 一致；由括号/优先级决定，**不是**源码书写位序的隐式约定）逐个给公式引用的乘区/绑定取值；`rulebook.py` `formula_idents` 绑定期预解析成本序。多 `random()` 区场景的随机流消耗序由此逐比特钉死——公式换序/改括号即改消耗序，属有意变更（`tests/sim/test_rulebook.py` 钉死）。
 
 ### 1.1 标准伤害公式
 

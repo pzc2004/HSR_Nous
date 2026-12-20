@@ -41,7 +41,7 @@ resolve_evidence 下钻到 run / event / final modifier
 
 ## 模块边界
 
-> 模块允许与禁止 import 的唯一事实来源是根目录 `AGENTS.md` 的模块边界表及 `tests/test_doc_lint.py` 边界闸，本入口不重复维护。
+> 模块允许与禁止 import 的唯一事实来源是根目录 `AGENTS.md` 的模块边界表及 `tests/docs/test_doc_lint.py` 边界闸，本入口不重复维护。
 
 - 数据模型与 canonical 规则见 [01_contracts.md](docs/01_contracts.md)。
 - 协议和状态语义见 [02_protocol.md](docs/02_protocol.md)。

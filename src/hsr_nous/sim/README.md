@@ -42,8 +42,8 @@
    分发。新交互态 = `uiMode` 派生加分支 + 路由表加条目，**禁止在 keydown 里新写嵌套分支**。
 3. **视觉单点派生**：目标圈/高亮/瞄准计数从 `visualAim()` 单点取数（瞄准态直通 + 终结技
    确认态折同形状），渲染代码不各自读 `aiming`/`ultAim` 原始状态。
-4. **行为对拍闸**：改行为必跑——`tests/test_web_ui_logic.py`（node 逻辑闸）+
-   `tests/test_web_e2e.py`（Playwright）+ 行为脚本套件（长按/灰技/槽位/终结技目标段/
+4. **行为对拍闸**：改行为必跑——`tests/sim/test_web_ui_logic.py`（node 逻辑闸）+
+   `tests/sim/test_web_e2e.py`（Playwright）+ 行为脚本套件（长按/灰技/槽位/终结技目标段/
    敌方窗口+倒计时，见 `tests/README.md` 与 /tmp 历史脚本口径）；行为脚本落后语义时
    **更新脚本不松语义**。
 
@@ -104,9 +104,9 @@ print(state.total_damage)
 ```
 
 低层入口（手写 sim_schema 对象，golden case 用）：直接构造 `CombatEngine(Encounter, ...)`，
-见 `tests/test_engine_v01.py`。
+见 `tests/sim/test_engine_v01.py`。
 
 ## 测试
 
-- golden case / 两局全等（纯净不变量）：`tests/test_engine_v01.py` 起的一批 `test_engine_*.py`
+- golden case / 两局全等（纯净不变量）：`tests/sim/test_engine_v01.py` 起的一批 `test_engine_*.py`
 - 调度树 property test、表达式注入防护、rulebook↔文档镜像闸等：`pytest tests/`

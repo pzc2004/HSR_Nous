@@ -120,7 +120,7 @@ variable_bindings:
 
 全局公式（伤害/击破/治疗/乘区表达式）的**唯一来源**是 `src/hsr_nous/sim_schema/rulebook.yaml`
 （可执行数据，引擎绑定期白名单预编译）；`01_formula.md` 是其文档镜像（逐字一致由
-`tests/test_doc_lint.py` 镜像闸保证）。本节不复述表达式与常数——旧版
+`tests/docs/test_doc_lint.py` 镜像闸保证）。本节不复述表达式与常数——旧版
 `data/sim_templates/global/formulas.yaml` 定位已退役（磁盘无此文件）。
 
 全局公式 DSL 允许比 effect 表达式更复杂的数学函数（如 `clamp`、`random`），白名单分层见
