@@ -174,18 +174,18 @@ class TestBasic:
 
 class TestStandoff:
     def test_marks_extra_turn_and_expiry(self, compiled):
-        """战技：耗 1 点无回能 → 自身 STANDOFF(dur 3 补偿) + 敌侧 STANDOFF_TARGET
-        （forced_taunt）+ 额外回合；走字 3 次到期 → 统一链清敌侧标记."""
+        """战技：耗 1 点无回能 → 自身 STANDOFF(官方 2 回合) + 敌侧 STANDOFF_TARGET
+        （forced_taunt）+ 额外回合；走字 2 次到期 → 统一链清敌侧标记."""
         eng = _make(compiled)
         e1 = eng.state.actors["e1"]
         st = _bh(eng)
         sp0 = _standoff(eng)
         assert math.isclose(eng.state.skill_points, sp0 - 1), "tbgd BPNeed=1"
         assert math.isclose(st.current_energy, 0.0), "官方『该战技无法恢复能量』"
-        assert st.modifiers["STANDOFF"].duration == 3, "官方 2 真实回合+额外回合走字补偿（过堂⑰）"
+        assert st.modifiers["STANDOFF"].duration == 2, "官方 2 真实回合（额外回合不走字，无补偿）"
         assert e1.modifiers["STANDOFF_TARGET"].forced_taunt is True, "嘲讽（过堂⑪）"
-        assert len(eng.scheduler._extra_queue) == 1, "本回合不会结束（grant_extra_turn 过堂⑦）"
-        eng._tick_modifiers(st, "owner_turn_start")   # 额外回合走字
+        assert len(eng.scheduler._after_action_queue) == 1 and not eng.scheduler._extra_queue, (
+            "本回合不会结束（grant_extra_turn queue_mode=after_action——排在 insert 队列之后；buff 不消耗回合数）")
         eng._tick_modifiers(st, "owner_turn_start")   # 第 1 真实回合开始
         assert "STANDOFF" in st.modifiers and st.modifiers["STANDOFF"].duration == 1
         eng._tick_modifiers(st, "owner_turn_start")   # 第 2 真实回合开始 → 到期
