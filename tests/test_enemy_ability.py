@@ -4935,6 +4935,37 @@ def test_enemy_vocabulary_requires_roll_key():
     assert "禁止留空或省略" in prompt
 
 
+def test_enemy_prompt_rejects_common_malformed_patterns():
+    from hsr_nous.ops.annotator.enemy_nodes import _enemy_draft_prompt
+
+    prompt = _enemy_draft_prompt("1002011", [])
+    assert "loop_effects 的 effects 必须是数组" in prompt
+    assert "count 与 condition 只能二选一" in prompt
+    assert "stack_mode 仅允许 refresh/replace/replace_keep_duration/set/multiple/independent" in prompt
+    assert "禁止待收/待核/unknown/TBD 等占位 ID" in prompt
+    assert "不许用 0 冒充未知数值" in prompt
+    assert "数值字段写 amount 而不是 value" in prompt
+
+
+def test_enemy_required_mechanics_includes_structured_effect_parameters():
+    from hsr_nous.adapters.enemy_ability import AbilityCompiler
+    from hsr_nous.ops.annotator.enemy_nodes import _enemy_required_mechanics
+    from hsr_nous.pipeline.enemies.loader import get_enemy_ability_sources, get_enemy_skills
+
+    prompt = _enemy_required_mechanics("1004024")
+    for expected in ("UsedShieldFlag", "MDF_CurrentShield", "ReturnAttackCounter"):
+        assert expected in prompt
+
+    skills = get_enemy_skills("8024010")
+    result = AbilityCompiler("8024010", skills, get_enemy_ability_sources("8024010")).compile_enemy()
+    roll_keys = [effect["roll_key"] for hook in result["hooks"] for effect in hook["effects"]
+                 if effect.get("effect_type") == "bind_roll"]
+    assert roll_keys
+    roll_prompt = _enemy_required_mechanics("8024010")
+    for roll_key in roll_keys:
+        assert roll_key in roll_prompt
+
+
 def test_smoke_gate_rejects_truncated_battle(monkeypatch):
     """冒烟闸拒绝截断局；截断状态独立构造，不依赖特定敌人的暂时缺陷."""
     import json

@@ -383,6 +383,13 @@ def _enemy_required_mechanics(enemy_id: str) -> str:
             et = e.get("effect_type")
             mod = (e.get("modifier") or {}).get("modifier_id") or ""
             tag = f"{ev} → {et}" + (f"（{mod}）" if mod else "")
+            payload = {}
+            for key in ("target", "dynamic_key", "amount", "roll_key", "event_id", "lock_id",
+                        "resource_id", "summon_id", "position", "queue_mode"):
+                if key in e and e[key] is not None:
+                    payload[key] = e[key]
+            if payload:
+                tag += "；参数=" + json.dumps(payload, ensure_ascii=False, sort_keys=True)
             if tag not in lines:
                 lines.append(tag)
     if not lines:
@@ -433,6 +440,13 @@ def _enemy_draft_prompt(enemy_id: str, anchors: Optional[List[Path]]) -> str:
         "**remove_modifier 只带 modifier_id（字符串），不带 modifier 子块**；"
         "deal_damage 带 damage_type/scaling_atk 或 scaling_hp/toughness_dmg；"
         "gain_energy/set_energy 带 amount；summon 带 summon_id/position。\n"
+        "set_dynamic_value 必须同时给非空 dynamic_key 和 amount，禁止只写键名或只写 effect_type；"
+        "loop_effects 的 effects 必须是数组，count 与 condition 只能二选一；"
+        "stack_mode 仅允许 refresh/replace/replace_keep_duration/set/multiple/independent；"
+        "action/modifier/dynamic/summon/resource 的 ID 必须用有含义的正式键，"
+        "禁止待收/待核/unknown/TBD 等占位 ID；未知机制省略对应 effect 并在顶层 notes 标待收，"
+        "不许用 0 冒充未知数值，数值字段写 amount 而不是 value。effect.target 不写 ally_single，"
+        "单体事件目标用 $event.target。\n"
         "YAML 卫生：① 含特殊字符字符串双引号；② 禁 null/空值（缺数据注释标待收）；"
         "③ 键名照锚范例词表，不认识的键不许造；④ notes 只放模板顶层。\n\n"
         + _PITFALLS + "\n\n" + _enemy_vocabulary_cheatsheet()
