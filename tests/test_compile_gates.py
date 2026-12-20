@@ -140,6 +140,20 @@ class TestEffectTypeWhitelist:
             "condition": "$event.target == $self.actor_id && res__talent_guard < 1",
         }], "模板 X", "x", [])
 
+    def test_turn_start_rejects_unbounded_self_extra_turn(self):
+        compiler = BuildCompiler()
+        bad_hook = {
+            "event": "on_turn_start",
+            "condition": "$event.actor == $self.actor_id",
+            "effects": [{"effect_type": "grant_extra_turn", "target": "self"}],
+        }
+        with pytest.raises(ValueError, match="每回合无上限"):
+            compiler._compile_hooks([bad_hook], "模板 X", "x", [])
+        compiler._compile_hooks([{
+            **bad_hook,
+            "condition": "$event.actor == $self.actor_id && resource_of($self, 'one_more_count') > 0",
+        }], "模板 X", "x", [])
+
     def test_modify_shield_required_amount(self):
         """modify_shield 缺 amount 编译期拒（缺省 0+set 会误破盾摘件）."""
         compiler = BuildCompiler()

@@ -2361,6 +2361,14 @@ class BuildCompiler:
                     raise ValueError(
                         f"{source_desc} hook(after_apply_modifier) 的 apply_modifier 会递归触发自身，"
                         "必须给出防递归 condition，不能只限定目标")
+            if event == "on_turn_start" and any(
+                    e.get("effect_type") == "grant_extra_turn" for e in effects):
+                self_only = str(cond_src or "").replace(" ", "") in {
+                    "$event.target==$self.actor_id", "$event.actor==$self.actor_id"}
+                if not cond_src or self_only:
+                    raise ValueError(
+                        f"{source_desc} hook(on_turn_start) 每回合无上限授予自身额外回合会形成永动，"
+                        "必须提供额外回合额度条件")
             if cond_src:
                 cond_src = sub(str(cond_src),
                                where=f"{source_desc} hook({event}) condition")

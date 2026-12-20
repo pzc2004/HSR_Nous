@@ -354,6 +354,7 @@ def _enemy_vocabulary_cheatsheet() -> str:
         "bind_roll 必须同时提供非空 roll_key（稳定字符串，按触发路径唯一区分，禁止留空或省略）：\n"
         "lock_action_delay 必须提供非空 lock_id；create_battle_event 必须提供整数 event_id；\n"
         "after_apply_modifier 内 apply_modifier 必须有防递归 condition，不能只限定目标而不排除再次触发；\n"
+        "on_turn_start 内 grant_extra_turn 必须有额度条件，禁止每回合无上限授予自身额外回合；\n"
         "常用事件载荷（condition 只许引用本事件下列字段）：\n" + payloads + "\n"
         "注：离场用 leave_battle（无 actor_exit）；退出击破态 exit_break_state；"
         "再动 grant_extra_turn/immediate_action；削韧 add_toughness_bar/break_damage。\n"
