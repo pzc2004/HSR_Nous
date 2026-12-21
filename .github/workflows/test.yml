@@ -9,9 +9,9 @@ jobs:
   pytest:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+      - uses: actions/setup-node@v5
         with:
           # 钉小版本：v26.12.0 行为差已根治——c5219e8 起 oracle 判定走结构化
           # 错误契约、不再读 stderr 文本；本机 26.12.0 实证对拍族 674 全绿。
