@@ -9142,6 +9142,49 @@ def test_init_shield_flat_and_hp_ratio_in_engine():
     assert hero.shields[0].remaining == pytest.approx(1000.0)
 
 
+def test_init_shield_dynamic_hp_ratio_uses_flat_expression():
+    from hsr_nous.sim.compile.build_compiler import BuildCompiler
+    from hsr_nous.sim_schema.config_ai import dynamic_value_hash
+    from tests._builders import engine_vs_dummy, make_dummy
+
+    skills, sources = _predicate_skill({})
+    sources["abilities"]["A"]["OnStart"] = [{
+        "$type": "RPG.GameCore.AddModifier",
+        "TargetType": {"$type": "RPG.GameCore.TargetAlias", "Alias": "Caster"},
+        "ModifierName": {"Value": "Buff"},
+        "DynamicValues": {
+            "MDF_Count": _dynamic(
+                "AQAR", hashes=[dynamic_value_hash("CasterBaseAttack")]),
+        },
+    }]
+    sources["modifiers"] = {"Buff": {"_CallbackList": [{
+        "Event": "OnCreate", "CallbackConfig": [{
+            "$type": "RPG.GameCore.InitShield",
+            "TargetType": {"$type": "RPG.GameCore.TargetAlias", "Alias": "ModifierOwnerEntity"},
+            "ShieldValue": {"IsDynamic": False, "FixedValue": {"Value": 0}},
+            "FormulaType": "ShieldByCasterMaxHP",
+            "ShieldPercentage": _dynamic(
+                "AQAR", hashes=[dynamic_value_hash("MDF_Count")]),
+        }],
+    }]}}
+    out = AbilityCompiler("fake", skills, sources).compile_skill("Skill01")
+    assert out["ok"] and not out["unsupported"]
+    effect = out["hooks"][0]["effects"][0]["modifier"]["on_apply"][0]
+    shield = effect["modifier"]["shield"]
+    assert "scaling" not in shield
+    assert "max_hp_of($self.actor_id)" in shield["flat"]
+    assert "dynamic_of($self.actor_id, 'CasterBaseAttack')" in shield["flat"]
+    BuildCompiler()._validate_modifier_spec(effect["modifier"], "test dynamic shield")
+
+    eng = engine_vs_dummy(enemies=[make_dummy("source")])
+    source = eng.state.actors["source"]
+    eng._enemy_policy_state.setdefault("source", {}).setdefault(
+        "dynamic_values", {})["CasterBaseAttack"] = 0.1
+    max_hp = eng.pipeline.effective_stats(source)["hp"]
+    eng._hooks._run_hook_effect(source, effect, {"source": "source", "target": "source"})
+    assert source.shields[0].remaining == pytest.approx(max_hp * 0.1)
+
+
 def test_on_create_init_shield_uses_inline_dynamic_value():
     from hsr_nous.sim_schema.config_ai import dynamic_value_hash
 

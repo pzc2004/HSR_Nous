@@ -7046,7 +7046,11 @@ class AbilityCompiler:
             if percentage is None:
                 self._issue(ctx, path, str(task.get("$type")), "ShieldPercentage 未注册")
                 return
-            shield["scaling"] = {"hp": percentage}
+            if _is_number(percentage):
+                shield["scaling"] = {"hp": percentage}
+            else:
+                base = shield.get("flat", 0)
+                shield["flat"] = f"({base}) + max_hp_of($self.actor_id) * ({percentage})"
         if target is None or not shield:
             self._issue(ctx, path, str(task.get("$type")), "护盾目标或数值未注册")
             return
