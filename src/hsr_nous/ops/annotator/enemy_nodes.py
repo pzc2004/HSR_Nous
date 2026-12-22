@@ -339,8 +339,11 @@ def _enemy_vocabulary_cheatsheet() -> str:
     + 事件载荷注册表。LLM 照此用键，词表外必被编译闸打回。"""
     from hsr_nous.sim_schema.effect_types import ENGINE_EFFECT_TYPES, HOOK_TARGET_SELECTORS
     from hsr_nous.sim.bus import DEFAULT_PAYLOAD_FIELDS
+    from hsr_nous.sim.compile.build_compiler import _EFFECT_REQUIRED_FIELDS
     effects = ", ".join(sorted(ENGINE_EFFECT_TYPES))
     targets = ", ".join(sorted(HOOK_TARGET_SELECTORS))
+    required = ", ".join(f"{effect}.{field}" for effect, fields in _EFFECT_REQUIRED_FIELDS.items()
+                         for field in fields)
     common_events = ("on_action", "on_turn_start", "on_turn_end", "after_being_hit",
                      "before_take_damage", "on_break", "on_kill", "actor_enter",
                      "on_battle_start", "after_apply_modifier", "on_action_end")
@@ -353,6 +356,7 @@ def _enemy_vocabulary_cheatsheet() -> str:
         f"effect.target 合法选择器：{targets}（另支持 $event.<字段> 与代数 dict）\n"
         "bind_roll 必须同时提供非空 roll_key（稳定字符串，按触发路径唯一区分，禁止留空或省略）：\n"
         "lock_action_delay 必须提供非空 lock_id；create_battle_event 必须提供整数 event_id；\n"
+        f"其他运行期必填字段（禁止留空或省略）：{required}；\n"
         "after_apply_modifier 内 apply_modifier 必须有防递归 condition，不能只限定目标而不排除再次触发；\n"
         "on_turn_start 内 grant_extra_turn 必须有额度条件，禁止每回合无上限授予自身额外回合；\n"
         "常用事件载荷（condition 只许引用本事件下列字段）：\n" + payloads + "\n"

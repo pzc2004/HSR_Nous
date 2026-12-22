@@ -153,6 +153,24 @@ _MODIFIER_SPEC_KEYS = frozenset({
     "dot_element", "dot_ratio", "dot_ratio_expr", "dot_base_chance",  # DoT 运行时载体（modifier_type=="dot"——dot_source_atk/dot_snapshot_ctx 由引擎施加时结算，不经声明；dot_ratio/dot_base_chance 字符串值走 param() 取档，hook 侧现场求值烘焙）
 })
 
+_EFFECT_REQUIRED_FIELDS = {
+    "gain_resource": ("resource_id",),
+    "set_resource": ("resource_id",),
+    "refund_bank": ("resource_id",),
+    "emit_phase_custom_event": ("phase_event",),
+    "emit_modifier_custom_event": ("event_type",),
+    "set_dynamic_target": ("dynamic_key",),
+    "modify_special_sp": ("amount",),
+    "set_energy": ("amount",),
+    "dismiss_summon": ("summon_id",),
+    "clear_protected_weakness": ("weak_list",),
+    "clear_attached_weakness": ("weak_list",),
+    "clear_secret_weakness": ("weak_list",),
+    "adjust_duration": ("modifier_id",),
+    "reduce_toughness": ("amount",),
+    "set_team_location": ("position",),
+}
+
 #: hook 合法键（模板 hooks 块 / 秘技 hooks 共用）
 _HOOK_KEYS = frozenset({"event", "condition", "effects",
                         "accumulated", "flush_triggers", "target_filter",
@@ -2057,6 +2075,10 @@ class BuildCompiler:
                     f"子块键（enable_if/stat_exprs/stat_effects/duration/grants_immune 等）一律"
                     f"写进 modifier: {{...}} 内，写在 effect 层必被键闸打回（1001 打标实证）")
             _check_keys(eff, _eff_allowed, where=e_desc)
+            for field in _EFFECT_REQUIRED_FIELDS.get(t, ()):
+                value = eff.get(field)
+                if value is None or (isinstance(value, str) and not value.strip()):
+                    raise ValueError(f"{e_desc} {t} 的 {field} 不能为空")
             if t == "grant_extra_turn":
                 mode = eff.get("queue_mode", "insert")
                 if mode not in EXTRA_TURN_QUEUE_MODES:

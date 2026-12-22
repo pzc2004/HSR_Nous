@@ -115,6 +115,29 @@ class TestEffectTypeWhitelist:
         with pytest.raises(ValueError, match="event_id 不能为空"):
             compiler._validate_effects([{"effect_type": "create_battle_event"}], "模板 X")
 
+    @pytest.mark.parametrize(("effect_type", "field", "valid"), [
+        ("gain_resource", "resource_id", "counter"),
+        ("set_resource", "resource_id", "counter"),
+        ("refund_bank", "resource_id", "counter"),
+        ("emit_phase_custom_event", "phase_event", "monster_phase_change_begin"),
+        ("emit_modifier_custom_event", "event_type", 1),
+        ("set_dynamic_target", "dynamic_key", "target"),
+        ("modify_special_sp", "amount", 1),
+        ("set_energy", "amount", 100),
+        ("dismiss_summon", "summon_id", "summon"),
+        ("clear_protected_weakness", "weak_list", ["fire"]),
+        ("clear_attached_weakness", "weak_list", ["fire"]),
+        ("clear_secret_weakness", "weak_list", ["fire"]),
+        ("adjust_duration", "modifier_id", "buff"),
+        ("reduce_toughness", "amount", 10),
+        ("set_team_location", "position", "first"),
+    ])
+    def test_effect_required_runtime_fields(self, effect_type, field, valid):
+        compiler = BuildCompiler()
+        compiler._validate_effects([{"effect_type": effect_type, field: valid}], "模板 X")
+        with pytest.raises(ValueError, match=f"{field} 不能为空"):
+            compiler._validate_effects([{"effect_type": effect_type}], "模板 X")
+
     def test_after_apply_modifier_rejects_unconditional_apply(self):
         compiler = BuildCompiler()
         bad_hook = {
