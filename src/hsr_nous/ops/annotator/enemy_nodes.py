@@ -17,7 +17,19 @@ import yaml
 from hsr_nous.adapters.enemy_ability import AbilityCompiler
 from hsr_nous.ops.annotator.nodes import _human_queue_node
 from hsr_nous.ops.dag import Node
-from hsr_nous.pipeline.paths import annotator_dir, library_dir, sim_templates_dir
+from hsr_nous.pipeline.paths import annotator_dir, library_dir, repo_root, sim_templates_dir
+
+
+_ENEMY_SEMANTIC_SOURCES = (
+    "src/hsr_nous/sim/compile/stage_compiler.py",
+    "src/hsr_nous/sim/hooks.py",
+    "src/hsr_nous/sim/enemy_ai.py",
+    "src/hsr_nous/sim/scheduler.py",
+    "src/hsr_nous/sim/target_algebra.py",
+    "src/hsr_nous/sim_schema/effect_types.py",
+    "src/hsr_nous/sim_schema/config_ai.py",
+    "src/hsr_nous/pipeline/enemies/dynamic_key_table.py",
+)
 
 
 def _load_enemy(enemy_id: str) -> Dict[str, Any]:
@@ -324,13 +336,16 @@ def _enemy_nl_block(enemy_id: str) -> tuple[str, list[str]]:
         # EN 仅作倍率参考（提取数值），不重复列技能描述——避免 LLM 建 CN+EN 两份 action。
         ratios = []
         for s in fan["skills"]:
-            m = re.findall(r"(\d+\.?\d*%\s*(?:of\s*)?(?:ATK|HP|DEF))", s.get("desc") or "", re.I)
+            m = re.findall(
+                r"(\d+\.?\d*%\s*(?:of\s*)?(?:ATK|HP|DEF)"
+                r"|(?:ATK|HP|DEF)\s*\(\s*\d+\.?\d*%\s*\))",
+                s.get("desc") or "", re.I)
             if m:
                 ratios.append(f"- {s['name']}：{', '.join(m)}")
             if not my and s["name"] not in required:
                 required.append(s["name"])
         if ratios:
-            lines.append("## fandom EN 倍率参考（仅数值，技能结构以上方官方为准，勿另建技能）\n"
+            lines.append("## fandom EN 页面倍率参考（当前变体结构化参数优先；冲突只记待核，勿另建技能）\n"
                          + "\n".join(ratios))
         elif not my:
             lines.append("## fandom EN 技能描述（无官方源时以此为准）")
@@ -392,6 +407,15 @@ def _enemy_required_mechanics(enemy_id: str) -> str:
                               level=80).compile_enemy()
     except Exception:
         return ""
+    summon_lines = [json.dumps(spec, ensure_ascii=False, sort_keys=True)
+                    for spec in out.get("summons") or []]
+    action_lines = []
+    for action in out.get("actions") or []:
+        payload = {key: action[key] for key in (
+            "action_id", "target_type", "damage_type", "scaling", "toughness_dmg",
+            "energy_gain", "energy_grant", "available_if", "resource_gain",
+        ) if key in action}
+        action_lines.append(json.dumps(payload, ensure_ascii=False, sort_keys=True))
     lines = []
     for h in out.get("hooks") or []:
         ev = h.get("event")
@@ -400,19 +424,26 @@ def _enemy_required_mechanics(enemy_id: str) -> str:
             mod = (e.get("modifier") or {}).get("modifier_id") or ""
             tag = f"{ev} → {et}" + (f"（{mod}）" if mod else "")
             payload = {}
-            for key in ("target", "dynamic_key", "amount", "roll_key", "event_id", "lock_id",
-                        "resource_id", "summon_id", "position", "queue_mode"):
+            for key in ("target", "condition", "dynamic_key", "amount", "roll_key", "event_id",
+                        "lock_id", "resource_id", "summon_id", "summon_group", "position",
+                        "queue_mode", "modifier"):
                 if key in e and e[key] is not None:
                     payload[key] = e[key]
             if payload:
                 tag += "；参数=" + json.dumps(payload, ensure_ascii=False, sort_keys=True)
             if tag not in lines:
                 lines.append(tag)
-    if not lines:
+    if not summon_lines and not action_lines and not lines:
         return ""
-    return ("必建机制结构清单（机械编译器从结构化数据识别，下列每条机制一个不许缺——"
-            "对拍逐条点名，漏一条打回；用 NL 描述理解每条语义后建模）：\n"
-            + "\n".join(f"- {t}" for t in lines))
+    actions_note = ("必建行动清单（target_type 须对齐；action_id 可用原始或正式可读 ID，"
+                    "但 actions/hooks/policy 引用必须一致；数值与 NL 描述核对）：\n"
+                    + "\n".join(f"- {t}" for t in action_lines)) if action_lines else ""
+    hooks_note = ("必建机制结构清单（机械编译器从结构化数据识别，下列每条机制一个不许缺——"
+                  "对拍逐条点名，漏一条打回；用 NL 描述理解每条语义后建模）：\n"
+                  + "\n".join(f"- {t}" for t in lines)) if lines else ""
+    summons_note = ("必建召唤物定义（完整放入顶层 summons，不能只写 summon 效果）：\n"
+                    + "\n".join(f"- {t}" for t in summon_lines)) if summon_lines else ""
+    return "\n".join(part for part in (actions_note, hooks_note, summons_note) if part)
 
 
 def _enemy_draft_prompt(enemy_id: str, anchors: Optional[List[Path]]) -> str:
@@ -431,7 +462,8 @@ def _enemy_draft_prompt(enemy_id: str, anchors: Optional[List[Path]]) -> str:
         base_note = "base_stats 须填实值（hp/atk/def/spd/max_toughness），不许全 0。"
     return (
         f"把敌人 {enemy_id} 的机制写成 DSL YAML 敌人模板（照锚范例格式）。\n"
-        f"机制结构以米游社官方描述为准，精确倍率取 fandom EN 倍率参考；冲突如实标待核。\n"
+        f"机制结构以米游社官方描述为准；倍率以当前变体结构化参数为锚，Fandom 页面数值交叉核对；"
+        f"冲突如实标待核，不跨变体覆盖。\n"
         f"{base_note}\n"
         f"condition 自身判等用 `$self.actor_id`（不是 self）；事件目标用 `$event.target`/`$event.source`。\n"
         f"官方未覆盖的机制标待收，不脑补。\n\n{nl}\n\n{req_note}\n\n{mech_note}\n\n"
@@ -455,7 +487,8 @@ def _enemy_draft_prompt(enemy_id: str, anchors: Optional[List[Path]]) -> str:
         "modifier_type/stat_effects/duration/max_stack/stack_mode/dispellable）；"
         "**remove_modifier 只带 modifier_id（字符串），不带 modifier 子块**；"
         "deal_damage 带 damage_type/scaling_atk 或 scaling_hp/toughness_dmg；"
-        "gain_energy/set_energy 带 amount；summon 带 summon_id/position。\n"
+        "gain_energy/set_energy 带 amount；summon 带 summon_id/position；"
+        "顶层 summons 必须登记每个 summon_id 对应定义，不能只写 summon 效果。\n"
         "set_dynamic_value 必须同时给非空 dynamic_key 和 amount，禁止只写键名或只写 effect_type；"
         "loop_effects 的 effects 必须是数组，count 与 condition 只能二选一；"
         "stack_mode 仅允许 refresh/replace/replace_keep_duration/set/multiple/independent；"
@@ -570,24 +603,99 @@ def _mechanical_mismatches(enemy_id: str, tpl_text: str) -> List[str]:
     mech = AbilityCompiler(str(enemy_id), get_enemy_skills(str(enemy_id)),
                            get_enemy_ability_sources(str(enemy_id)), level=80).compile_enemy()
 
-    def hook_sig(hooks):
-        sig = set()
-        for h in hooks or []:
-            for e in h.get("effects") or []:
-                sig.add((h.get("event"), e.get("effect_type")))
+    def freeze(value):
+        return json.dumps(value, ensure_ascii=False, sort_keys=True, default=str)
+
+    def action_sig(actions):
+        return Counter(str(a.get("target_type") or "single") for a in actions or [])
+
+    def format_actions(actions):
+        return "; ".join(f"{target_type}×{count}"
+                         for target_type, count in sorted(actions.items()))
+
+    llm_actions = action_sig(doc.get("actions"))
+    mech_actions = action_sig(mech.get("actions"))
+    out: List[str] = []
+    missing_actions = mech_actions - llm_actions
+    if missing_actions:
+        out.append("漏行动（行动数量或 target_type 与机械结构不一致）："
+                   + format_actions(missing_actions))
+    extra_actions = llm_actions - mech_actions
+    if extra_actions:
+        out.append("待核行动（LLM 稿多出行动，或 target_type 与机械结构不一致）："
+                   + format_actions(extra_actions))
+
+    defined_action_ids = {str(action.get("action_id") or "") for action in doc.get("actions") or []}
+    referenced_action_ids = {str(action_id) for action_id in (doc.get("policy") or {}).get("sequence") or []}
+    for hook in doc.get("hooks") or []:
+        condition = str(hook.get("condition") or "")
+        if "$event.actor == $self.actor_id" not in condition:
+            continue
+        referenced_action_ids.update(
+            match[1] for match in re.findall(r"\$event\.action_id\s*==\s*(['\"])(.*?)\1", condition))
+    undefined_action_ids = sorted(referenced_action_ids - defined_action_ids)
+    if undefined_action_ids:
+        out.append("漏行动定义（policy/hooks 引用了未定义 action_id）："
+                   + "; ".join(undefined_action_ids))
+
+    llm_summons = Counter(freeze(spec) for spec in doc.get("summons") or [])
+    mech_summons = Counter(freeze(spec) for spec in mech.get("summons") or [])
+    missing_summons = mech_summons - llm_summons
+    if missing_summons:
+        out.append("漏召唤物（顶层 summons 定义缺失或与机械结构不一致）："
+                   + "; ".join(sorted(missing_summons)))
+    extra_summons = llm_summons - mech_summons
+    if extra_summons:
+        out.append("待核召唤物（LLM 稿有、机械无，或定义不一致）："
+                   + "; ".join(sorted(extra_summons)))
+
+    identity_keys = (
+        "target", "condition", "dynamic_key", "roll_key", "event_id", "lock_id",
+        "resource_id", "summon_id", "summon_group", "position", "queue_mode", "modifier",
+    )
+
+    def normalize_action_refs(value, actions):
+        text = str(value)
+        for index, action in enumerate(actions or []):
+            action_id = str(action.get("action_id") or "")
+            if action_id:
+                text = re.sub(r"(['\"])" + re.escape(action_id) + r"\1",
+                              f'"action_{index}"', text)
+        return text
+
+    def hook_sig(hooks, actions):
+        sig = {}
+        for hook in hooks or []:
+            for effect in hook.get("effects") or []:
+                key = (hook.get("event"), effect.get("effect_type"))
+                identity = [("hook_condition", freeze(normalize_action_refs(
+                    hook.get("condition"), actions)))]
+                identity.extend(
+                    (field, freeze(normalize_action_refs(effect[field], actions)
+                                   if field == "condition" else effect[field]))
+                    for field in identity_keys if field in effect)
+                sig.setdefault(key, Counter())[tuple(identity)] += 1
         return sig
 
-    llm_sig = hook_sig(doc.get("hooks"))
-    mech_sig = hook_sig(mech.get("hooks"))
-    out: List[str] = []
-    missing = sorted(mech_sig - llm_sig)
-    if missing:
+    llm_sig = hook_sig(doc.get("hooks"), doc.get("actions"))
+    mech_sig = hook_sig(mech.get("hooks"), mech.get("actions"))
+    missing_types = sorted(mech_sig.keys() - llm_sig.keys())
+    if missing_types:
         out.append("漏机制（机械编译器有、LLM 稿无——必建清单缺口，逐条补 hooks）："
-                   + "; ".join(f"{ev}/{et}" for ev, et in missing))
-    extra = sorted(llm_sig - mech_sig)
-    if extra:
+                   + "; ".join(f"{ev}/{et}" for ev, et in missing_types))
+    extra_types = sorted(llm_sig.keys() - mech_sig.keys())
+    if extra_types:
         out.append("待核（LLM 稿有、机械无——可能机械死钩或 LLM 多建，人工/实测裁决，不硬炸）："
-                   + "; ".join(f"{ev}/{et}" for ev, et in extra))
+                   + "; ".join(f"{ev}/{et}" for ev, et in extra_types))
+
+    parameter_conflicts = []
+    for key in sorted(mech_sig.keys() & llm_sig.keys()):
+        for identity in (mech_sig[key] - llm_sig[key]):
+            fields = ", ".join(f"{field}={value}" for field, value in identity)
+            parameter_conflicts.append(f"{key[0]}/{key[1]}（{fields}）")
+    if parameter_conflicts:
+        out.append("参数冲突（同一事件/效果的 hook 条件、目标、标识或 modifier 不一致）："
+                   + "; ".join(parameter_conflicts))
     return out
 
 
@@ -597,13 +705,12 @@ def golden_diff_enemy_llm_node(n: int, enemy_id: str, llm, budget: int, workdir:
     def fn(inputs: Dict[str, Any]) -> Dict[str, Any]:
         prev = inputs[f"smoke{n}"]
         mismatches = _mechanical_mismatches(str(enemy_id), prev["tpl"])
-        # 对拍→revise 反馈（抄角色 golden_diff）：漏机制（机械有 LLM 无）喂回 LLM 补全。
-        # 机械识别供参考（结构精确），语义以 NL 为准、待实测确认，不盲目当真理；
-        # 「待核」（LLM 有机械无）不硬炸，记报告交实测。预算尽则 finalize 带剩余分歧。
-        hard = [m for m in mismatches if m.startswith("漏机制")]
-        if hard and n < budget:
-            err = ("机械对拍发现漏机制（机械从结构化数据识别，供参考；语义以 NL 描述为准，"
-                   "逐条补建对应 hooks，待实测确认）：\n" + "\n".join(hard))
+        # 结构/参数冲突喂回 LLM 核对，预算耗尽转待审；机械不冒充自然语言语义真理。
+        # 「待核」（LLM 有机械无）不硬炸，记报告交实测。
+        hard = [m for m in mismatches if m.startswith(("漏机制", "漏行动", "漏召唤物", "参数冲突"))]
+        if hard:
+            err = ("机械对拍发现结构或参数冲突（机械从结构化数据识别，供参考；语义以 NL 描述为准，"
+                   "逐条核对并修正，无法确认的保留待审）：\n" + "\n".join(hard))
             return {"ok": False, "tpl": prev["tpl"], "err": err,
                     "path": prev["path"], "review_notes": mismatches}
         return {"ok": True, "tpl": prev["tpl"], "err": "",
@@ -637,7 +744,7 @@ def finalize_enemy_llm_node(enemy_id: str, staging_root: Optional[Path] = None,
         evidence.write_text(json.dumps({
             "id": str(enemy_id), "mode": "llm_nl_multi_source",
             "sources": ["miyoushe_official", "fandom_en"],
-            "golden": "机械编译器对拍（漏机制硬闸）；真实客户端 golden 后置",
+            "golden": "机械编译器对拍（结构/参数冲突硬闸）；真实客户端 golden 后置",
             "review_notes": prev.get("review_notes") or [],
         }, ensure_ascii=False, indent=2), encoding="utf-8")
         return {"staging": str(path), "notes": str(evidence), "review": "ready_for_human"}

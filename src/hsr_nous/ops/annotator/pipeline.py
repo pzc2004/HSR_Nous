@@ -254,7 +254,7 @@ def run_enemy_llm(
     backend: Optional[QueueBackend] = None,
 ) -> Dict[str, Any]:
     """单敌人 LLM 打标端到端（抄角色 DAG）：多源 NL → draft(LLM) → compile/smoke 闸
-    → golden_diff（机械编译器对拍当 oracle，漏机制硬闸）→ revise 内环 → finalize。
+    → golden_diff（机械编译器对拍当 oracle，结构/参数冲突硬闸）→ revise 内环 → finalize。
 
     与 run_enemy（机械零 LLM）并存：数据齐全走机械快路径，数据缺口/语义模糊走本 LLM 链。
     runs_root/enemies/<id>/ 断点续跑同角色版。

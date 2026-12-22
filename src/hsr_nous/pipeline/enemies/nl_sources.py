@@ -4,6 +4,7 @@
 - zh → 米游社官方敌对物种（miyoushe_enemy_data.json，机制结构权威）
 - en → fandom EN（fandom_enemy_data.json，覆盖最全 + 精确倍率）
 数值偶尔藏（米游社「一定比例」）由 fandom 倍率补；机制结构以米游社官方为准。
+当前变体的结构化参数优先于同名页面数值，冲突只标待核，不跨变体覆盖。
 纯数据访问层（pipeline），不 import sim/adapters。
 """
 from __future__ import annotations
