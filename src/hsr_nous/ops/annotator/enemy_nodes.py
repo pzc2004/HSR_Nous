@@ -6,6 +6,8 @@
 from __future__ import annotations
 
 import copy
+import hashlib
+import inspect
 import json
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -82,6 +84,18 @@ def _compiler(official: Dict[str, Any]) -> AbilityCompiler:
                            level=int(official["base_template"].get("level", 80)))
 
 
+def _enemy_gate_salt() -> str:
+    from hsr_nous.ops.annotator.nodes import _compile_semantics_salt
+
+    digest = hashlib.sha256(_compile_semantics_salt().encode())
+    digest.update(AbilityCompiler.__module__.encode())
+    digest.update(Path(inspect.getfile(AbilityCompiler)).read_bytes())
+    for relative in _ENEMY_SEMANTIC_SOURCES:
+        digest.update(relative.encode())
+        digest.update((repo_root() / relative).read_bytes())
+    return digest.hexdigest()[:12]
+
+
 def draft_enemy_node(enemy_id: str, workdir: Path,
                      staging_root: Optional[Path] = None) -> Node:
     def fn(inputs: Dict[str, Any]) -> Dict[str, Any]:
@@ -103,12 +117,6 @@ def draft_enemy_node(enemy_id: str, workdir: Path,
                 "owner": "summons", "path": "summons", "node_type": "SummonCoverage",
                 "reason": "旧模板召唤物尚未由通用编译器重建",
             })
-        for section in ("capabilities", "custom_resources"):
-            if template.get(section):
-                converted["unsupported"].append({
-                    "owner": section, "path": section, "node_type": "LegacySection",
-                    "reason": f"旧模板 {section} 尚未由通用编译器重建",
-                })
         converted["ok"] = converted["ok"] and not converted["unsupported"]
         template["notes"] = list(template.get("notes") or []) + [
             "机制由通用 AbilityCompiler 按上游节点生成；旧 per-skill 转换器仅作回归锚",
@@ -123,7 +131,8 @@ def draft_enemy_node(enemy_id: str, workdir: Path,
         if value["ok"]:
             return (compile_enemy_node(enemy_id, workdir, staging_root),)
         return (_human_queue_node(str(enemy_id), "Ability 节点/引用尚未完整支持", "draft"),)
-    return Node("draft", fn, deps=("data_pull", "crosscheck"), service="game_data", shape=shape)
+    return Node("draft", fn, deps=("data_pull", "crosscheck"), service="game_data",
+                shape=shape, salt=_enemy_gate_salt())
 
 
 def _probe_build() -> Dict[str, Any]:
@@ -182,7 +191,7 @@ def compile_enemy_node(enemy_id: str, workdir: Path,
         if value["ok"]:
             return (smoke_enemy_node(enemy_id, staging_root),)
         return (_human_queue_node(str(enemy_id), "敌人候选编译失败", "compile"),)
-    return Node("compile", fn, deps=("draft",), service="compile", kind="gate", shape=shape)
+    return Node("compile", fn, deps=("draft",), service="compile", kind="gate", shape=shape, salt=_enemy_gate_salt())
 
 
 def _smoke_battle(enemy_id: str, workdir: Path, timeout_s: float = 120.0) -> "tuple[int, str]":
@@ -238,7 +247,7 @@ def smoke_enemy_node(enemy_id: str, staging_root: Optional[Path] = None) -> Node
         if value["ok"]:
             return (golden_enemy_node(enemy_id, staging_root),)
         return (_human_queue_node(str(enemy_id), "敌人候选冒烟失败", "smoke"),)
-    return Node("smoke", fn, deps=("compile",), service="compile", kind="gate", shape=shape)
+    return Node("smoke", fn, deps=("compile",), service="compile", kind="gate", shape=shape, salt=_enemy_gate_salt())
 
 
 def golden_enemy_node(enemy_id: str, staging_root: Optional[Path] = None) -> Node:
@@ -253,6 +262,9 @@ def golden_enemy_node(enemy_id: str, staging_root: Optional[Path] = None) -> Nod
             mismatches.append("hooks 与 AbilityCompiler 独立重算不一致")
         if (previous["tpl"].get("summons") or []) != fresh["summons"]:
             mismatches.append("summons 与 AbilityCompiler 独立重算不一致")
+        for section in ("capabilities", "custom_resources"):
+            if previous["tpl"].get(section) != inputs["data_pull"]["base_template"].get(section):
+                mismatches.append(f"{section} 被转换层改动")
         if previous["tpl"].get("base_stats") != inputs["data_pull"]["base_template"].get("base_stats"):
             mismatches.append("base_stats 被转换层改动")
         err = "；".join(mismatches)
@@ -264,7 +276,7 @@ def golden_enemy_node(enemy_id: str, staging_root: Optional[Path] = None) -> Nod
             return (finalize_enemy_node(enemy_id, staging_root),)
         return (_human_queue_node(str(enemy_id), "敌人结构 golden 对拍失败", "golden"),)
     return Node("golden", fn, deps=("smoke", "data_pull"), service="compile",
-                kind="gate", shape=shape)
+                kind="gate", shape=shape, salt=_enemy_gate_salt())
 
 
 def finalize_enemy_node(enemy_id: str, staging_root: Optional[Path] = None) -> Node:
@@ -459,17 +471,18 @@ def _enemy_draft_prompt(enemy_id: str, anchors: Optional[List[Path]]) -> str:
 
 def draft_enemy_llm_node(enemy_id: str, llm, workdir: Path,
                          anchors: Optional[List[Path]] = None) -> Node:
-    from hsr_nous.ops.annotator.nodes import _EVIDENCE_RULES, _strip_code_fence
+    from hsr_nous.ops.annotator.nodes import _EVIDENCE_RULES, _prompt_salt, _strip_code_fence
     prompt = _enemy_draft_prompt(str(enemy_id), anchors)
 
     def fn(_inputs: Dict[str, Any]) -> str:
         return _strip_code_fence(llm(system=_EVIDENCE_RULES, prompt=prompt, max_tokens=16000))
-    return Node("draft", fn, deps=("data_pull", "crosscheck"), service="llm_api", kind="llm")
+    return Node("draft", fn, deps=("data_pull", "crosscheck"), service="llm_api", kind="llm",
+                salt=_prompt_salt(prompt.encode()))
 
 
 def _revise_enemy_llm_node(n: int, enemy_id: str, llm, src_dep: str,
                            anchors: Optional[List[Path]]) -> Node:
-    from hsr_nous.ops.annotator.nodes import _EVIDENCE_RULES, _strip_code_fence
+    from hsr_nous.ops.annotator.nodes import _EVIDENCE_RULES, _prompt_salt, _strip_code_fence
 
     def fn(inputs: Dict[str, Any]) -> str:
         prev = inputs[src_dep]
@@ -478,7 +491,8 @@ def _revise_enemy_llm_node(n: int, enemy_id: str, llm, src_dep: str,
                   f"错误输出：\n{prev.get('err', '')}\n\n上一稿：\n{prev.get('tpl', '')}\n\n"
                   "只输出修正后的完整 YAML 本体。")
         return _strip_code_fence(llm(system=_EVIDENCE_RULES, prompt=prompt, max_tokens=16000))
-    return Node(f"revise{n}", fn, deps=(src_dep,), service="llm_api", kind="llm")
+    return Node(f"revise{n}", fn, deps=(src_dep,), service="llm_api", kind="llm",
+                salt=_prompt_salt(_enemy_draft_prompt(str(enemy_id), anchors).encode()))
 
 
 def _enemy_compile_check(tpl_text: str, enemy_id: str, workdir: Path) -> tuple[bool, str]:
@@ -511,7 +525,7 @@ def compile_gate_enemy_llm_node(n: int, enemy_id: str, llm, budget: int,
                     compile_gate_enemy_llm_node(nxt, enemy_id, llm, budget, workdir,
                                                 f"revise{nxt}", staging_root, anchors))
         return (_human_queue_node(str(enemy_id), "compile 预算耗尽", f"compile{n}"),)
-    return Node(f"compile{n}", fn, deps=(src_dep,), service="compile", kind="gate", shape=shape)
+    return Node(f"compile{n}", fn, deps=(src_dep,), service="compile", kind="gate", shape=shape, salt=_enemy_gate_salt())
 
 
 def _smoke_gate_enemy_llm_node(n: int, enemy_id: str, llm, budget: int, workdir: Path,
@@ -538,15 +552,14 @@ def _smoke_gate_enemy_llm_node(n: int, enemy_id: str, llm, budget: int, workdir:
                     compile_gate_enemy_llm_node(nxt, enemy_id, llm, budget, workdir,
                                                 f"revise{nxt}", staging_root, anchors))
         return (_human_queue_node(str(enemy_id), "smoke 预算耗尽", f"smoke{n}"),)
-    return Node(f"smoke{n}", fn, deps=(f"compile{n}",), service="compile", kind="gate", shape=shape)
+    return Node(f"smoke{n}", fn, deps=(f"compile{n}",), service="compile", kind="gate", shape=shape, salt=_enemy_gate_salt())
 
 
 def _mechanical_mismatches(enemy_id: str, tpl_text: str) -> List[str]:
-    """机械编译器对拍：LLM 稿 hook 集 vs AbilityCompiler 独立重算 hook 集.
+    """机械编译器对拍：行动覆盖、hook 结构及关键参数逐项核对."""
+    from collections import Counter
+    import re
 
-    机械有 LLM 无 → 漏机制（必建清单缺口，打回）；LLM 有机械无 → 多出（可能 LLM 对、
-    机械死钩，标待核不硬炸）。actions 覆盖度同查。
-    """
     try:
         doc = yaml.safe_load(tpl_text)
     except yaml.YAMLError as e:
@@ -599,12 +612,14 @@ def golden_diff_enemy_llm_node(n: int, enemy_id: str, llm, budget: int, workdir:
     def shape(value: Dict[str, Any]):
         if value["ok"]:
             return (finalize_enemy_llm_node(enemy_id, staging_root, f"golden{n}"),)
-        nxt = n + 1
-        return (_revise_enemy_llm_node(nxt, enemy_id, llm, f"golden{n}", anchors),
-                compile_gate_enemy_llm_node(nxt, enemy_id, llm, budget, workdir,
-                                            f"revise{nxt}", staging_root, anchors))
+        if n < budget:
+            nxt = n + 1
+            return (_revise_enemy_llm_node(nxt, enemy_id, llm, f"golden{n}", anchors),
+                    compile_gate_enemy_llm_node(nxt, enemy_id, llm, budget, workdir,
+                                                f"revise{nxt}", staging_root, anchors))
+        return (_human_queue_node(str(enemy_id), "golden 对拍预算耗尽", f"golden{n}"),)
     return Node(f"golden{n}", fn, deps=(f"smoke{n}", "data_pull"), service="compile",
-                kind="gate", shape=shape)
+                kind="gate", shape=shape, salt=_enemy_gate_salt())
 
 
 def finalize_enemy_llm_node(enemy_id: str, staging_root: Optional[Path] = None,
