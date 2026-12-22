@@ -3947,6 +3947,20 @@ def test_reset_action_delay_with_skip_turn_uses_end_current_turn():
     assert out["hooks"][0]["effects"] == [{
         "effect_type": "end_current_turn", "target": "self"}]
 
+    from hsr_nous.sim.compile.build_compiler import BuildCompiler
+    from hsr_nous.sim.modifiers import Modifier
+    from tests._builders import engine_vs_dummy, make_dummy
+    compiled_hooks = []
+    BuildCompiler()._compile_hooks(out["hooks"], "test end turn", "source", compiled_hooks)
+    assert len(compiled_hooks) == 1
+    eng = engine_vs_dummy(enemies=[make_dummy("source")])
+    source = eng.state.actors["source"]
+    source.modifiers["Buff"] = Modifier(
+        modifier_id="Buff", name="Buff", modifier_type="buff", duration=2)
+    eng._hooks._run_hook_effect(source, out["hooks"][0]["effects"][0], {})
+    assert source.modifiers["Buff"].duration == 2
+    assert any("回合被结束" in line for line in eng.state.log)
+
     rejected = _task_skill({
         "$type": "RPG.GameCore.ResetActionDelay",
         "TargetType": {"$type": "RPG.GameCore.TargetAlias", "Alias": "Caster"},

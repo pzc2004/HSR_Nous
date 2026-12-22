@@ -2757,6 +2757,11 @@ class HookRuntime:
             self._engine.scheduler.grant_extra_turn(t2.actor.actor_id, kind)
 
 
+    def _h_end_current_turn(self, st, eff, payload, updates):
+        for t2 in self._hook_target_states(eff.get("target", "self"), st, payload):
+            self._engine.end_current_turn(t2)
+
+
     def _h_immediate_action(self, st, eff, payload, updates):
         # 立即行动（05_effects §立即行动）：剩余距离置 0 直接到顶（无视推条）——
         # 产出行动轴上的普通回合（吃回合事件、消耗 buff），星期日/布洛妮娅战技族

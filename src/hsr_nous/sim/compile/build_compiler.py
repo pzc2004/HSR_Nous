@@ -325,6 +325,7 @@ _EFFECT_PARAM_KEYS: Dict[str, frozenset] = {
     "trigger_break": frozenset({"damage_type", "ignore_mute_break"}),
     "trigger_stance_countdown": frozenset({"ignore_mute_break"}),
     "grant_extra_turn": frozenset({"queue_mode"}),
+    "end_current_turn": frozenset(),
     "immediate_action": frozenset(),
     "set_action_delay": frozenset({"amount", "near_target"}),
     "delay_action": frozenset({"amount", "apply_chance"}),
