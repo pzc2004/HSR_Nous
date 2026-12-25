@@ -27,7 +27,7 @@ Z = 0.5 * 0.9 * (1 + 0.05 * 0.5)   # 防御区 × 未击破 × 期望暴击区�
 CRIT = 1 + 0.05 * 0.5         # 期望暴击区 = 1.025
 
 
-def _build(*, eidolon: int = 0, pre_battle: bool = False):
+def _build(*, eidolon: int = 0):
     member = {"character_template": "8002", "level": 80}
     if eidolon:
         member["eidolon"] = eidolon
@@ -40,16 +40,14 @@ def _build(*, eidolon: int = 0, pre_battle: bool = False):
         "policy": {"name": "p", "action_rules": [
             {"condition": "true", "action": "skill", "priority": 50},
             {"condition": "true", "action": "basic", "priority": 0}]}}}
-    if pre_battle:
-        build["build"]["pre_battle"] = [{"actor_id": "8002", "technique": "800207"}]
     return build
 
 
 _STAGE = stage(dummy(1, weakness=["physical"], name="假人"), dummy(2, weakness=["physical"], name="假人二"))
 
 
-def _compiled(*, eidolon: int = 0, pre_battle: bool = False):
-    return compile_build(_build(eidolon=eidolon, pre_battle=pre_battle), _STAGE)
+def _compiled(*, eidolon: int = 0):
+    return compile_build(_build(eidolon=eidolon), _STAGE)
 
 
 @pytest.fixture(scope="module")
