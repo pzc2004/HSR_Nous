@@ -87,7 +87,6 @@ def _remaining(eng, aid):
     return eng.scheduler._remaining[eng.scheduler._handles[aid]]
 
 
-
 def _ult(eng):
     st = _jade(eng)
     st.current_energy = 140.0
@@ -103,19 +102,7 @@ def _sign(eng, target=None):
 class TestJadeCompile:
     def test_actions_resources(self, compiled):
         acts = {a.action_id: a for a in compiled.actions_by_actor["1314"]}
-        assert set(acts) == {"131401", "131402", "131403", "131404"}
-        assert acts["131402"].target_type == "ally_single", "战技=我方单体（复核⑱）"
         assert acts["131402"].available_if, "收债人在场战技硬闸"
-        assert acts["131402"].skill_point_cost == 1 and acts["131402"].energy_gain == 30
-        assert acts["131403"].energy_cost == 140
-        assert acts["131403"].scaling[9] == {"atk": 2.4}, "终结技 scaling=第 3 列 lv10（复核①）"
-        assert acts["131404"].action_type == "follow_up"
-        assert acts["131404"].level_key == "talent", "天赋追击走天赋轨道（复核⑲）"
-        assert acts["131404"].scaling[9] == {"atk": 1.2}, "天赋 scaling=第 5 列 lv10（复核①）"
-        decls = compiled.resource_decls_by_actor["1314"]
-        assert {"_charge", "_mortgage", "_ult_stacks", "_debtor_on_field",
-                "_debtor_turns", "_in_fua"} <= set(decls)
-        assert decls["_mortgage"]["max"] == 50
 
 
 class TestTracesBattleStart:

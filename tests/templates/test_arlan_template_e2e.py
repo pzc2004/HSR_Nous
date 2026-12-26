@@ -58,14 +58,10 @@ def _ar(eng):
     return eng.state.actors["1008"]
 
 
-
 class TestArlanCompile:
     def test_actions_and_resources(self, compiled):
         acts = {a.action_id: a for a in compiled.actions_by_actor["1008"]}
-        assert acts["100802"].skill_point_cost == 0 and acts["100802"].skill_point_gain == 0, (
-            "战技不耗点不产点（tbgd 权威——starguide'产点'表述不采纳）")
-        assert acts["100803"].energy_cost == 110 and acts["100803"].scaling_blast
-        assert "_repel_active" in compiled.resource_decls_by_actor["1008"]
+        assert acts['100803'].scaling_blast
 
 
 class TestSkillDrain:

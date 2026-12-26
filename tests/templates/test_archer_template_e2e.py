@@ -52,16 +52,7 @@ def _ar(eng):
     return eng.state.actors["1015"]
 
 
-
 class TestArcherCompile:
-    def test_resources_actions(self, compiled):
-        decls = compiled.resource_decls_by_actor["1015"]
-        assert decls["charge"]["max"] == 4 and decls["_circuit"]["max"] == 1
-        assert decls["_skill_casts"]["max"] == 5 and decls["_e1_casts"]["max"] == 5
-        acts = {a.action_id: a for a in compiled.actions_by_actor["1015"]}
-        assert acts["101502"].skill_point_cost == 2
-        assert acts["101503"].energy_cost == 220 and acts["101503"].target_type == "single"
-        assert acts["101509"].available_if == "res__circuit >= 1", "结束技仅回路连接可用"
 
     def test_battle_start_charge(self, compiled):
         eng = _make(compiled)

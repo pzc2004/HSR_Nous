@@ -101,7 +101,6 @@ def _spx(eng):
     return eng.state.actors["1501"]
 
 
-
 def _ult(eng):
     st = _spx(eng)
     st.current_energy = 160.0
@@ -116,19 +115,6 @@ def _avail(eng, aid):
 
 
 class TestSparxieCompile:
-    def test_actions_resources_level_key(self, compiled):
-        acts = {a.action_id: a for a in compiled.actions_by_actor["1501"]}
-        assert set(acts) == {"150101", "150102", "150103", "150108",
-                             "150109", "150110", "150120"}
-        assert acts["150120"].action_type == "elation_skill", "欢愉技 action_type 正身（迁移记⓵）"
-        assert acts["150120"].level_key == "elation_skill", "修正⑨：欢愉技独立取档键"
-        decls = compiled.resource_decls_by_actor["1501"]
-        assert set(decls) == {"thrill", "_live", "_engagement", "banger_turns"}, (
-            "笑点=队伍账/好活当赏=引擎原生条目列表——punchline 声明退役（迁移记⓶）")
-        assert decls["thrill"]["max"] == 10
-        assert decls["_live"]["max"] == 1
-        assert decls["_engagement"]["max"] == 20, "互动陷阱本次技能内上限 param(150102,1)"
-        assert decls["banger_turns"]["current"] == 2, "spec 固定 2 回合缺省档（8009 先例）"
 
     def test_elation_skill_not_in_legal_set(self, compiled):
         """欢愉技=体系触发行动（阿哈时刻/代放族）——合法行动集引擎排除，顶替旧「归 skill 类

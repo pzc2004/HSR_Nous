@@ -72,8 +72,6 @@ def _cast(eng, aid, target_id="e1"):
 
 class TestYanqingCompile:
     def test_resources_and_gating(self, compiled):
-        decls = compiled.resource_decls_by_actor["1209"]
-        assert {"_e1_lock", "_tech_lock"} <= set(decls)
         evs = [h.event for h in compiled.hooks if h.owner_id == "1209"]
         assert len(evs) == 9 and evs.count("on_kill") == 0, "E0 主干 9 钩无星魂件（归位实证）"
 

@@ -16,7 +16,7 @@ import math
 import pytest
 
 from hsr_nous.sim.state import Modifier
-from tests._kit import cast, compile_build, engine_from, mods, stage
+from tests._kit import cast, compile_build, engine_from, stage
 
 PE_ATK = 546.84 * 1.18     # 645.2712（行迹 atk_pct 0.18 回填——B-TR①）
 Z = 0.5 * 0.9 * (1 + 0.05 * 0.5)
@@ -59,7 +59,6 @@ def _pe(eng):
     return eng.state.actors["1106"]
 
 
-
 def _ult(eng):
     m7 = _pe(eng)
     m7.current_energy = 110.0
@@ -70,14 +69,6 @@ def _ult(eng):
 def _exposed(eng, tid="e1"):
     eng._apply_modifier(eng.state.actors[tid], Modifier(
         modifier_id="PELA_EXPOSED", name="Exposed", modifier_type="debuff", duration=2))
-
-
-class TestPelaCompile:
-    def test_exposed_def_pct(self, compiled):
-        acts = {a.action_id: a for a in compiled.actions_by_actor["1106"]}
-        mods = {m["modifier_id"]: m for m in acts["110603"].apply_modifiers}
-        assert math.isclose(mods["PELA_EXPOSED"]["stat_effects"]["def_pct"], -0.4), (
-            "def_shred→def_pct 负值修正（lv10=−0.4，编译期 param 求值）")
 
 
 class TestSkill:

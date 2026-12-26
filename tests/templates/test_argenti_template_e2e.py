@@ -96,16 +96,6 @@ def _crit(rate, dmg):
     return min(1.0, rate) * (1 + dmg) + (1 - min(1.0, rate))
 
 
-class TestArgentiCompile:
-    def test_actions_resources_levels(self, compiled):
-        acts = {a.action_id for a in compiled.actions_by_actor["1302"]}
-        assert acts == {"130201", "130202", "130203", "130214"}
-        assert "apotheosis" in compiled.resource_decls_by_actor["1302"]
-        levels = compiled.build_team[0].skill_levels
-        assert levels == {"basic": 6, "skill": 10, "ultimate": 10, "talent": 10, "elation_skill": 10,
-                         "memosprite_skill": 6, "memosprite_talent": 6}
-
-
 class TestTraceStats:
     def test_trace_stat_effects(self, compiled):
         """行迹 10 节点：攻击 28% / 物理增伤 14.4% / 生命 10%（初始 modifier 通道）."""

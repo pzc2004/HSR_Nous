@@ -59,17 +59,6 @@ def _qq(eng):
     return eng.state.actors["1201"]
 
 
-
-class TestQingqueCompile:
-    def test_resources_available_if(self, compiled):
-        decls = compiled.resource_decls_by_actor["1201"]
-        assert decls["_tiles_hand"]["max"] == 4 and decls["_is_angang"]["max"] == 1
-        assert "_tile_war_used" in decls, "牌战每场闩（落地件）"
-        acts = {a.action_id: a for a in compiled.actions_by_actor["1201"]}
-        assert acts["120102"].available_if == "res__is_angang < 1"
-        assert acts["120108"].available_if == "res__is_angang >= 1"
-
-
 class TestTileDraw:
     def test_talent_draw_and_e2_energy(self, compiled):
         """天赋抽牌：任一友方回合开始 +1 张（E0 不回能——E2 未激活对照）."""

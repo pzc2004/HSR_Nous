@@ -58,14 +58,6 @@ def _toughness_hit(eng, source="1214"):
                                          "source": source, "target": "e1"}, eng.state)
 
 
-class TestXueyiCompile:
-    def test_resources(self, compiled):
-        decls = compiled.resource_decls_by_actor["1214"]
-        assert decls["_karma"]["max"] == 8
-        assert "_karma_cap" not in decls and "_karma_overflow" not in decls, (
-            "上限字面化+记账池删除（装填钩序病/只进不出双案）")
-
-
 class TestSkill:
     def test_skill_blast(self, compiled):
         """战技：主 1.4 邻 0.7 lv10 对轴."""

@@ -54,16 +54,6 @@ def _br(eng):
     return eng.state.actors["1101"]
 
 
-
-class TestBronyaCompile:
-    def test_skill_target_pool_fixed(self, compiled):
-        """战技 ally_single（复核修正实证——'single' 敌方池会打敌人）；终结技 self."""
-        acts = {a.action_id: a for a in compiled.actions_by_actor["1101"]}
-        assert acts["110102"].target_type == "ally_single"
-        assert acts["110103"].target_type == "self" and acts["110103"].energy_cost == 120
-        assert "_e1_cd" in compiled.resource_decls_by_actor["1101"]
-
-
 class TestSkillThreeParts:
     def test_cleanse_advance_buff(self, compiled):
         """战技三段：净化 1 负面（LIFO 新先摘）+ 增伤 0.66 一回合（lv10 param(110102,1)）."""

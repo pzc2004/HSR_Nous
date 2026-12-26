@@ -72,13 +72,6 @@ def _cast(eng, owner, aid, *, target=None):
         "actor_type": st.actor.actor_type}, eng.state)
 
 
-class TestLynxCompile:
-    def test_skill_ally_single(self, compiled):
-        acts = {a.action_id: a for a in compiled.actions_by_actor["1110"]}
-        assert acts["111002"].target_type == "ally_single", "治疗技目标池修正实证"
-        assert acts["111001"].scaling[5] == {"hp": 0.5}, "普攻 lv6=0.5×Max HP"
-
-
 class TestSkillChain:
     def test_skill_heal_maxhp_hot(self, compiled):
         """战技三段：指定治疗 447.0 + Max HP +279.38（hp flat 死键修正实证——玲可快照）

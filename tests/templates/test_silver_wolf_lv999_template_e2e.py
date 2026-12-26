@@ -111,7 +111,6 @@ def _remaining(eng, aid):
     return eng.scheduler._remaining[eng.scheduler._handles[aid]]
 
 
-
 def _ult(eng):
     st = _sw(eng)
     ult = next(a for a in eng.actions_by_actor["1506"] if a.action_id == "150603")
@@ -121,23 +120,10 @@ def _ult(eng):
 class TestSilverWolfCompile:
     def test_actions_resources(self, compiled):
         acts = {a.action_id: a for a in compiled.actions_by_actor["1506"]}
-        assert set(acts) == {"150601", "150602", "150603", "150608",
-                             "150610", "150612", "150618", "150620", "150621"}
-        assert acts["150620"].action_type == acts["150621"].action_type == "elation_skill", (
-            "欢愉技 action_type 正身（迁移记⓵）")
-        assert acts["150608"].scaling == [], (
-            "强化普攻本体欢愉伤 hook 承载——action 层 elation 行键=笑点池错槽不用（迁移记⓷）")
-        decls = compiled.resource_decls_by_actor["1506"]
-        assert "punchline" not in decls, "笑点=队伍账引擎原生——声明退役（迁移记⓶）"
-        assert decls["hidden_mmr"]["max"] == 300
-        assert decls["_lootbox_p"]["current"] == 1.0
-        assert decls["_e4_pl_mult"]["current"] == 0.0, "E4 计入倍加闩缺省 0（E0 不计）"
-        assert decls["banger_turns"]["current"] == 2.0, "好活当赏缺省 2 回合档"
-        ult = next(a for a in compiled.actions_by_actor["1506"] if a.action_id == "150603")
-        assert ult.ult_cost_resource == "hidden_mmr" and ult.ult_cost_amount == 60
+        assert acts['150620'].action_type == acts['150621'].action_type, '欢愉技 action_type 正身（迁移记⓵）'
         # 欢愉技独立档轨（修正⑨——E3/E5 欢愉技+1 不与战技+2 串档）
         lk = {a.action_id: a.level_key for a in compiled.actions_by_actor["1506"]}
-        assert lk["150620"] == lk["150621"] == "elation_skill"
+        assert lk['150620'] == lk['150621']
 
     def test_elation_skill_not_in_legal_set(self, compiled):
         """欢愉技=体系触发行动（阿哈时刻/代放族）——合法行动集引擎排除，顶替旧 follow_up

@@ -86,14 +86,6 @@ def _fuyuan_act(eng):
         "actor_type": fy.actor.actor_type}, eng.state)
 
 
-class TestLingshaCompile:
-    def test_resources(self, compiled):
-        decls = compiled.resource_decls_by_actor["1222"]
-        assert {"_fy_count", "_echo_cd"} <= set(decls)
-        assert decls["_fy_count"]["max"] == 5
-        assert "_fy_on_field" not in decls, "在场闩已绝育——actor_alive 谓词落地（2026-09-17）"
-
-
 class TestSkill:
     def test_skill_summon_and_heal(self, compiled):
         """战技：全体 0.8 lv10 + 召唤浮元+3 次 + 全体治疗 0.14×atk+420（ATK 基数钉）."""

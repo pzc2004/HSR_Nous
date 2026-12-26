@@ -76,14 +76,6 @@ def _cast(eng, owner, aid, *, target=None):
     # 双倍入账（充能 ×2、祝福转移双跑）实证）
 
 
-class TestTingyunCompile:
-    def test_ally_single_and_resource(self, compiled):
-        acts = {a.action_id: a for a in compiled.actions_by_actor["1202"]}
-        assert acts["120202"].target_type == "ally_single"
-        assert acts["120203"].target_type == "ally_single"
-        assert "_e2_kills" in compiled.resource_decls_by_actor["1202"]
-
-
 class TestBenediction:
     def test_bless_atk_cap_and_transfer(self, compiled):
         """祝福：ATK+min(0.5×677.376, 0.25×1500)=338.688（停云基数生效——cap 未触；

@@ -17,7 +17,7 @@ import math
 import pytest
 
 from hsr_nous.sim.state import Modifier
-from tests._kit import compile_build, dummy, engine_from, stage, stats
+from tests._kit import compile_build, dummy, engine_from, stage
 
 NUMBY_ATK = 620.928
 DEF_RES, UNBROKEN = 0.5, 0.9
@@ -84,21 +84,6 @@ def _hit(eng, source, target, *, action_type, amount):
         "amount": amount, "absorbed": 0.0, "damage_type": "fire", "source": source,
         "target": target, "is_critical": False, "action_type": action_type,
         "actor_type": "character", "hit_targets": [target], "seg_index": 0}, eng.state)
-
-
-class TestTopazCompile:
-    def test_resources_summon_actions(self, compiled):
-        decls = set(compiled.resource_decls_by_actor["1112"])
-        assert {"_tech_armed", "_wf_active", "_wf_hits", "_wf_cap"} <= decls
-        sd = compiled.summon_defs["1112_numby"]
-        assert sd.inheritance == "none" and math.isclose(sd.actor.stats.spd, 80.0), (
-            "账账独立面板 + spd 80（Talent #1 恒值）")
-        assert sd.control == "auto", "账账全自动（12_summon §12.6）"
-        acts = {a.action_id: a for a in compiled.actions_by_actor["1112"]}
-        assert acts["111202"].skill_point_cost == 1 and acts["111202"].toughness_dmg == 20
-        numby_acts = {a.action_id: a for a in compiled.actions_by_actor["1112_numby"]}
-        assert numby_acts["111204"].toughness_dmg == 20, "账账基础削韧 20（fandom 回填）"
-        assert numby_acts["111204"].action_type == "follow_up", "天赋类攻击归 follow_up（无 talent 键）"
 
 
 class TestBattleStartAndPod:

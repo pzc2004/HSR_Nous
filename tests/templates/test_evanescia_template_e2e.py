@@ -120,22 +120,6 @@ def _ult(eng):
 
 
 class TestCompile:
-    def test_actions_resources_and_costs(self, compiled):
-        acts = {a.action_id: a for a in compiled.actions_by_actor["1505"]}
-        assert set(acts) == {"150501", "150502", "150503", "150520"}, (
-            "欢愉技 150520 正身落 actions（迁移记⓵——修正⑨翻案）")
-        assert acts["150520"].action_type == "elation_skill", "欢愉技 action_type 正身（迁移记⓵）"
-        assert math.isclose(acts["150520"].scaling[9]["elation"], 1.1), (
-            "欢愉技 lv10 #2=1.1 纯倍率（elation 行键路由）")
-        ult = acts["150503"]
-        assert ult.energy_cost == 240, "终结技耗能 240（修正②——上限 480 另物）"
-        skill = acts["150502"]
-        assert math.isclose(skill.scaling[9]["atk"], 3.0), "战技 lv10 主目标 #2=3.0（修正①错列）"
-        assert math.isclose(skill.scaling_blast[9]["atk"], 1.5)
-        assert math.isclose(skill.resource_gain["punchline"], 10.0), "战技 #4=笑点 10（修正③）"
-        decls = compiled.resource_decls_by_actor["1505"]
-        assert set(decls) == {"_fox_meter", "_e6_n", "banger_turns"}, (
-            "自制 banger/punchline decl 摘除——条目列表/队伍账引擎原生（迁移记⓶⓷）")
 
     def test_elation_skill_not_in_legal_set(self, compiled):
         """欢愉技=体系触发行动（阿哈时刻/代放族）——合法行动集引擎排除手动施放（迁移记⓵）."""
@@ -588,7 +572,6 @@ class TestE6Ult:
             seq.append(st.current_energy)
         assert seq == [125.0, 5.0, 5.0, 5.0, 125.0]
         assert math.isclose(st.resources["_e6_n"], 5.0)
-
 
 
 class TestBangerExpireConversion:

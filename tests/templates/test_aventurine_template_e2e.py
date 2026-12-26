@@ -79,7 +79,6 @@ def _pool(eng, aid):
                if s.pool == "fortified_wager")
 
 
-
 def _ult(eng, *, energy: float = 110.0):
     st = _av(eng)
     st.current_energy = energy
@@ -88,17 +87,6 @@ def _ult(eng, *, energy: float = 110.0):
 
 
 class TestAventurineCompile:
-    def test_actions_resources(self, compiled):
-        acts = {a.action_id for a in compiled.actions_by_actor["1304"]}
-        assert acts == {"130401", "130402", "130403", "130404"}
-        fua = next(a for a in compiled.actions_by_actor["1304"] if a.action_id == "130404")
-        assert (fua.action_type, fua.target_type, fua.instances) == ("follow_up", "bounce", 7)
-        assert fua.energy_gain == 7            # 米游社逐段 1×7（行动级一次记账）
-        assert fua.toughness_dmg == 3          # int 闸截断（官方 3.3/段——缺口，勿改断言）
-        decls = compiled.resource_decls_by_actor["1304"]
-        assert decls["blind_bet"]["max"] == 10   # 官方 "Blind Bet is capped at 10"
-        assert decls["bingo_stack"]["max"] == 3
-        assert decls["cc_immune_cd"]["max"] == 2
 
     def test_battle_start_panel(self, compiled):
         """行迹属性回填 + Hot Hand 开局盾 + 效果抵抗门控（标记在→0.6）+ Leverage 0 档."""

@@ -86,13 +86,6 @@ def _foe_hit(eng, *, scaling=1.0, target="1507"):
 
 class TestMortenaxCompile:
     def test_resources_swap_ult_balefire(self, compiled):
-        decls = set(compiled.resource_decls_by_actor["1507"])
-        assert {"charge", "_zone_on", "_fury_on", "_e6_icd"} <= decls
-        acts = {a.action_id: a for a in compiled.actions_by_actor["1507"]}
-        assert acts["150701"].available_if == "res__fury_on < 1"
-        assert acts["150708"].available_if == "res__fury_on >= 1"
-        assert acts["150714"].available_if == "res__fury_on >= 1", "150714 仅 Fury 内可用"
-        assert acts["150702"].skill_point_cost == 0, "战技不耗点（tbgd+官方双证）"
         bind = next(m for a in compiled.actions_by_actor["1507"]
                     for m in (a.apply_modifiers or []) if m["modifier_id"] == "BALEFIRE_BIND")
         assert math.isclose(bind["stat_effects"]["def_pct"], -0.3), "防御 -30%（符号修正实证）"

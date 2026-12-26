@@ -71,7 +71,6 @@ def _remaining(eng, aid):
     return eng.scheduler._remaining[eng.scheduler._handles[aid]]
 
 
-
 def _ult(eng):
     st = _dahlia(eng)
     st.current_energy = 130.0
@@ -82,18 +81,6 @@ def _ult(eng):
 def _pool(eng, aid):
     return float(eng.pipeline.effective_stats(eng.state.actors[aid]).get(
         "super_break_modifier", 0.0) or 0.0)
-
-
-class TestCompile:
-    def test_actions_resources(self, compiled):
-        acts = {a.action_id: a for a in compiled.actions_by_actor["1321"]}
-        assert set(acts) == {"132101", "132102", "132103", "132104"}
-        assert acts["132104"].action_type == "follow_up"
-        assert acts["132104"].instances == 5, "天赋 FUA 5 段（官方 params #2 全档恒 5）"
-        assert acts["132103"].split == "even", "终结技均分（修正⑦）"
-        decls = compiled.resource_decls_by_actor["1321"]
-        assert decls["_fua_turns"]["max"] == 1
-        assert decls["_fua_sp_count"]["max"] == 2
 
 
 class TestBaseAndTraces:

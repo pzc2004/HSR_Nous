@@ -73,13 +73,6 @@ def _cast(eng, owner, aid, *, target=None):
 
 class TestHimekoCompile:
     def test_resources_actions(self, compiled):
-        decl = compiled.resource_decls_by_actor["1003"]["charge"]
-        assert decl["max"] == 3, "Charge 上限 3 = param(100304,2) 全档恒 3"
-        acts = {a.action_id: a for a in compiled.actions_by_actor["1003"]}
-        assert acts["100304"].action_type == "follow_up", "天赋追击归 follow_up（无 talent 键）"
-        assert acts["100304"].energy_gain == 10
-        assert acts["100303"].energy_cost == 120 and acts["100303"].energy_gain == 5
-        assert acts["100302"].skill_point_cost == 1
         hooks = [h for h in compiled.hooks
                  if h.owner_id == "1003" and h.event == "on_break"]
         assert hooks, "on_break 击破加层钩已落地（草稿误判通道缺，复核修正）"

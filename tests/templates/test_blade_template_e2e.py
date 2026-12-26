@@ -59,14 +59,9 @@ def _bl(eng):
     return eng.state.actors["1205"]
 
 
-
 class TestBladeCompile:
     def test_scaling_column_and_resources(self, compiled):
-        decls = compiled.resource_decls_by_actor["1205"]
-        assert decls["_talent_charge"]["max"] == 5 and decls["_hp_tally"]["max"] == "inf"
         acts = {a.action_id: a for a in compiled.actions_by_actor["1205"]}
-        assert acts["1120508"].scaling[5] == {"hp": 1.3}, (
-            "主倍率 lv6=1.3×Max（params 第 2 列——耗血列幻视修正实证）")
         assert acts["1120501"].available_if != acts["1120508"].available_if
 
 

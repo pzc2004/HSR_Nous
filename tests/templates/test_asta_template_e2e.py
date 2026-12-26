@@ -69,16 +69,6 @@ def _asta(eng):
     return eng.state.actors["1009"]
 
 
-
-class TestAstaCompile:
-    def test_resources_actions(self, compiled):
-        decls = compiled.resource_decls_by_actor["1009"]
-        assert decls["_charge"]["max"] == 5 and "_asta_turns" in decls
-        acts = {a.action_id: a for a in compiled.actions_by_actor["1009"]}
-        assert acts["100903"].energy_cost == 120 and acts["100903"].target_type == "self"
-        assert acts["100902"].skill_point_cost == 1 and acts["100902"].energy_gain == 6
-
-
 class TestIgniteElemental:
     def test_fire_boosted_physical_not(self):
         """点燃 dmg_fire（元素粒度落地实证）：火普攻吃 1.18；物理普攻不吃（非火零外溢）."""

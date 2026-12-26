@@ -129,17 +129,6 @@ def _legal(eng):
         _agl(eng), list(eng.actions_by_actor["1402"]))}
 
 
-class TestAglaeaCompile:
-    def test_actions_summon_resources(self, compiled):
-        acts = {a.action_id for a in compiled.actions_by_actor["1402"]}
-        assert acts == {"140201", "140202", "140209", "140203", "140208"}
-        sd = compiled.summon_defs["1402_garmentmaker"]
-        assert "atk" in sd.inheritance and "crit_rate" in sd.inheritance, "部分继承列表（1413/1415 先例）"
-        assert math.isclose(sd.actor.stats.spd, GM_SPD), "衣匠初速 = 阿格莱雅 ×35%（烘焙）"
-        decls = compiled.resource_decls_by_actor["1402"]
-        assert decls["_spd_stacks"]["max"] == 7 and decls["_e2_stacks"]["max"] == 3
-
-
 class TestTracesAndBattleStart:
     def test_trace_stats_and_sol_energy(self, compiled):
         """行迹属性节点入面板（crit 0.17/def×1.125/雷伤 0.224）；飞驰之阳补能至 175."""

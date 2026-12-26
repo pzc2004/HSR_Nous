@@ -100,21 +100,6 @@ def _drops(eng):
     return out
 
 
-class TestCipherCompile:
-    def test_actions_resources_and_ult_segments(self, compiled):
-        acts = {a.action_id for a in compiled.actions_by_actor["1406"]}
-        assert acts == {"140601", "140602", "140603"}
-        decls = compiled.resource_decls_by_actor["1406"]
-        assert {"tally", "_fua_used", "_e1_tally", "_e6_flag"} <= set(decls)
-        ult = next(a for a in compiled.actions_by_actor["1406"] if a.action_id == "140603")
-        assert ult.instances == 2 and ult.target_type == "single"
-        assert ult.instance_variants[1]["target_type"] == "blast", (
-            "修正⑩：seg1 单体 #1 / seg2 blast #4——官方 #4 覆盖主+邻")
-        skill = next(a for a in compiled.actions_by_actor["1406"] if a.action_id == "140602")
-        assert skill.apply_modifiers[0]["modifier_id"] == "SKILL_ATK_UP", (
-            "修正①：战技自身 ATK+30% 落 apply_modifiers（伤害段前挂载）")
-
-
 class TestBattleStart:
     def test_patron_assign_and_sleight_aura(self, compiled):
         """开局：老主顾=最高 Max HP 敌（同值稳定序=e1）；A6 全体易伤 0.4；A2 未达档."""

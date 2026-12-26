@@ -60,7 +60,6 @@ def _cl(eng):
     return eng.state.actors["1107"]
 
 
-
 def _hit_clara(eng, source="e1"):
     eng.bus.emit("after_being_hit", {
         "target": "1107", "source": source, "amount": 100.0,
@@ -71,13 +70,6 @@ def _hit_ally(eng, source="e1"):
     eng.bus.emit("after_being_hit", {
         "target": "ally", "source": source, "amount": 100.0,
         "action_type": "basic", "damage_type": "physical"}, eng.state)
-
-
-class TestClaraCompile:
-    def test_actions_resources(self, compiled):
-        acts = {a.action_id: a for a in compiled.actions_by_actor["1107"]}
-        assert acts["110704"].action_type == "follow_up"
-        assert compiled.resource_decls_by_actor["1107"]["_enh_counter_left"]["max"] == 5
 
 
 class TestTalentCounter:

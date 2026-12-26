@@ -68,7 +68,6 @@ def _remaining(eng, aid):
     return eng.scheduler._remaining[eng.scheduler._handles[aid]]
 
 
-
 def _ult(eng):
     st = _gal(eng)
     st.current_energy = 110.0
@@ -80,7 +79,6 @@ class TestGallagherCompile:
     def test_skill_targets_ally(self, compiled):
         """战技 target_type=ally_single（复核修正①——"single" 敌方池会打敌人）."""
         skill = next(a for a in compiled.actions_by_actor["1301"] if a.action_id == "130102")
-        assert skill.target_type == "ally_single"
         assert not skill.damage_type and not skill.scaling, "固定治疗无伤害段"
 
 

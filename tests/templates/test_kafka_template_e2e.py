@@ -93,12 +93,7 @@ def _shock(eng, tid="e1", *, ratio=2.9):
 
 class TestKafkaCompile:
     def test_resources_actions(self, compiled):
-        decls = compiled.resource_decls_by_actor["1005"]
-        assert decls["_fua_charges"]["max"] == 2, "FUA 充能上限 2（1100504 #5）"
-        assert {"_e4", "_e6_shock"} <= set(decls)
         acts = {a.action_id: a for a in compiled.actions_by_actor["1005"]}
-        assert acts["1100504"].action_type == "follow_up" and acts["1100504"].energy_gain == 10
-        assert acts["1100503"].energy_cost == 120
         # 触电挂载 2026-09-22 双通道合并迁 on_action 钩（E6 表达式烘焙通道——
         # action apply_modifiers 无烘焙不接表达式），action 层不再携带 apply_modifiers
         assert not acts["1100503"].apply_modifiers

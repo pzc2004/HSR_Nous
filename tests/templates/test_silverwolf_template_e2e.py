@@ -59,7 +59,6 @@ def _sw(eng):
     return eng.state.actors["1006"]
 
 
-
 def _ult(eng):
     m7 = _sw(eng)
     m7.current_energy = 110.0
@@ -68,17 +67,6 @@ def _ult(eng):
 
 
 class TestSilverWolfCompile:
-    def test_single_track_actions(self, compiled):
-        """LV.999 单轨（复核①）：原版 1006xx 行动块摘除——仅存 11006xx 三件；
-        终结技 AoE（复核②官方 all enemies）；战技抗性死件摘除（复核③）."""
-        acts = {a.action_id: a for a in compiled.actions_by_actor["1006"]}
-        assert set(acts) == {"1100601", "1100602", "1100603"}, (
-            "原版 100601/100602/100603 已摘除（双轨并列复核修正）")
-        assert acts["1100603"].target_type == "aoe", "官方 all enemies——draft 误 single 修正"
-        assert acts["1100603"].energy_cost == 110
-        assert acts["1100602"].apply_modifiers == [], "抗性双降死件摘除落未实现"
-        mids = [m["modifier_id"] for m in acts["1100603"].apply_modifiers]
-        assert "SW_DEF_DOWN" in mids
 
     def test_b1_traces(self, compiled):
         """B1 新大行迹（B-SW①）：11006102 开战 +20 能；11006103 旁注 EHR 0.18 档

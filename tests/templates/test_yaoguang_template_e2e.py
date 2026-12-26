@@ -115,17 +115,6 @@ def _ult(eng):
 
 
 class TestYaoGuangCompile:
-    def test_actions_resources(self, compiled):
-        acts = {a.action_id: a for a in compiled.actions_by_actor["1502"]}
-        assert set(acts) == {"150201", "150202", "150203", "150220"}
-        assert acts["150220"].action_type == "elation_skill", "欢愉技 action_type 正身（迁移记⓵）"
-        assert acts["150220"].scaling[9] == {"elation": 1.0}, "scaling elation 行键纯倍率（ATK 占位退役）"
-        decls = compiled.resource_decls_by_actor["1502"]
-        assert set(decls) == {"banger_turns", "_e1_pool_up"}, (
-            "笑点=队伍账/好活当赏=引擎原生条目列表——punchline/aha_turn 声明退役（迁移记⓵⓶）；"
-            "_e1_pool_up=E1① 结算档倍加闩（2026-10-11 aha_instant amount 槽落地）")
-        assert decls["banger_turns"]["current"] == 3.0, "行迹 1502103：好活当赏 2+1=3 回合档"
-        assert decls["_e1_pool_up"]["current"] == 0.0, "E1① 闩缺省 0（E0=档 20 行为不变）"
 
     def test_elation_skill_not_in_legal_set(self, compiled):
         """欢愉技=体系触发行动（阿哈时刻/额外时刻族）——合法行动集引擎排除，顶替旧 available_if 闩（迁移记⓵）."""

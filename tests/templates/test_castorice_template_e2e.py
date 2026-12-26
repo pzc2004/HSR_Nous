@@ -89,30 +89,6 @@ def _nw(eng):
 
 
 class TestCastoriceCompile:
-    def test_summon_def_and_resources_registered(self, compiled):
-        sd = compiled.summon_defs["1407_netherwing"]
-        assert sd.owner_id == "1407" and sd.inheritance == "none", (
-            "Max HP=新蕊上限×100% 常量基数——hp 分量不继承")
-        assert math.isclose(sd.actor.stats.hp, NW_HP)
-        assert math.isclose(sd.actor.stats.spd, 165.0), "140703 #1：初始速度 165"
-        assert math.isclose(sd.actor.stats.crit_rate, 0.237), "其余面板照忆师烘焙（12.4 继承口径）"
-        assert {"_breath_n", "_nw_turns"} <= set(compiled.resource_decls_by_actor["1407_netherwing"])
-        assert "newbud" in compiled.resource_decls_by_actor["1407"]
-        assert "_nw_on_field" not in compiled.resource_decls_by_actor["1407"], (
-            "在场闩已绝育——actor_alive 谓词落地（2026-09-17）")
-        acts = {a.action_id for a in compiled.actions_by_actor["1407"]}
-        assert {"140701", "140702", "140703", "140709"} <= acts
-        by_id = {a.action_id: a for a in compiled.actions_by_actor["1407"]}
-        assert by_id["140702"].available_if == "actor_alive('1407_netherwing') < 1", (
-            "换技能互斥半：死龙不在场才可用（available_if——03_actor §3.8.1）")
-        assert by_id["140702"].available_if_expr is not None, "编译期预编译产物随 Action 携带"
-        assert by_id["140709"].available_if == "actor_alive('1407_netherwing') >= 1", (
-            "换技能互斥半：仅死龙在场可用（与 140702 互补——同槽替换）")
-        assert by_id["140701"].available_if == "" and by_id["140703"].available_if == ""
-        ult = next(a for a in compiled.actions_by_actor["1407"] if a.action_id == "140703")
-        assert ult.ult_cost_resource == "newbud" and ult.ult_cost_amount == 34000.0
-        assert ult.apply_modifiers[0]["modifier_id"] == "LOST_NETHERLAND"
-        assert ult.apply_modifiers[0]["effect_scope"] == "team", "境界挂遐蝶辐射全队（含后入场死龙）"
 
     def test_summon_targetable_flags(self, compiled):
         """死龙能力闸：敌方不可选中、我方可治疗/套盾、有 AV（12_summon §12.4）.

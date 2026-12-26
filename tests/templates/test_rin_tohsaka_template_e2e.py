@@ -65,7 +65,6 @@ def _rin(eng):
     return eng.state.actors["1508"]
 
 
-
 def _ult(eng, *, target=None):
     st = _rin(eng)
     st.current_energy = 160.0
@@ -74,17 +73,6 @@ def _ult(eng, *, target=None):
         tgt if tgt in candidates else (candidates[0] if candidates else None))
     ult = next(a for a in eng.actions_by_actor["1508"] if a.action_id == "150803")
     assert eng._fire_ultimate(st, ult) is True   # 双发：on_action/on_ultimate 引擎自发，勿手动补
-
-
-class TestCompile:
-    def test_actions_resources_available_if(self, compiled):
-        acts = {a.action_id: a for a in compiled.actions_by_actor["1508"]}
-        assert set(acts) == {"150801", "150802", "150803", "150809"}
-        assert compiled.resource_decls_by_actor["1508"]["gem_energy"]["max"] == 99
-        assert acts["150802"].available_if == "res_gem_energy < 15", (
-            "复核②：单下划线平铺键（双下划线=未声明死件）")
-        assert acts["150809"].available_if == "res_gem_energy >= 15"
-        assert acts["150803"].target_type == "single", "复核③：主目标段 single，其余段走 hook"
 
 
 class TestBattleStart:

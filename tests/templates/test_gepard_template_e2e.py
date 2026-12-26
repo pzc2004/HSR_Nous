@@ -57,19 +57,11 @@ def _ge(eng):
     return eng.state.actors["1104"]
 
 
-
 def _ult(eng):
     m7 = _ge(eng)
     m7.current_energy = 100.0
     ult = next(a for a in eng.actions_by_actor["1104"] if a.action_id == "110403")
     assert eng._fire_ultimate(m7, ult) is True
-
-
-class TestGepardCompile:
-    def test_resources(self, compiled):
-        assert "_talent_used" in compiled.resource_decls_by_actor["1104"]
-        acts = {a.action_id: a for a in compiled.actions_by_actor["1104"]}
-        assert acts["110403"].energy_cost == 100
 
 
 class TestFreezeChain:

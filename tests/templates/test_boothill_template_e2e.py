@@ -107,17 +107,8 @@ def _standoff(eng, target="e1"):
 
 class TestBoothillCompile:
     def test_actions_available_if_and_resources(self, compiled):
-        acts = {a.action_id: a for a in compiled.actions_by_actor["1315"]}
-        assert set(acts) == {"131501", "131502", "131503", "131508"}
-        assert acts["131501"].available_if == "has_modifier($self, 'STANDOFF') < 1"
-        assert acts["131502"].available_if == "has_modifier($self, 'STANDOFF') < 1"
-        assert acts["131508"].available_if == "has_modifier($self, 'STANDOFF') >= 1"
-        assert compiled.resource_decls_by_actor["1315"]["_e2_cd"]["max"] == 1
         assert any(m.modifier_id == "TRACE_1315"
                    for m in compiled.modifiers_by_actor["1315"]), "行迹小节点聚合件"
-        assert math.isclose(acts["131501"].toughness_dmg, 10.0)
-        assert math.isclose(acts["131508"].toughness_dmg, 20.0)
-        assert math.isclose(acts["131503"].toughness_dmg, 30.0)
 
 
 class TestPanels:

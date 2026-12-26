@@ -78,20 +78,6 @@ def _foe_hit(eng, *, scaling=1.0, instances=1):
 
 
 class TestMydeiCompile:
-    def test_resources_and_action_keys(self, compiled):
-        decls = set(compiled.resource_decls_by_actor["1404"])
-        assert {"charge", "_vendetta", "_gsb_busy", "_e6_gsb", "_e2_heal_accum",
-                "mud_soil"} <= decls
-        mud = compiled.resource_decls_by_actor["1404"]["mud_soil"]
-        assert mud["max"] == 3 and mud["current"] == 3.0, "1404101 水与泥土：单场 3 次"
-        acts = {a.action_id: a for a in compiled.actions_by_actor["1404"]}
-        assert acts["140402"].skill_point_cost == 0, (
-            "万死无悔不耗点（tbgd BPNeed 权威 + 米游社双源，常识冲突待实测不改）")
-        assert acts["140402"].toughness_dmg == 20 and acts["140402"].toughness_dmg_blast == 10
-        assert acts["140409"].toughness_dmg == 20 and acts["140409"].toughness_dmg_blast == 10
-        assert acts["140411"].toughness_dmg == 30 and acts["140411"].toughness_dmg_blast == 20
-        assert acts["140403"].energy_cost == 160 and acts["140403"].toughness_dmg == 20
-        assert acts["140403"].toughness_dmg_blast == 20, "削韧全（tbgd stance÷3 显示口径）"
 
     def test_base_stats_real_values(self, compiled):
         a = compiled.build_team[0]

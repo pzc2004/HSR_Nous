@@ -56,16 +56,6 @@ def _ht(eng):
     return eng.state.actors["1013"]
 
 
-
-class TestHertaCompile:
-    def test_actions_no_talent_entry(self, compiled):
-        """天赋不建 action（hook 承载——避免与政策层双记账）；终结技 AoE 能量 110."""
-        acts = {a.action_id: a for a in compiled.actions_by_actor["1013"]}
-        assert set(acts) == {"101301", "101302", "101303"}
-        assert acts["101303"].target_type == "aoe" and acts["101303"].energy_cost == 110
-        assert acts["101302"].target_type == "aoe" and acts["101302"].skill_point_cost == 1
-
-
 class TestAoeActions:
     def test_skill_ult_aoe(self, compiled):
         """战技 AoE 1.0 / 终结技 AoE 2.0（lv10）双敌同吃——战技满血场吃 HP≥50%

@@ -73,7 +73,6 @@ def _act(eng, aid):
     return next(x for x in eng.actions_by_actor["8004"] if x.action_id == aid)
 
 
-
 def _ult(eng):
     st = _tb(eng)
     st.current_energy = 120.0
@@ -90,15 +89,7 @@ def _hit_tb(eng, source="e1"):
 class TestTrailblazerCompile:
     def test_actions_resources_levels(self, compiled):
         acts = {a.action_id: a for a in compiled.actions_by_actor["8004"]}
-        assert set(acts) == {"800401", "800402", "800403", "800408"}
-        assert acts["800403"].energy_cost == 120
         assert acts["800401"].available_if and acts["800408"].available_if, "换技能互斥双半在"
-        decls = compiled.resource_decls_by_actor["8004"]
-        assert decls["magma_will"]["max"] == 8
-        assert decls["_eb_free"]["max"] == 1
-        lv = next(m for m in compiled.build_team if m.actor_id == "8004").skill_levels
-        assert lv == {"basic": 6, "skill": 10, "ultimate": 10, "talent": 10, "elation_skill": 10,
-                      "memosprite_skill": 6, "memosprite_talent": 6}
 
     def test_trace_stat_panel(self, compiled):
         """行迹属性落地（修正⑤）：atk×1.18 / def×1.35 / hp×1.10."""

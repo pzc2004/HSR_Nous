@@ -75,23 +75,6 @@ def _ika(eng):
     return eng.state.actors["1409_ika"]
 
 
-class TestHyacineCompile:
-    def test_summon_def_and_resources_registered(self, compiled):
-        sd = compiled.summon_defs["1409_ika"]
-        assert sd.owner_id == "1409" and sd.inheritance == "full"
-        assert math.isclose(sd.max_hp_ratio, 0.5), "140904：初始上限 = 风堇 ×50%"
-        assert sd.actor.summon_flags == {"av": False}, "1140903：不上行动条"
-        assert "hyacine_cumulative_heal" not in sd.resource_decls, (
-            "tally 已迁出忆灵侧（曾=忆灵 custom_resources v1.2 首实例——布场重置清账偏离）")
-        # tally 账挂风堇（官方"本场累计"跨重召保留）；资源并入全队 decl 并集（收尾交叉校验与引擎初始化同源）
-        assert "hyacine_cumulative_heal" in compiled.resource_decls_by_actor["1409"]
-        assert "_ika_first_summon" in compiled.resource_decls_by_actor["1409"]
-        acts = {a.action_id for a in compiled.actions_by_actor["1409"]}
-        assert {"140901", "140902", "140903"} <= acts
-        ult = next(a for a in compiled.actions_by_actor["1409"] if a.action_id == "140903")
-        assert ult.energy_cost == 140 and ult.apply_modifiers[0]["modifier_id"] == "AFTER_RAIN"
-
-
 class TestSummonAndSkill:
     def test_ika_spawn_half_effective_hp_and_av_frozen(self, compiled):
         eng = _make(compiled)

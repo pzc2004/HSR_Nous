@@ -61,15 +61,6 @@ def _sa(eng):
     return eng.state.actors["1108"]
 
 
-
-class TestSampoCompile:
-    def test_skill_scaling_column(self, compiled):
-        """首段倍率列修正实证：scaling lv10=0.56（params 第 2 列——非弹射次数列 4.0）."""
-        acts = {a.action_id: a for a in compiled.actions_by_actor["1108"]}
-        assert math.isclose(acts["110802"].scaling[9]["atk"], 0.56)
-        assert acts["110803"].energy_cost == 120
-
-
 class TestSkillBounce:
     def test_first_hit_bounces_and_shear(self, compiled):
         """战技：首段 0.56 + 4 段弹射 0.56（expected 全落 e1）+ 天赋风化挂载

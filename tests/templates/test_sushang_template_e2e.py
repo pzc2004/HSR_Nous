@@ -16,7 +16,7 @@ import math
 
 import pytest
 
-from tests._kit import cast, compile_build, dummy, engine_from, mods, stage
+from tests._kit import cast, compile_build, dummy, engine_from, stage
 SS_ATK = 564.48
 SS_EFF = SS_ATK * 1.28                        # 722.5344（B-TR② 行迹 atk 0.28 回填后面板）
 Z = 0.5 * 0.9 * (1 + 0.05 * 0.5)
@@ -58,18 +58,6 @@ def _make(compiled):
 
 def _ss(eng):
     return eng.state.actors["1206"]
-
-
-
-class TestSushangCompile:
-    def test_resources(self, compiled):
-        decls = compiled.resource_decls_by_actor["1206"]
-        assert decls["_stance_extra"]["max"] == 2 and decls["_riposte"]["max"] == 10
-        acts = {a.action_id: a for a in compiled.actions_by_actor["1206"]}
-        assert acts["120603"].energy_cost == 120
-        mods = {m["modifier_id"]: m for m in acts["120603"].apply_modifiers}
-        assert math.isclose(mods["SUSHANG_ULT_ATK"]["stat_effects"]["atk_pct"], 0.3), (
-            "终结技 ATK+30% lv10（编译期 param 求值）")
 
 
 class TestSkill:

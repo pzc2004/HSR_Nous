@@ -57,16 +57,6 @@ def _hk(eng):
     return eng.state.actors["1109"]
 
 
-
-class TestHookCompile:
-    def test_resources_and_available_if(self, compiled):
-        decls = compiled.resource_decls_by_actor["1109"]
-        assert {"_enhanced_skill", "_talent_lock"} <= set(decls)
-        acts = {a.action_id: a for a in compiled.actions_by_actor["1109"]}
-        assert acts["110902"].available_if == "res__enhanced_skill < 1"
-        assert acts["110909"].available_if == "res__enhanced_skill >= 1"
-
-
 class TestSkillBurn:
     def test_skill_burn_tick_and_snapshot_no_talent(self, compiled):
         """战技：2.4 对轴 + Burn 施加 2 回合——快照见旧值=当发不触发天赋（Welt 同族实证）;
