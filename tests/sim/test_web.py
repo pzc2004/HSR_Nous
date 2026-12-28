@@ -102,6 +102,13 @@ def _load(client: TestClient) -> None:
     assert r.status_code == 200, r.text
 
 
+def _loaded_client() -> TestClient:
+    """建 app 并装默认 HERO/STAGE 对局（expected 手动模式）."""
+    client = TestClient(create_app())
+    _load(client)
+    return client
+
+
 def _step_thread(client: TestClient) -> tuple:
     """step 放线程发（决策点会阻塞响应），返回 (线程, 结果箱)。
 
@@ -350,8 +357,7 @@ def test_state_payload_uses_effective_weakness_and_max_toughness():
 
 def test_two_phase_action_then_target():
     """两阶段流：action pending → choose index → target pending（3 怪候选）→ choose actor_id。"""
-    client = TestClient(create_app())
-    _load(client)
+    client = _loaded_client()
     t, box = _step_thread(client)
     p = _wait_pending(client, "action", actor_id="hero", choice_names=["普攻", "剑阵"])
     assert p["actor_id"] == "hero"
@@ -379,8 +385,7 @@ def test_two_phase_action_then_target():
 
 def test_target_memory():
     """目标记忆：同一行动方第二次 target pending 的 default == 上次选的 actor_id。"""
-    client = TestClient(create_app())
-    _load(client)
+    client = _loaded_client()
     # hero 第 1 动：选 enemy2
     t, _box = _step_thread(client)
     _wait_pending(client, "action")
@@ -404,8 +409,7 @@ def test_target_memory():
 
 def test_aoe_passthrough_no_target_phase():
     """aoe 行动直通：choose 后 step 直接完成（若弹目标决策点，step 会卡住等 choose）。"""
-    client = TestClient(create_app())
-    _load(client)
+    client = _loaded_client()
     t, box = _step_thread(client)
     p = _wait_pending(client, "action")
     skill_idx = next(c["index"] for c in p["choices"] if c["name"] == "剑阵")
@@ -420,8 +424,7 @@ def test_aoe_passthrough_no_target_phase():
 def test_consecutive_decisions_both_pending():
     """回归（v1 补）：连续决策点都必须弹 pending（曾 bug：决策 Event 一次 set 不复位，
     第二个决策起 wait() 被陈旧 set 秒放，静默走默认、pending 不再出现）。v2 两阶段同测。"""
-    client = TestClient(create_app())
-    _load(client)
+    client = _loaded_client()
     # hero 两动（第 1、5 步），每动都是 action→target 两段——四个决策点逐一弹窗即复位正常
     for expected_turns in (1, 5):
         t, _box = _step_thread(client)
@@ -639,11 +642,61 @@ def test_ult_now_during_action_pending():
     assert client.post("/api/choose", json={"ult_now": "hero"}).status_code == 400
 
 
-def test_ult_now_entry_ult_consumes_turn(monkeypatch):
+def _advance_phainon_turn(client: TestClient, skills: list) -> None:
+    """推进一 turn（step 放线程——决策点挂起会堵响应，主线程直发 = 死锁）并把挂起的
+    决策点全部答完（action=战技/target=e1/ultimate=skip）。"""
+    t, _box = _step_thread(client)
+    for _ in range(400):
+        s = client.get("/api/state").json()
+        p = s.get("pending")
+        if p is None and not t.is_alive():
+            t.join(timeout=10)
+            return   # 无决策点的 turn（敌方空过/战斗结束）
+        if p is not None:
+            if p["phase"] == "action":
+                # SP 经济：有点放战技（攒火种），没点普攻（回点）——恒选战技 3 动就断粮
+                want = "140802" if s.get("skill_points", 0) > 0 else "140801"
+                idx = next(c["index"] for c in p["choices"] if c["action_id"] == want)
+                if want == "140802":
+                    skills[0] += 1
+                assert client.post("/api/choose", json={"index": idx}).status_code == 200
+            elif p["phase"] == "target":
+                assert client.post("/api/choose", json={"actor_id": "e1"}).status_code == 200
+            else:
+                assert client.post("/api/choose", json={"actor_id": "skip"}).status_code == 200
+        time.sleep(0.05)
+    raise AssertionError("advance 未收尾")
+
+
+def _step_to_action(client: TestClient) -> tuple:
+    """逐 turn 推进直到我方行动决策点（敌方占位 turn 静默略过）；返回 (pending, 线程, box)。
+    途中的终结技窗口（敌方行动后窗口——白厄就绪即弹）/目标段一律答掉放行。"""
+    for _ in range(6):
+        t, box = _step_thread(client)
+        p = None
+        for _ in range(200):
+            s = client.get("/api/state").json()
+            cand = s.get("pending")
+            if cand and cand.get("phase") == "action":
+                p = cand
+                break
+            if cand and cand.get("phase") == "ultimate":
+                assert client.post("/api/choose", json={"actor_id": "skip"}).status_code == 200
+            elif cand and cand.get("phase") == "target":
+                assert client.post("/api/choose", json={"actor_id": "e1"}).status_code == 200
+            if not t.is_alive() and cand is None:
+                break
+            time.sleep(0.05)
+        if p is not None:
+            return p, t, box
+        t.join(timeout=10)
+    raise AssertionError("6 turn 内未到我方行动决策点")
+
+
+def test_ult_now_entry_ult_consumes_turn(template_client):
     """ult_now 放变身入口技（白厄 140803，ult_quick_cast）：按下即变身、本回合行动被消耗——
     不退回默认放基础普攻（"结束本回合"协议 ult_now 路）；就绪行带 immediate 标记。"""
-    monkeypatch.setattr(_battles, "EXTRA_TEMPLATE_ROOTS", [])
-    client = TestClient(create_app(extra_template_roots=[_FIXTURES_TEMPLATES]))
+    client = template_client
     stage = yaml.safe_dump({"stage": {
         "stage_id": "t",
         "enemies": [{"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100, "max_toughness": 60}],
@@ -652,64 +705,15 @@ def test_ult_now_entry_ult_consumes_turn(monkeypatch):
                                           "stage_yaml": stage, "mode": "expected"}).status_code == 200
     skills = [0]
 
-    def advance():
-        """推进一 turn（step 放线程——决策点挂起会堵响应，主线程直发 = 死锁）并把挂起的
-        决策点全部答完（action=战技/target=e1/ultimate=skip）。"""
-        t, _box = _step_thread(client)
-        for _ in range(400):
-            s = client.get("/api/state").json()
-            p = s.get("pending")
-            if p is None and not t.is_alive():
-                t.join(timeout=10)
-                return   # 无决策点的 turn（敌方空过/战斗结束）
-            if p is not None:
-                if p["phase"] == "action":
-                    # SP 经济：有点放战技（攒火种），没点普攻（回点）——恒选战技 3 动就断粮
-                    want = "140802" if s.get("skill_points", 0) > 0 else "140801"
-                    idx = next(c["index"] for c in p["choices"] if c["action_id"] == want)
-                    if want == "140802":
-                        skills[0] += 1
-                    assert client.post("/api/choose", json={"index": idx}).status_code == 200
-                elif p["phase"] == "target":
-                    assert client.post("/api/choose", json={"actor_id": "e1"}).status_code == 200
-                else:
-                    assert client.post("/api/choose", json={"actor_id": "skip"}).status_code == 200
-            time.sleep(0.05)
-        raise AssertionError("advance 未收尾")
-
-    def step_to_action():
-        """逐 turn 推进直到我方行动决策点（敌方占位 turn 静默略过）；返回 (pending, box)。
-        途中的终结技窗口（敌方行动后窗口——白厄就绪即弹）/目标段一律答掉放行。"""
-        for _ in range(6):
-            t, box = _step_thread(client)
-            p = None
-            for _ in range(200):
-                s = client.get("/api/state").json()
-                cand = s.get("pending")
-                if cand and cand.get("phase") == "action":
-                    p = cand
-                    break
-                if cand and cand.get("phase") == "ultimate":
-                    assert client.post("/api/choose", json={"actor_id": "skip"}).status_code == 200
-                elif cand and cand.get("phase") == "target":
-                    assert client.post("/api/choose", json={"actor_id": "e1"}).status_code == 200
-                if not t.is_alive() and cand is None:
-                    break
-                time.sleep(0.05)
-            if p is not None:
-                return p, t, box
-            t.join(timeout=10)
-        raise AssertionError("6 turn 内未到我方行动决策点")
-
     # 火种 3 起，战技 +2/动（SP 经济自平衡），5 动后 13 ≥ 12
     for _ in range(14):
-        advance()
+        _advance_phainon_turn(client, skills)
         if skills[0] >= 5:
             break
     assert skills[0] == 5, f"战技动数不足：{skills[0]}"
 
     # 白厄第 6 动决策点：就绪行应含 140803（entry 变身技，immediate=True）
-    p, t, box = step_to_action()
+    p, t, box = _step_to_action(client)
     assert p["actor_id"] == "1408"
     s = client.get("/api/state").json()
     row = next((u for u in s["ults"] if u["actor_id"] == "1408"), None)
@@ -727,7 +731,7 @@ def test_ult_now_entry_ult_consumes_turn(monkeypatch):
         "回合消耗协议失效：ult_now 变身后仍执行了基础普攻")
 
     # 下一动 = 形态内行动（倒计时回合），形态普攻在合法集
-    p2, _t2, _box2 = step_to_action()
+    p2, _t2, _box2 = _step_to_action(client)
     ids = {c["action_id"] for c in p2["choices"]}
     assert "140808" in ids, f"变身后应出形态内普攻：{ids}"
     # 收尾必须放行挂起的决策点（restart → _release_pending）——不然引擎线程堵在
@@ -747,8 +751,7 @@ def test_auto_ultimate_still_fires():
 
 
 def test_choose_without_pending_400():
-    client = TestClient(create_app())
-    _load(client)
+    client = _loaded_client()
     assert client.post("/api/choose", json={"index": 0}).status_code == 400
     assert client.post("/api/choose", json={"actor_id": "enemy1"}).status_code == 400
     assert client.post("/api/choose", json={}).status_code == 400
@@ -772,8 +775,7 @@ def test_bar_sorted_and_back():
 
 def test_manual_back_no_hang():
     """manual 模式回退：重放段目标 hook 直通（replay 短路），back 不卡死。"""
-    client = TestClient(create_app())
-    _load(client)
+    client = _loaded_client()
     t, _box = _step_thread(client)
     _wait_pending(client, "action")
     _choose_action_and_target(client, 0, "enemy3")
@@ -1263,15 +1265,27 @@ _PHAINON_STAGE = yaml.safe_dump({"stage": {
     "termination": {"mode": "fixed_av", "max_action_value": 300}}}, allow_unicode=True)
 
 
+@pytest.fixture
+def template_client(monkeypatch):
+    """带机制库附加根（data/library）的 web client——隔离全局 EXTRA_TEMPLATE_ROOTS."""
+    monkeypatch.setattr(_battles, "EXTRA_TEMPLATE_ROOTS", [])
+    return TestClient(create_app(extra_template_roots=[_FIXTURES_TEMPLATES]))
+
+
+def _load_phainon(client: TestClient) -> None:
+    """以机制库白厄 build + 默认 stage 开局（expected 模式）."""
+    r = client.post("/api/load", json={"build_yaml": _PHAINON_BUILD,
+                                       "stage_yaml": _PHAINON_STAGE, "mode": "expected"})
+    assert r.status_code == 200, r.text
+
+
 def _phainon_first_choices(client: TestClient) -> set:
     """推进到白厄首个行动决策点（敌人 spd100 先空过一步），返回 choices 的 action_id 集。
 
     choices 里另含 follow_up 触发件（pyre_counter 等恒在 legal 集，引擎既有口径）——
     断言一律用子集/不相交，不点名它们。
     """
-    r = client.post("/api/load", json={"build_yaml": _PHAINON_BUILD,
-                                       "stage_yaml": _PHAINON_STAGE, "mode": "expected"})
-    assert r.status_code == 200, r.text
+    _load_phainon(client)
     assert client.post("/api/step").status_code == 200  # e1 空过（无行动不弹决策点）
     t, _box = _step_thread(client)
     p = _wait_pending(client, "action", actor_id="1408")
@@ -1294,12 +1308,10 @@ def _phainon_first_choices(client: TestClient) -> set:
     return ids
 
 
-def test_extra_template_roots_gate_state_actions(monkeypatch):
+def test_extra_template_roots_gate_state_actions(template_client):
     """--templates 端到端：1408 编译自机制库锚模板——常态 choices 只有普通形态行动
     （140808/140809/140811 随形态机解锁，常态不出现；火种 3<12 终结技也不在）。"""
-    monkeypatch.setattr(_battles, "EXTRA_TEMPLATE_ROOTS", [])  # 隔离全局（create_app 会写入）
-    client = TestClient(create_app(extra_template_roots=[_FIXTURES_TEMPLATES]))
-    ids = _phainon_first_choices(client)
+    ids = _phainon_first_choices(template_client)
     assert {"140801", "140802"} <= ids
     assert ids.isdisjoint({"140803", "140808", "140809", "140811"})
 
@@ -1321,13 +1333,10 @@ def test_default_roots_skeleton_ungated_control(monkeypatch):
 # 模板来源 provenance（state 单位卡徽章 + C 面板路径行）
 # ---------------------------------------------------------------------------
 
-def test_template_source_in_state_and_sheet(monkeypatch):
+def test_template_source_in_state_and_sheet(template_client):
     """provenance 下发：/api/state 单位卡 template_source（anchor/None）；/api/unit_sheet 带完整路径。"""
-    monkeypatch.setattr(_battles, "EXTRA_TEMPLATE_ROOTS", [])
-    client = TestClient(create_app(extra_template_roots=[_FIXTURES_TEMPLATES]))
-    r = client.post("/api/load", json={"build_yaml": _PHAINON_BUILD,
-                                       "stage_yaml": _PHAINON_STAGE, "mode": "expected"})
-    assert r.status_code == 200, r.text
+    client = template_client
+    _load_phainon(client)
     s = client.get("/api/state").json()
     assert s["actors"]["1408"]["template_source"] == "anchor"   # 机制库人工锚模板
     assert s["actors"]["e1"]["template_source"] is None         # inline 假人无模板 → 不标
@@ -1361,14 +1370,11 @@ def test_template_source_generated_control(monkeypatch):
 # ---------------------------------------------------------------------------
 
 @_NEEDS_SIDECAR
-def test_modifier_source_fields_and_sidecar_map(monkeypatch):
+def test_modifier_source_fields_and_sidecar_map(template_client):
     """F2 payload：modifier 条目带 source_kind/source_ref/解析件（hook 件=可展示名记账）；
     F3 取数：unit_sheet.sidecar 全量索引（天赋/行迹 desc 已服务端格式化）。"""
-    monkeypatch.setattr(_battles, "EXTRA_TEMPLATE_ROOTS", [])
-    client = TestClient(create_app(extra_template_roots=[_FIXTURES_TEMPLATES]))
-    r = client.post("/api/load", json={"build_yaml": _PHAINON_BUILD,
-                                       "stage_yaml": _PHAINON_STAGE, "mode": "expected"})
-    assert r.status_code == 200, r.text
+    client = template_client
+    _load_phainon(client)
     det = client.get("/api/inspect/1408").json()["modifier_detail"]
     assert det, "开局 hook 应已挂行迹件"
     for m in det:
@@ -1385,14 +1391,11 @@ def test_modifier_source_fields_and_sidecar_map(monkeypatch):
 
 
 @_NEEDS_SIDECAR
-def test_eidolons_official_desc_and_note(monkeypatch):
+def test_eidolons_official_desc_and_note(template_client):
     """星魂段（模板段 ∪ 旁车 ranks）：E1-E6 全带官方 desc；模板机制注记降 note 次级字段；
     对照（缺省根骨架无 eidolons 段）：旁车 ranks 独立撑起六魂行。"""
-    monkeypatch.setattr(_battles, "EXTRA_TEMPLATE_ROOTS", [])
-    client = TestClient(create_app(extra_template_roots=[_FIXTURES_TEMPLATES]))
-    r = client.post("/api/load", json={"build_yaml": _PHAINON_BUILD,
-                                       "stage_yaml": _PHAINON_STAGE, "mode": "expected"})
-    assert r.status_code == 200, r.text
+    client = template_client
+    _load_phainon(client)
     eds = client.get("/api/unit_sheet/1408").json()["eidolons"]
     assert [e["rank"] for e in eds] == ["E1", "E2", "E3", "E4", "E5", "E6"]
     e1, e2 = eds[0], eds[1]
@@ -1414,9 +1417,7 @@ def test_eidolons_from_sidecar_without_template_section(monkeypatch):
     monkeypatch.setattr(_battles, "EXTRA_TEMPLATE_ROOTS", [])
     monkeypatch.setattr(_battles, "DEFAULT_TEMPLATE_ROOTS", ("data/sim_templates",))
     client = TestClient(create_app())
-    r = client.post("/api/load", json={"build_yaml": _PHAINON_BUILD,
-                                       "stage_yaml": _PHAINON_STAGE, "mode": "expected"})
-    assert r.status_code == 200, r.text
+    _load_phainon(client)
     eds = client.get("/api/unit_sheet/1408").json()["eidolons"]
     assert [e["rank"] for e in eds] == ["E1", "E2", "E3", "E4", "E5", "E6"]
     assert "抗性穿透提高20%" in eds[1]["desc"]
@@ -1495,29 +1496,24 @@ def test_charge_cap_fallback_to_resource_max(tmp_path, monkeypatch):
 
 
 @_NEEDS_SIDECAR
-def test_charge_phainon_and_regular_untouched(monkeypatch):
+def test_charge_phainon_and_regular_untouched(template_client):
     """机制库白厄：charge={fire_seed, 3, 12, 火种}（label=旁车 energy_name）；
     敌木桩与 inline 常规能量角色 → charge None、原能量条字段不变。"""
-    monkeypatch.setattr(_battles, "EXTRA_TEMPLATE_ROOTS", [])
-    client = TestClient(create_app(extra_template_roots=[_FIXTURES_TEMPLATES]))
-    r = client.post("/api/load", json={"build_yaml": _PHAINON_BUILD,
-                                       "stage_yaml": _PHAINON_STAGE, "mode": "expected"})
-    assert r.status_code == 200, r.text
+    client = template_client
+    _load_phainon(client)
     s = client.get("/api/state").json()
     assert s["actors"]["1408"]["charge"] == {
         "resource_id": "fire_seed", "value": 3.0, "cap": 12.0, "label": "火种"}
     assert s["actors"]["e1"]["charge"] is None
-    client2 = TestClient(create_app())
-    _load(client2)  # inline hero（max_energy=110，无 ult_cost_resource）
+    client2 = _loaded_client()  # inline hero（max_energy=110，无 ult_cost_resource）
     hero = client2.get("/api/state").json()["actors"]["hero"]
     assert hero["charge"] is None and hero["max_energy"] == 110.0
 
 
 @_NEEDS_SIDECAR
-def test_action_source_expandable_end_to_end(monkeypatch):
+def test_action_source_expandable_end_to_end(template_client):
     """E2E：自动局白厄攒火种开大 → 敌方 ZONE_PHY_WEAK 条目 kind=action、ref=140803、
     解析名/类型齐全、expandable=True（ref 命中施加者旁车）。"""
-    monkeypatch.setattr(_battles, "EXTRA_TEMPLATE_ROOTS", [])
     build = yaml.safe_dump({"build": {
         "team": [{"character_template": "1408", "level": 80},
                  # 产点工具人：正典模板普攻未声明 skill_point_gain（DSL 需显式），
@@ -1538,7 +1534,7 @@ def test_action_source_expandable_end_to_end(monkeypatch):
         "stage_id": "t",
         "enemies": [{"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 100, "max_toughness": 60}],
         "termination": {"mode": "fixed_av", "max_action_value": 1500}}}, allow_unicode=True)
-    client = TestClient(create_app(extra_template_roots=[_FIXTURES_TEMPLATES]))
+    client = template_client
     r = client.post("/api/load", json={"build_yaml": build, "stage_yaml": stage, "mode": "expected"})
     assert r.status_code == 200, r.text
     assert client.post("/api/mode", json={"mode": "auto"}).status_code == 200
@@ -1587,14 +1583,11 @@ def test_xref_name_lookup_priority_and_ambiguity():
 
 
 @_NEEDS_SIDECAR
-def test_xref_resolve_endpoint(monkeypatch):
+def test_xref_resolve_endpoint(template_client):
     """X2 端点解析顺序：① 场上激活 modifier 优先于 ② 旁车 name 命中 优先于 ③ desc 首个含【】；
     全 miss → found=False。"""
-    monkeypatch.setattr(_battles, "EXTRA_TEMPLATE_ROOTS", [])
-    client = TestClient(create_app(extra_template_roots=[_FIXTURES_TEMPLATES]))
-    r = client.post("/api/load", json={"build_yaml": _PHAINON_BUILD,
-                                       "stage_yaml": _PHAINON_STAGE, "mode": "expected"})
-    assert r.status_code == 200, r.text
+    client = template_client
+    _load_phainon(client)
     # ① 激活 modifier 优先：照见英雄本色既是开局 modifier 又是行迹条目 → active_modifier 胜
     xr = client.get("/api/xref/1408/照见英雄本色").json()
     assert xr["found"] and xr["via"] == "active_modifier"
@@ -1659,10 +1652,9 @@ _EV_STAGE = yaml.safe_dump({"stage": {
     "termination": {"mode": "fixed_av", "max_action_value": 500}}}, allow_unicode=True)
 
 
-def test_battle_events_stream_and_display_fields(tmp_path, monkeypatch):
-    """事件旁听：普攻 hit→脆壳 death→行动后终结技 ult（服务端反查补行动名）全链落箱；
-    state 展示字段：wave / 敌人 intent（模板 actions[0] 名）/ 非零 resistance 下发；
-    事件单游标——推进响应与 state 轮询谁先谁拿、不重复（排空后为 []）。"""
+@pytest.fixture
+def event_client(tmp_path, monkeypatch):
+    """8002 意图怪模板根 + 已加载 _EV_BUILD/_EV_STAGE 的 client（事件流用例共用）."""
     root = tmp_path / "templates"
     f = root / "enemies" / "8002_意图怪.yaml"
     f.parent.mkdir(parents=True, exist_ok=True)
@@ -1671,30 +1663,58 @@ def test_battle_events_stream_and_display_fields(tmp_path, monkeypatch):
     from hsr_nous.sim.compile import build_compiler, stage_compiler
     monkeypatch.setattr(build_compiler, "DEFAULT_TEMPLATE_ROOTS", (str(root),))
     monkeypatch.setattr(stage_compiler, "DEFAULT_TEMPLATE_ROOTS", (str(root),))
-
     client = TestClient(create_app())
     r = client.post("/api/load", json={"build_yaml": _EV_BUILD, "stage_yaml": _EV_STAGE,
                                        "mode": "expected", "seed": None})
     assert r.status_code == 200, r.text
+    return client, r
+
+
+def _poll_events(client: TestClient, collected: list) -> dict:
+    """拉 state 并把响应事件收进 collected（单游标）."""
+    s = client.get("/api/state").json()
+    collected.extend(s.get("events") or [])
+    return s
+
+
+def _wait_phase(client: TestClient, collected: list, phase: str) -> dict:
+    for _ in range(200):
+        p = _poll_events(client, collected).get("pending")
+        if p and p["phase"] == phase:
+            return p
+        time.sleep(0.05)
+    raise AssertionError(f"{phase} 阶段决策点未出现")
+
+
+def _drive_event_step(client: TestClient, collected: list) -> None:
+    """推一步到底（沿途出现的决策点一律取缺省放行）."""
+    t2, b2 = _step_thread(client)
+    while t2.is_alive():
+        p = _poll_events(client, collected).get("pending")
+        if p is None:
+            time.sleep(0.05)
+            continue
+        if p["phase"] == "action":
+            client.post("/api/choose", json={"index": 0})
+        elif p["phase"] == "target":
+            client.post("/api/choose", json={"actor_id": p["default"]})
+        else:
+            client.post("/api/choose", json={"actor_id": "skip"})
+    t2.join(timeout=10)
+    assert b2["status"] == 200, b2
+    collected.extend(b2["body"]["events"])
+
+
+def test_battle_events_stream_and_display_fields(event_client):
+    """事件旁听：普攻 hit→脆壳 death→行动后终结技 ult（服务端反查补行动名）全链落箱；
+    state 展示字段：wave / 敌人 intent（模板 actions[0] 名）/ 非零 resistance 下发；
+    事件单游标——推进响应与 state 轮询谁先谁拿、不重复（排空后为 []）。"""
+    client, r = event_client
     assert r.json()["events_reset"] is True      # 开局即声明 reset（前端清卡重建）
 
     collected: list = []
-
-    def poll() -> dict:
-        s = client.get("/api/state").json()
-        collected.extend(s.get("events") or [])
-        return s
-
-    def wait_phase(phase: str) -> dict:
-        for _ in range(200):
-            p = poll().get("pending")
-            if p and p["phase"] == phase:
-                return p
-            time.sleep(0.05)
-        raise AssertionError(f"{phase} 阶段决策点未出现")
-
     # 纯展示字段：wave=1；8002 意图=模板 actions[0] 名；e2 抗性下发、inline 无行动 → intent=None
-    s = poll()
+    s = _poll_events(client, collected)
     assert s["wave"] == 1
     assert s["actors"]["8002"]["intent"] == "挥打"
     assert s["actors"]["e2"]["intent"] is None and s["actors"]["hero"]["intent"] is None
@@ -1704,11 +1724,11 @@ def test_battle_events_stream_and_display_fields(tmp_path, monkeypatch):
 
     # hero 首动（spd200 先行动）：普攻 → 选脆壳 e2（一击致死）→ 行动后终结技窗口放 ult
     t, box = _step_thread(client)
-    wait_phase("action")
+    _wait_phase(client, collected, "action")
     assert client.post("/api/choose", json={"index": 0}).status_code == 200
-    wait_phase("target")
+    _wait_phase(client, collected, "target")
     assert client.post("/api/choose", json={"actor_id": "e2"}).status_code == 200
-    p = wait_phase("ultimate")
+    p = _wait_phase(client, collected, "ultimate")
     assert [r["actor_id"] for r in p["ready"]] == ["hero"]
     assert client.post("/api/choose", json={"actor_id": "hero"}).status_code == 200
     t.join(timeout=10)
@@ -1723,28 +1743,15 @@ def test_battle_events_stream_and_display_fields(tmp_path, monkeypatch):
     ult = next(e for e in collected if e["kind"] == "ult")
     assert ult["source"] == "hero" and ult["name"] == "天降正义"   # 行动名服务端反查补
     # 单游标：响应与轮询排完后，再拿为空（不重复投递）
-    assert poll()["events"] == []
+    assert _poll_events(client, collected)["events"] == []
 
-    # 回退重灌：reset_events 清箱后重放段事件自动回填（响应一次排清，不得二次排空袭空）
-    def drive_one_step() -> None:   # 推一步到底（沿途出现的决策点一律取缺省放行）
-        t2, b2 = _step_thread(client)
-        while t2.is_alive():
-            p = poll().get("pending")
-            if p is None:
-                time.sleep(0.05)
-                continue
-            if p["phase"] == "action":
-                client.post("/api/choose", json={"index": 0})
-            elif p["phase"] == "target":
-                client.post("/api/choose", json={"actor_id": p["default"]})
-            else:
-                client.post("/api/choose", json={"actor_id": "skip"})
-        t2.join(timeout=10)
-        assert b2["status"] == 200, b2
-        collected.extend(b2["body"]["events"])
 
-    drive_one_step()
-    drive_one_step()
+def test_battle_events_replay_on_back(event_client):
+    """回退重灌：reset_events 清箱后重放段事件自动回填（响应一次排清，不得二次排空袭空）."""
+    client, _r = event_client
+    collected: list = []
+    _drive_event_step(client, collected)
+    _drive_event_step(client, collected)
     r = client.post("/api/back", json={"n": 1})
     assert r.status_code == 200 and r.json()["events_reset"] is True
     assert any(e["kind"] == "hit" for e in r.json()["events"])  # hero 首动普攻在重放段重灌
@@ -1794,8 +1801,7 @@ def test_enemy_order_payload_placement():
     扩散高亮错邻）。本 fixture 敌列速度与列出序故意不一致（enemy1 最慢列最前），
     enemy_order 必须是列出序而非速度序/其他推导序。
     """
-    client = TestClient(create_app())
-    _load(client)
+    client = _loaded_client()
     s = client.get("/api/state").json()
     assert s["enemy_order"] == ["enemy1", "enemy2", "enemy3"]
     client2 = TestClient(create_app())
@@ -1917,8 +1923,7 @@ def test_load_and_restart_during_pending():
     永远够不到）；前端 busy 闸再把请求静默吞掉（0 请求 0 提示），只能手动 choose 解套。
     现口径：换局端点先排干旧局（交还编译策略 + 放行挂起点）再等锁收尾。
     """
-    client = TestClient(create_app())
-    _load(client)
+    client = _loaded_client()
     t, box = _step_thread(client)
     _wait_pending(client, "action")
     # 决策点挂起中：restart 不再 409，且挂起的 step 被放行收尾（默认缺省打完这动）
@@ -1948,13 +1953,12 @@ def test_load_and_restart_during_pending():
 
 
 @_need_data
-def test_effective_scope_self_action_with_aoe_hook_shows_aoe(monkeypatch):
+def test_effective_scope_self_action_with_aoe_hook_shows_aoe(template_client):
     """有效范围标（141303 族）：self 型行动（召唤+状态技）但 hook 对敌全体结算伤害 →
     卡片范围标对齐游戏观感显示"群攻"——E1 忆灵增伤归属所系，action 模型不可改 aoe，
     呈现层从模板 hooks（含 summons 块）推断；其余 self 型行动维持"自身"。
     """
-    monkeypatch.setattr(_battles, "EXTRA_TEMPLATE_ROOTS", [])
-    client = TestClient(create_app(extra_template_roots=[_FIXTURES_TEMPLATES]))
+    client = template_client
     r = client.post("/api/load", json={"config": "demo_记忆战舰"})
     assert r.status_code == 200, r.text
     skills = client.get("/api/unit_skills/1413").json()

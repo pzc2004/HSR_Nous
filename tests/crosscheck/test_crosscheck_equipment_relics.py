@@ -6,8 +6,7 @@ from __future__ import annotations
 
 import pytest
 
-from tests._crosscheck_kit import (CA_CR, CA_HP, CA_Q, CY_ATK, REL_TOL, RT_ATK, RT_CD, RT_CR, RT_DEF, RT_HP, RT_SPD, RT_TRACE_ATK_PCT, _POLICY, _cast, _compiled, _dummy, _fire_ult, _hit_amounts, _make_logged, _member_build, _opt, _opt_castorice, _stage, optimizer_driver, run_optimizer)
-from tests._kit import compile_build, stats
+from tests._crosscheck_kit import (CA_CR, CA_HP, CA_Q, CY_ATK, REL_TOL, RT_ATK, RT_CD, RT_CR, RT_DEF, RT_HP, RT_SPD, RT_TRACE_ATK_PCT, _cast, _cast_hits, _compiled, _fire_ult, _hit_amounts, _make_logged, _member_build, _opt, assert_parity, optimizer_driver, run_optimizer)
 
 # ---------------------------------------------------------------------------
 # 词条值（rulebook relic_affixes——driver RELIC_AFFIX_MAIN/SUB 同值镜像；对拍数值闸看守）
@@ -21,44 +20,8 @@ A_SUB_HP_PCT = 0.0432
 
 
 # ---------------------------------------------------------------------------
-# 我方侧 build 模子 / 对方侧场景模子
+# 对方侧场景模子
 # ---------------------------------------------------------------------------
-
-def _member_build(template: str, relics: dict):
-    return {"build": {"team": [
-        {"character_template": template, "level": 80, "relics": relics},
-    ], "policy": _POLICY}}
-
-
-def _compiled(build, element: str, enemies=None):
-    return compile_build(build, _stage(enemies or _dummy("e1", element)))
-
-
-def _fire_ult(eng, owner, aid, *, energy=None, resource=None):
-    st = eng.state.actors[owner]
-    if energy is not None:
-        st.current_energy = energy
-    if resource is not None:
-        rid, val = resource
-        st.resources[rid] = val
-    ult = next(a for a in eng.actions_by_actor[owner] if a.action_id == aid)
-    assert eng._fire_ultimate(st, ult) is True
-
-
-def _opt(character_id: str, action: str, element: str, self_path: str, *,
-         conditionals: dict, base: dict, attacker: dict,
-         equipment: dict | None = None, enemy: dict | None = None):
-    sc = {
-        "kind": "character", "character_id": character_id, "eidolon": 0,
-        "action": action, "element": element, "conditionals": conditionals,
-        "base": base, "attacker": attacker, "self_path": self_path,
-        "enemy": enemy or {"level": 80, "damage_resistance": 0.0,
-                           "weakness_broken": False, "count": 1},
-    }
-    if equipment:
-        sc["equipment"] = equipment
-    return sc
-
 
 def _equipment(relics: dict, sets: list) -> dict:
     """对方装备块：relic_sets 套装归属 + relics 词条（槽位键仅标签，set_id 剥离）."""
@@ -127,7 +90,7 @@ class TestCyreneHpBuild:
 
     def test_panel_pre_ripples(self, optimizer_driver):
         """词条面板全键回显：HP（pct 池全源）/ATK（flat+302 档）/SPD/CR/CD."""
-        eng, log = _make_logged(_compiled(_member_build("1415", CY_RELICS), "ice"))
+        eng, log = _make_logged(_compiled(_member_build("1415", relics=CY_RELICS), "ice"))
         eff = eng.pipeline.effective_stats(eng.state.actors["1415"])
         assert eff["hp"] == pytest.approx(CY_HP_PRE, rel=REL_TOL)
         assert eff["atk"] == pytest.approx(CY_ATK, rel=REL_TOL)
@@ -144,21 +107,19 @@ class TestCyreneHpBuild:
         assert st["cd"] == pytest.approx(CY_CD, rel=REL_TOL)
 
     def test_basic_pre_ripples(self, optimizer_driver):
-        eng, log = _make_logged(_compiled(_member_build("1415", CY_RELICS), "ice"))
-        _cast(eng, "1415", "141501")
-        ours = _hit_amounts(log, source="1415")
+        eng, log = _make_logged(_compiled(_member_build("1415", relics=CY_RELICS), "ice"))
+        ours = _cast_hits(eng, log, "1415", "141501")
         theirs = run_optimizer(optimizer_driver, _opt_cyrene("basic"))
 
         hand = 0.5 * CY_HP_PRE * 0.5 * 0.9 * (1 + CY_CR * CY_CD) * CY_TALENT
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方普攻（遗器 HP% 进生命倍率）vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL), "对方 vs 手算"
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours, theirs, hand, msg=('对方 vs 手算', '双方互对'))
 
     def test_demiurge_hp_and_minuet(self, optimizer_driver):
         """涟漪态：德谬歌生命 = 白值×(1+HP_P 池+24%)——遗器 HP% 全进（B-RL① 修复链，
         对方 = scaling×(钉死+c.a 差额)+24%×白值 ≡ 同值）；Minuet 主段+追加段逐段 +
         结界真伤追加 vs 对方聚合 TRUE_DMG 乘区（总和比等，R-CY1 收口口径）."""
-        eng, log = _make_logged(_compiled(_member_build("1415", CY_RELICS), "ice"))
+        eng, log = _make_logged(_compiled(_member_build("1415", relics=CY_RELICS), "ice"))
         _cy_ripples(eng)
         dem = eng.state.actors["1415_dem"]
         assert eng.pipeline.effective_stats(dem)["hp"] == pytest.approx(DEM_HP, rel=REL_TOL), (
@@ -198,7 +159,7 @@ class TestRelicFlatHpDivergence:
     def test_flat_hp_head(self, optimizer_driver):
         relics = dict(CY_RELICS)
         relics["slot0"] = {"set_id": "113", "main": "hp"}   # head flat HP 705.6（第 6 件，113 仍 2pc）
-        eng, log = _make_logged(_compiled(_member_build("1415", relics), "ice"))
+        eng, log = _make_logged(_compiled(_member_build("1415", relics=relics), "ice"))
         _cy_ripples(eng)
         dem = eng.state.actors["1415_dem"]
         ours_dem = eng.pipeline.effective_stats(dem)["hp"]
@@ -239,7 +200,7 @@ CA_CR = CA_CR0 + 2 * A_SUB_CR                                 # 0.3018
 CA_ATK = CA_W_ATK + A_MAIN_ATK                                # 876.708
 
 
-def _opt_castorice(action: str, *, cond: dict | None = None):
+def _opt_castorice_relic(action: str, *, cond: dict | None = None):
     c = {"buffPriority": 1, "memospriteActive": False, "spdBuff": True,
          "talentDmgStacks": 0, "memoSkillEnhances": 1, "memoTalentHits": 6,
          "teamDmgBoost": False, "memoDmgStacks": 0, "cyreneSpecialEffect": False,
@@ -257,28 +218,26 @@ class TestCastoriceHpBuild:
     """遐蝶 HP% 遗器：生命倍率普攻对拍 + 死龙 34000 常量对照（遗器不动死龙）."""
 
     def test_basic(self, optimizer_driver):
-        eng, log = _make_logged(_compiled(_member_build("1407", CA_RELICS), "quantum"))
-        _cast(eng, "1407", "140701")
-        ours = _hit_amounts(log, source="1407")
-        theirs = run_optimizer(optimizer_driver, _opt_castorice("basic"))
+        eng, log = _make_logged(_compiled(_member_build("1407", relics=CA_RELICS), "quantum"))
+        ours = _cast_hits(eng, log, "1407", "140701")
+        theirs = run_optimizer(optimizer_driver, _opt_castorice_relic("basic"))
 
         hand = 0.5 * CA_HP * 0.5 * 0.9 * (1 + CA_CR * CA_CD0) * (1 + CA_Q)
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方普攻（遗器 HP% 进倍率）vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL)
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours, theirs, hand, msg=(None, '双方互对'))
         assert theirs["stats"]["hp"] == pytest.approx(CA_HP, rel=REL_TOL), (
             "对方面板回显（c.a HP_P×白值通道）")
         assert theirs["stats"]["cr"] == pytest.approx(CA_CR, rel=REL_TOL)
 
     def test_dragon_hp_control(self, optimizer_driver):
         """死龙 34000 常量（memoBaseHpFlat）——遗器 HP% 不动死龙（对照组，双方同）."""
-        eng, log = _make_logged(_compiled(_member_build("1407", CA_RELICS), "quantum"))
+        eng, log = _make_logged(_compiled(_member_build("1407", relics=CA_RELICS), "quantum"))
         _fire_ult(eng, "1407", "140703", resource=("newbud", 34000.0))
         assert "1407_netherwing" in eng.state.actors
         nw = eng.state.actors["1407_netherwing"]
         assert eng.pipeline.effective_stats(nw)["hp"] == pytest.approx(34000.0, rel=REL_TOL)
 
-        theirs = run_optimizer(optimizer_driver, _opt_castorice("basic"))
+        theirs = run_optimizer(optimizer_driver, _opt_castorice_relic("basic"))
         assert theirs["entity_stats"][1]["name"] == "Netherwing"
         assert theirs["entity_stats"][1]["hp"] == pytest.approx(34000.0, rel=REL_TOL), (
             "对方死龙 34000 常量面板（scaling 0×钉死 + flat——忆灵面板镜像闸）")
@@ -325,7 +284,7 @@ class TestRatioCritBuild:
     """真理医生双暴/攻击遗器：面板五键回显互对 + 普攻/战技/追击/大招逐段."""
 
     def test_panel_echo(self, optimizer_driver):
-        eng, log = _make_logged(_compiled(_member_build("1305", RT_RELICS), "imaginary"))
+        eng, log = _make_logged(_compiled(_member_build("1305", relics=RT_RELICS), "imaginary"))
         eff = eng.pipeline.effective_stats(eng.state.actors["1305"])
         assert eff["atk"] == pytest.approx(RT_ATK, rel=REL_TOL)
         assert eff["hp"] == pytest.approx(RT_HP_PANEL, rel=REL_TOL)
@@ -342,21 +301,18 @@ class TestRatioCritBuild:
         assert st["element_boost"] == pytest.approx(RT_ELE, rel=REL_TOL)
 
     def test_basic(self, optimizer_driver):
-        eng, log = _make_logged(_compiled(_member_build("1305", RT_RELICS), "imaginary"))
-        _cast(eng, "1305", "130501")
-        ours = _hit_amounts(log, source="1305")
+        eng, log = _make_logged(_compiled(_member_build("1305", relics=RT_RELICS), "imaginary"))
+        ours = _cast_hits(eng, log, "1305", "130501")
         theirs = run_optimizer(optimizer_driver, _opt_ratio("basic"))
 
         hand = 1.0 * RT_ATK * 0.5 * 0.9 * (1 + RT_CR * RT_CD) * (1 + RT_ELE)
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方普攻 vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL)
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours, theirs, hand, msg=(None, '双方互对'))
 
     def test_skill_and_fua(self, optimizer_driver):
         """战技 1.5（归纳 0 层）+ 天赋追击 2.7（归纳 1 层——hook 序⑬先挂后追）."""
-        eng, log = _make_logged(_compiled(_member_build("1305", RT_RELICS), "imaginary"))
-        _cast(eng, "1305", "130502")
-        ours = _hit_amounts(log, source="1305")
+        eng, log = _make_logged(_compiled(_member_build("1305", relics=RT_RELICS), "imaginary"))
+        ours = _cast_hits(eng, log, "1305", "130502")
         theirs_skill = run_optimizer(optimizer_driver, _opt_ratio("skill"))
         theirs_fua = run_optimizer(optimizer_driver, _opt_ratio(
             "fua", cond={"summationStacks": 1}))
@@ -370,7 +326,7 @@ class TestRatioCritBuild:
             "追击段双方互对（summationStacks 钉 1 = 战技后现场 1 层）")
 
     def test_ult(self, optimizer_driver):
-        eng, log = _make_logged(_compiled(_member_build("1305", RT_RELICS), "imaginary"))
+        eng, log = _make_logged(_compiled(_member_build("1305", relics=RT_RELICS), "imaginary"))
         _fire_ult(eng, "1305", "130503", energy=140.0)
         ours = _hit_amounts(log, source="1305")
         theirs = run_optimizer(optimizer_driver, _opt_ratio("ult"))
@@ -429,9 +385,8 @@ class TestFireflyBreakBuild:
     def test_basic_and_be_panel(self, optimizer_driver):
         """普攻 1.0 火（燃烧外）+ BE 面板 1.8594 双方同值（遗器 BE 全渠道：行迹+双 2pc+
         绳主+八副——flat 通道两侧各自 modifier/c.a）."""
-        eng, log = _make_logged(_compiled(_member_build("1310", FF_RELICS), "fire"))
-        _cast(eng, "1310", "1131001")
-        ours = _hit_amounts(log, source="1310")
+        eng, log = _make_logged(_compiled(_member_build("1310", relics=FF_RELICS), "fire"))
+        ours = _cast_hits(eng, log, "1310", "1131001")
         theirs = run_optimizer(optimizer_driver, _opt_firefly("basic"))
 
         assert eng.pipeline.effective_stats(eng.state.actors["1310"])["break_effect"] == (
@@ -440,17 +395,15 @@ class TestFireflyBreakBuild:
             "对方 BE 面板回显（c.a BE 直加通道）")
         hand = 1.0 * FF_ATK * 0.5 * 0.9 * FF_CZ * (1 + FF_ELE)
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方普攻 vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL)
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours, theirs, hand, msg=(None, '双方互对'))
 
     def test_combustion_skill_be_conversion(self, optimizer_driver):
         """完全燃烧强化战技：主 2.0 + BE 转换段 0.2×min(BE,3.6)=0.42188 双段 vs 对方
         折叠 2.42188 单发（段数差总和互对）；BE 2.1094/spd 169 面板双方同值."""
-        eng, log = _make_logged(_compiled(_member_build("1310", FF_RELICS), "fire"))
+        eng, log = _make_logged(_compiled(_member_build("1310", relics=FF_RELICS), "fire"))
         _enter_combustion(eng)
         log.clear()
-        _cast(eng, "1310", "1131009")
-        ours = _hit_amounts(log, source="1310")
+        ours = _cast_hits(eng, log, "1310", "1131009")
         theirs = run_optimizer(optimizer_driver, _opt_firefly(
             "skill", cond={"enhancedStateActive": True}))
 
@@ -467,7 +420,7 @@ class TestFireflyBreakBuild:
     def test_super_break_r_ff1(self, optimizer_driver):
         """击破场超击破（R-FF1 沿用）：舞台韧性 100 档，燃烧内首发即破（45 削韧）——
         火击破/超击破手算（BE 2.1094 双方同档）+ 对方超击破 ×1.2 结构差钉 R-FF1."""
-        eng, log = _make_logged(_compiled(_member_build("1310", FF_RELICS), "fire",
+        eng, log = _make_logged(_compiled(_member_build("1310", relics=FF_RELICS), "fire",
                                           enemies=[{"actor_id": "e1", "name": "假人",
                                                     "hp": 1e9, "spd": 100, "atk": 1000,
                                                     "def": 1000, "max_toughness": 100,

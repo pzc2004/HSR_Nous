@@ -8,8 +8,8 @@ import math
 
 import pytest
 
-from tests._crosscheck_kit import (REL_TOL, SP_ATK, SP_CD, SP_CR, SP_EL, SW_ATK, SW_CD, SW_EL, TB_ATK, TB_CD, TB_CR, YG_CD, YG_CR, YG_EL, _POLICY, _cast, _el, _fire_ult_elation, _hit_amounts, _make_logged, _opt_silver_wolf, _opt_sparxie, _opt_tb, _opt_yaoguang, _pin_banger, _pin_pool_gain, _stage, _sw_cr, _tm_yaoguang, optimizer_driver, run_optimizer)
-from tests._kit import cast, compile_build, stats
+from tests._crosscheck_kit import (REL_TOL, SP_ATK, SP_CD, SP_CR, SP_EL, SW_ATK, SW_CD, SW_EL, TB_ATK, TB_CD, TB_CR, YG_CD, YG_CR, YG_EL, _POLICY, _cast, _cast_hits, _el, _fire_ult, _make_logged, _opt_silver_wolf, _opt_sparxie, _opt_tb, _opt_yaoguang, _pin_banger, _pin_pool_gain, _stage, _sw_cr, _tm_yaoguang, assert_parity, optimizer_driver, run_optimizer)
+from tests._kit import (compile_build)
 
 # ---------------------------------------------------------------------------
 # 口径常数（两侧钉死；fixture 终审值同单人波——三人场唯一变量=调色盘随池）
@@ -93,7 +93,7 @@ def _enter_godmode(eng, mmr_after: float):
     """实打进入 Godmode（MMR 60 扣空 + 1506103 +20）后直写 MMR 定档（单人波 helper 同形）."""
     st = eng.state.actors["1506"]
     eng._gain_resource(st, "hidden_mmr", 60.0)
-    _fire_ult_elation(eng, "1506", "150603", resource=("hidden_mmr", 60.0))
+    _fire_ult(eng, "1506", "150603", resource=("hidden_mmr", 60.0))
     assert math.isclose(st.resources["_godmode"], 1.0)
     st.resources["hidden_mmr"] = mmr_after
     return st
@@ -171,8 +171,7 @@ class TestYaoguangToSparxie:
             SP_CD + 0.24, rel_tol=1e-9), "palette 0.08×3=0.24（懒求值读活池）"
         _pin_trio_banger(eng)
         log.clear()
-        _cast(eng, "1501", "150101")
-        ours_sp = _hit_amounts(log, source="1501")
+        ours_sp = _cast_hits(eng, log, "1501", "150101")
         boon = _boon_hits(log)
         theirs = run_optimizer(optimizer_driver, _opt_sp_team(
             "basic", cond={"punchlineStacks": 3}))
@@ -183,9 +182,7 @@ class TestYaoguangToSparxie:
         assert boon == pytest.approx([hand_boon_mine], rel=REL_TOL), (
             "我方大吉大利（择优取火花 0.28——伤害源/暴击面板仍恒爻光（含 palette 0.24））vs 手算")
         assert len(theirs["hits"]) == 2, "对方普攻 + teammate actionModifier 大吉大利"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand_crit, rel=REL_TOL)
-        assert ours_sp[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), (
-            "普攻段双方互对（银狼 teammate E0 中性件无害）")
+        assert_parity(ours_sp, theirs, hand_crit, msg=(None, '普攻段双方互对（银狼 teammate E0 中性件无害）'))
         hand_boon_theirs = _el(0.2, 60, _cz_sp(3), el=SP_EL)
         assert theirs["hits"][1]["damage"] == pytest.approx(hand_boon_theirs, rel=REL_TOL), (
             "对方大吉大利（火花容器——暴击区 1.14841 + 择优 max(0.28, 0.1)=0.28）vs 手算")
@@ -206,8 +203,7 @@ class TestYaoguangToSparxie:
         eng, log = _make_logged(_trio_compiled("1501"))
         _pin_trio_banger(eng)
         log.clear()
-        _cast(eng, "1501", "150108")          # 绕过 available_if 直施（e2e 先例）
-        ours_sp = _hit_amounts(log, source="1501")
+        ours_sp = _cast_hits(eng, log, "1501", "150108")  # 绕过 available_if 直施（e2e 先例）
         boon = _boon_hits(log)
         theirs = run_optimizer(optimizer_driver, _opt_sp_team(
             "basic", cond={"punchlineStacks": 3, "enhancedBasic": True}))
@@ -286,8 +282,7 @@ class TestYaoguangToSilverWolf:
         eng.state.actors["1506"].resources["hidden_mmr"] = 120.0   # 直写（gain 会污染）
         _pin_trio_banger(eng)
         log.clear()
-        _cast(eng, "1506", "150601")
-        ours_sw = _hit_amounts(log, source="1506")
+        ours_sw = _cast_hits(eng, log, "1506", "150601")
         boon = _boon_hits(log)
         theirs = run_optimizer(optimizer_driver, _opt_sw_team(
             "basic", cond={"hiddenMmr": 120, "punchlineStacks": 3}))
@@ -326,8 +321,7 @@ class TestYaoguangToSilverWolf:
         st.resources["hidden_mmr"] = 115.0
         _pin_trio_banger(eng)
         log.clear()
-        _cast(eng, "1506", "150602")
-        ours_sw = _hit_amounts(log, source="1506")
+        ours_sw = _cast_hits(eng, log, "1506", "150602")
         boon = _boon_hits(log)
         theirs115 = run_optimizer(optimizer_driver, _opt_sw_team(
             "skill", cond={"hiddenMmr": 115, "punchlineStacks": 3},
@@ -341,14 +335,8 @@ class TestYaoguangToSilverWolf:
         assert ours_sw == pytest.approx([hand_main, hand_talent], rel=REL_TOL), (
             "我方战技（MMR 115 本体/池 3 palette 0.24）+追加（#2=5 联动后 120/池 8 "
             "palette 0.64——发放钩在先）vs 手算")
-        assert theirs115["hits"][0]["damage"] == pytest.approx(hand_main, rel=REL_TOL), (
-            "对方 hiddenMmr=115/池 3 场本体段 vs 手算")
-        assert ours_sw[0] == pytest.approx(theirs115["hits"][0]["damage"], rel=REL_TOL), (
-            "本体段双方互对（MMR 115 档）")
-        assert theirs120["hits"][1]["damage"] == pytest.approx(hand_talent, rel=REL_TOL), (
-            "对方 hiddenMmr=120/池 8 场追加段 vs 手算")
-        assert ours_sw[1] == pytest.approx(theirs120["hits"][1]["damage"], rel=REL_TOL), (
-            "追加段双方互对（MMR 120 档——双场钉法）")
+        assert_parity(ours_sw, theirs115, hand_main, msg=('对方 hiddenMmr=115/池 3 场本体段 vs 手算', '本体段双方互对（MMR 115 档）'))
+        assert_parity(ours_sw, theirs120, hand_talent, hit=1, msg=('对方 hiddenMmr=120/池 8 场追加段 vs 手算', '追加段双方互对（MMR 120 档——双场钉法）'))
         assert len(theirs120["hits"]) == 3, "对方 [战技, 天赋, 大吉大利×2 聚合]"
         hand_boon_mine = _el(0.2, 60, _cz_yg(8), el=YG_EL)
         assert boon == pytest.approx([hand_boon_mine, hand_boon_mine], rel=REL_TOL), (
@@ -372,8 +360,7 @@ class TestYaoguangToSilverWolf:
         _enter_godmode(eng, 120.0)
         _pin_trio_banger(eng)
         log.clear()
-        _cast(eng, "1506", "150608")
-        ours_sw = _hit_amounts(log, source="1506")
+        ours_sw = _cast_hits(eng, log, "1506", "150608")
         boon = _boon_hits(log)
         theirs = run_optimizer(optimizer_driver, _opt_sw_team(
             "basic", cond={"godmodePlayer": True, "hiddenMmr": 120,
@@ -454,7 +441,7 @@ class TestTripleBuffCombo:
         显形）；大吉大利 R-YG1 收官（择优双方同取 0.30）后 R-YG4' 单因子钉."""
         eng, log = _make_logged(_trio_compiled("1501"))
         _cast(eng, "1502", "150202")          # 结界（池 +3 → 6）
-        _fire_ult_elation(eng, "1502", "150203", energy=180.0)
+        _fire_ult(eng, "1502", "150203", energy=180.0)
         # 终结技链：抗穿先挂 → 额外阿哈代放（凶星低语经链上 150220 挂上；池 +5 → 11）
         _pin_trio_banger(eng)
         eng.state.actors["1506"].resources["hidden_mmr"] = 120.0
@@ -470,8 +457,7 @@ class TestTripleBuffCombo:
             eng.pipeline.effective_stats(eng.state.actors["1502"])["elation"],
             YG_EL + 0.02, rel_tol=1e-9), "爻光自体 0.1+0.02=0.12"
         log.clear()
-        _cast(eng, "1501", "150101")
-        ours_sp = _hit_amounts(log, source="1501")
+        ours_sp = _cast_hits(eng, log, "1501", "150101")
         boon = _boon_hits(log)
         theirs = run_optimizer(optimizer_driver, _opt_sp_team(
             "basic", cond={"punchlineStacks": 11},
@@ -481,10 +467,7 @@ class TestTripleBuffCombo:
         hand_crit = _crit(1.0, SP_ATK, _cz_sp(11), res=1.2, vuln=0.16)
         assert ours_sp == pytest.approx([hand_crit], rel=REL_TOL), (
             "我方普攻（palette 0.8×抗穿 1.2×易伤 1.16 四源全加算）vs 手算")
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand_crit, rel=REL_TOL), (
-            "对方同链 vs 手算")
-        assert ours_sp[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), (
-            "普攻段双方全等（多源进池加算——无 D7 族近似）")
+        assert_parity(ours_sp, theirs, hand_crit, msg=('对方同链 vs 手算', '普攻段双方全等（多源进池加算——无 D7 族近似）'))
         hand_boon_mine = _el(0.2, 60, _cz_yg(11), el=SP_EL + 0.02,
                              res=1.2, vuln=0.16)
         assert boon == pytest.approx([hand_boon_mine], rel=REL_TOL), (
@@ -515,7 +498,7 @@ class TestTripleBuffCombo:
             {"character_template": "1502", "level": 80},
         ], "policy": _POLICY}}
         eng, log = _make_logged(compile_build(build, _stage(_team_dummy("fire"))))
-        _fire_ult_elation(eng, "8009", "800903", energy=160.0, target="1501")
+        _fire_ult(eng, "8009", "800903", energy=160.0, target="1501")
         # 终结技链：暴伤先挂（指定火花）+ 分支 A 代放 800920（日志清后不进比对）+ 池 +5 → 8
         _pin_banger(eng, "1501", 60.0)
         _pin_banger(eng, "1502", 90.0)
@@ -524,8 +507,7 @@ class TestTripleBuffCombo:
             SP_CD + 0.64 + 0.5, rel_tol=1e-9), "palette 0.64 + 指定暴伤 0.5 同池加算"
         assert math.isclose(eng.state.punchline, 8.0)
         log.clear()
-        _cast(eng, "1501", "150101")
-        ours_sp = _hit_amounts(log, source="1501")
+        ours_sp = _cast_hits(eng, log, "1501", "150101")
         boon = _boon_hits(log)
         theirs = run_optimizer(optimizer_driver, _opt_sp_team(
             "basic", cond={"punchlineStacks": 8},
@@ -534,9 +516,7 @@ class TestTripleBuffCombo:
         hand_crit = _crit(1.0, SP_ATK, _cz_sp(8, extra_cd=0.5))
         assert ours_sp == pytest.approx([hand_crit], rel=REL_TOL), (
             "我方普攻（palette 0.64 + TB 暴伤 0.5 同池加算 1.30141）vs 手算")
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand_crit, rel=REL_TOL)
-        assert ours_sp[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), (
-            "普攻段双方互对（指定队友链跨 actor 传导）")
+        assert_parity(ours_sp, theirs, hand_crit, msg=(None, '普攻段双方互对（指定队友链跨 actor 传导）'))
         assert theirs["stats"]["cd"] == pytest.approx(
             SP_CD + 0.64 + 0.5, rel=REL_TOL), "对方 SingleTarget 落主 C 回显"
         hand_boon_mine = _el(0.2, 60, _cz_yg(8), el=SP_EL)
@@ -576,7 +556,7 @@ class TestAhaExtraChain:
         _pin_banger(eng, "1502", 90.0)        # 爻光持好活当赏（大吉大利门）
         assert math.isclose(eng.state.punchline, 3.0)
         log.clear()
-        _fire_ult_elation(eng, "1502", "150203", energy=180.0)
+        _fire_ult(eng, "1502", "150203", energy=180.0)
 
         ours_yg = _skill_hits(log, "1502")
         ours_sp = _skill_hits(log, "1501")
@@ -658,7 +638,7 @@ class TestAhaExtraChain:
         _enter_godmode(eng, 120.0)
         _pin_banger(eng, "1502", 90.0)
         log.clear()
-        _fire_ult_elation(eng, "1502", "150203", energy=180.0)
+        _fire_ult(eng, "1502", "150203", energy=180.0)
 
         ours_sw = _skill_hits(log, "1506")
         boon = _boon_hits(log)
@@ -713,8 +693,7 @@ class TestRyg3TrailblazerBackup:
         _pin_banger(eng, "8009", 60.0)
         _pin_banger(eng, "1502", 60.0)
         log.clear()
-        _cast(eng, "8009", "800902")
-        ours_tb = _hit_amounts(log, source="8009")
+        ours_tb = _cast_hits(eng, log, "8009", "800902")
         boon = _boon_hits(log)
         sc1 = _opt_tb("skill", cond={"punchlineStacks": 3})
         sc1["teammates"] = [_tm_yaoguang(teammateCertifiedBangerStacks=80),

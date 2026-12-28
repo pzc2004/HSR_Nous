@@ -590,7 +590,15 @@ def test_rulebook_mirrors_01_formula():
                 parse(str(expr), layer="formula")
             except ExpressionError as e:
                 bad.append(f"rulebook {label} {name!r} 解析失败: {e}")
-    # break_effects：rulebook 引擎表 ↔ 01_formula §1.4 镜像（逐元素字段级）
+    assert not bad, "\n\n".join(bad)
+
+
+def test_rulebook_break_effects_mirror_01_formula():
+    """break_effects：rulebook 引擎表 ↔ 01_formula §1.4 镜像（逐元素字段级）."""
+    import yaml
+    rb = yaml.safe_load(RULEBOOK.read_text(encoding="utf-8"))
+    doc = (DOCS / "01_formula.md").read_text(encoding="utf-8")
+    bad = []
     EL_ZH = {"physical": "物理", "fire": "火", "ice": "冰", "thunder": "雷",
              "wind": "风", "quantum": "量子", "imaginary": "虚数"}
     doc_be = _doc_break_effects(doc)

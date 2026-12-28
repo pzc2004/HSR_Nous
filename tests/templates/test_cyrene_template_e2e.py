@@ -107,6 +107,14 @@ def _ult(eng, aid="141503"):
     assert eng._fire_ultimate(cyr, ult) is True
 
 
+def _first_ult(eng, gain=18.0):
+    """补足追忆到首开门槛（24）并施放 141503，返回入场的德谬歌。"""
+    cyr = _cyr(eng)
+    eng._gain_resource(cyr, "recollection", gain, source_id="ally")
+    _ult(eng)
+    return _dem(eng)
+
+
 class TestCyreneCompile:
     def test_summon_def_resources_and_state_registered(self, compiled):
         sd = compiled.summon_defs["1415_dem"]
@@ -209,9 +217,7 @@ class TestSpdConditionalAura:
         eng._apply_modifier(cyr, Modifier(
             modifier_id="SPD_TEST", name="测速", modifier_type="buff", duration=0,
             stat_effects={"spd": 80.0}))   # 190 ≥ 180
-        eng._gain_resource(cyr, "recollection", 18.0, source_id="ally")   # 6+18=24 首开
-        _ult(eng)
-        dem = _dem(eng)
+        dem = _first_ult(eng)   # 6+18=24 首开
         assert "CYRENE_SPD_PEN_DEM" in dem.modifiers, "德谬歌侧冰抗穿件随召唤挂上"
         assert math.isclose(eng.pipeline.effective_stats(dem)["res_pen"], 0.2), (
             "德谬歌 SPD 0 与判定无关——按忆师速度计档（stat_of($self.summoner_id, 'spd')）")
@@ -238,9 +244,7 @@ class TestFutureProduce:
         """1415101：忆灵持有【未来】不会被消耗（consume 限 character）."""
         eng = _make(compiled)
         cyr = _cyr(eng)
-        eng._gain_resource(cyr, "recollection", 18.0, source_id="ally")   # 凑 24 首开
-        _ult(eng)
-        dem = _dem(eng)
+        dem = _first_ult(eng)   # 凑 24 首开
         eng._apply_modifier(dem, Modifier(
             modifier_id="CYRENE_FUTURE", name="未来", modifier_type="buff",
             duration=0, dispellable=False))
@@ -386,9 +390,7 @@ class TestHPSync:
     def test_bidirectional_percent_sync(self, compiled):
         eng = _make(compiled)
         cyr = _cyr(eng)
-        eng._gain_resource(cyr, "recollection", 18.0, source_id="ally")
-        _ult(eng)
-        dem = _dem(eng)
+        dem = _first_ult(eng)
         # 降：昔涟被打到 50% → 德谬歌同步 50%（on_hp_decrease 通道）
         cyr.current_hp = 0.5 * CYRENE_HP_FULL
         eng.bus.emit("on_hp_decrease", {
@@ -407,9 +409,7 @@ class TestHPSync:
         team 光环 HP% 变化经光环辐射天然落德谬歌（界外同侧），摘除回落（非召唤定格）."""
         eng = _make(compiled)
         cyr = _cyr(eng)
-        eng._gain_resource(cyr, "recollection", 18.0, source_id="ally")
-        _ult(eng)
-        dem = _dem(eng)
+        dem = _first_ult(eng)
         assert math.isclose(eng.pipeline.effective_stats(dem)["hp"], DEM_HP, rel_tol=1e-9)
         ally = eng.state.actors["ally"]
         eng._apply_modifier(ally, Modifier(
@@ -427,9 +427,7 @@ class TestUniqueSourcesMinuet:
     def test_minuet_main_and_extra_instances(self, compiled):
         eng = _make(compiled)
         cyr, e1 = _cyr(eng), eng.state.actors["e1"]
-        eng._gain_resource(cyr, "recollection", 18.0, source_id="ally")   # 来源 {1415, ally}
-        _ult(eng)
-        dem = _dem(eng)
+        dem = _first_ult(eng)   # 来源 {1415, ally}
         hp0 = e1.current_hp
         eng.trigger_action(dem, next(a for a in eng.actions_by_actor["1415_dem"]
                                      if a.action_id == "1141501"), tag="test")
@@ -443,9 +441,7 @@ class TestStoryAutoMinuet:
     def test_story_three_consumed_auto_minuet(self, compiled):
         eng = _make(compiled)
         cyr, e1 = _cyr(eng), eng.state.actors["e1"]
-        eng._gain_resource(cyr, "recollection", 18.0, source_id="ally")
-        _ult(eng)
-        dem = _dem(eng)
+        dem = _first_ult(eng)
         assert math.isclose(dem.resources["story"], 1.0)
         eng._gain_resource(dem, "story", 1.0, source_id="1415")           # 补到 2
         hp0 = e1.current_hp
@@ -723,9 +719,7 @@ class TestCyreneEidolons:
     def test_e1_recollection_and_twelve_extra_bounces(self):
         eng = _make(_compile_eidolon(1))
         cyr, e1 = _cyr(eng), eng.state.actors["e1"]
-        eng._gain_resource(cyr, "recollection", 18.0, source_id="ally")   # 6+18=24 首开
-        _ult(eng)
-        dem = _dem(eng)
+        dem = _first_ult(eng)   # 6+18=24 首开
         r0, hp0 = cyr.resources["recollection"], e1.current_hp
         eng.trigger_action(dem, next(a for a in eng.actions_by_actor["1415_dem"]
                                      if a.action_id == "1141501"), tag="test")
@@ -758,9 +752,7 @@ class TestCyreneEidolons:
     def test_e4_bounce_multiplier_stacking(self):
         eng = _make(_compile_eidolon(4))
         cyr, e1 = _cyr(eng), eng.state.actors["e1"]
-        eng._gain_resource(cyr, "recollection", 6.0, source_id="ally")   # E2 进战 18+6=24
-        _ult(eng)
-        dem = _dem(eng)
+        dem = _first_ult(eng, 6.0)   # E2 进战 18+6=24
         minuet = next(a for a in eng.actions_by_actor["1415_dem"] if a.action_id == "1141501")
         # param() 随档实证：E4 含 E3（ult+2/talent+2）——暴率 #3 0.5→0.55、全队增伤 #2 0.2→0.22
         #（结界真伤 24% 属 141502 战技槽，E4 未含 E5 不随档，×1.24 维持）

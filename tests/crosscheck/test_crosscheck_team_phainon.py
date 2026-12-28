@@ -8,8 +8,8 @@ import math
 
 import pytest
 
-from tests._crosscheck_kit import (CY_ATK, CY_WIND, PH_ATK, PH_CD, PH_CR, REL_TOL, Z_CY, Z_PH, _POLICY, _cast, _dummy, _eff, _hit_amounts, _inject, _make_logged, _opt_cerydra, _opt_phainon, _stage, _ult_at, optimizer_driver, run_optimizer)
-from tests._kit import compile_build, stats
+from tests._crosscheck_kit import (CY_ATK, CY_WIND, PH_ATK, PH_CD, PH_CR, REL_TOL, Z_CY, Z_PH, _POLICY, _cast, _cast_hits, _dummy, _eff, _hit_amounts, _inject, _make_logged, _opt_cerydra, _opt_phainon, _stage, _ult_at, assert_parity, optimizer_driver, run_optimizer)
+from tests._kit import compile_build
 
 # ---------------------------------------------------------------------------
 # 口径常数（两侧钉死；fixture 终审值，行迹平铺按模板 trace_stat_effects 并入）
@@ -87,10 +87,6 @@ def _transform(eng):
 
 def _seeds(eng):
     return eng.state.actors["1408"].resources["fire_seed"]
-
-
-def _eff(eng, aid="1408"):
-    return eng.pipeline.effective_stats(eng.state.actors[aid])
 
 
 def _shield_of(eng, aid, shield_id):
@@ -171,16 +167,14 @@ class TestPhainonCrosscheck:
 
     def test_basic(self, optimizer_driver):
         eng, log = _make_logged(_phainon_compiled())
-        assert math.isclose(_eff(eng)["atk"], PH_ATK_T1, rel_tol=1e-9), (
+        assert math.isclose(_eff(eng, "1408")["atk"], PH_ATK_T1, rel_tol=1e-9), (
             "我方行迹 1 层面板（照见英雄本色 atk_pct 0.5）")
-        _cast(eng, "1408", "140801")
-        ours = _hit_amounts(log, source="1408")
+        ours = _cast_hits(eng, log, "1408", "140801")
         theirs = run_optimizer(optimizer_driver, _opt_phainon("basic"))
 
         hand = 1.0 * PH_ATK_T1 * Z_PH
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方普攻 vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL), "对方 vs 手算"
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours, theirs, hand, msg=('对方 vs 手算', '双方互对'))
         bd = theirs["hits"][0]["breakdown"]
         for k, v in (("defMulti", 0.5), ("resMulti", 1.0), ("baseUniversalMulti", 0.9),
                      ("critMulti", 1 + PH_CR * PH_CD), ("abilityMulti", PH_ATK_T1)):
@@ -189,14 +183,12 @@ class TestPhainonCrosscheck:
     def test_skill_single(self, optimizer_driver):
         """战技 lv10=3.0 单体场（1 敌 → blast 无相邻）：双方全等."""
         eng, log = _make_logged(_phainon_compiled())
-        _cast(eng, "1408", "140802")
-        ours = _hit_amounts(log, source="1408")
+        ours = _cast_hits(eng, log, "1408", "140802")
         theirs = run_optimizer(optimizer_driver, _opt_phainon("skill"))
 
         hand = 3.0 * PH_ATK_T1 * Z_PH
         assert ours == pytest.approx([hand], rel=REL_TOL)
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL)
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL)
+        assert_parity(ours, theirs, hand)
 
     def test_skill_blast_three(self, optimizer_driver):
         """战技 blast（对方只建主目标单发=建模收敛，D6 同族）：3 敌场打中位 e2，
@@ -239,18 +231,16 @@ class TestPhainonTransformed:
         """创生•血棘渡亡 lv6=2.5（变身 0.8+行迹 1 层面板 1338.876）：单敌全等."""
         eng, log = _make_logged(_phainon_compiled())
         _transform(eng)
-        assert math.isclose(_eff(eng)["atk"], PH_K_ATK, rel_tol=1e-9), (
+        assert math.isclose(_eff(eng, "1408")["atk"], PH_K_ATK, rel_tol=1e-9), (
             "我方变身面板（state_config atk_pct 0.8 + 行迹 0.5）")
         log.clear()
-        _cast(eng, "1408", "140808")
-        ours = _hit_amounts(log, source="1408")
+        ours = _cast_hits(eng, log, "1408", "140808")
         theirs = run_optimizer(optimizer_driver, _opt_phainon(
             "basic", cond={"transformedState": True}))
 
         hand = 2.5 * PH_K_ATK * Z_PH
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方强化普攻 vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL), "对方 vs 手算"
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours, theirs, hand, msg=('对方 vs 手算', '双方互对'))
         assert theirs["stats"]["atk"] == pytest.approx(PH_K_ATK, rel=REL_TOL), (
             "对方变身 ATK_P（天赋 0.8 + 行迹 0.5×1）白值换算")
 
@@ -282,8 +272,7 @@ class TestPhainonTransformed:
         st = eng.state.actors["1408"]
         assert math.isclose(st.resources["ruin"], 7.0), "毁伤上限 7（E0）"
         log.clear()
-        _cast(eng, "1408", "140811")
-        ours = _hit_amounts(log, source="1408")
+        ours = _cast_hits(eng, log, "1408", "140811")
         theirs = run_optimizer(optimizer_driver, _opt_phainon(
             "skill", cond={"transformedState": True}))   # FOUNDATION 默认
 
@@ -309,8 +298,7 @@ class TestPhainonTransformed:
         eng, log = _make_logged(_phainon_compiled())
         _transform(eng)
         log.clear()
-        _cast(eng, "1408", "140809")
-        ours = _hit_amounts(log, source="1408")
+        ours = _cast_hits(eng, log, "1408", "140809")
         theirs = run_optimizer(optimizer_driver, _opt_phainon(
             "skill", cond={"transformedState": True, "enhancedSkillType": 1}))
 
@@ -357,34 +345,30 @@ class TestPhainonTransformed:
         eng, log = _make_logged(_phainon_compiled())
         _transform(eng)
         log.clear()
-        _cast(eng, "1408", "final_strike")
-        ours = _hit_amounts(log, source="1408")
+        ours = _cast_hits(eng, log, "1408", "final_strike")
         theirs = run_optimizer(optimizer_driver, _opt_phainon(
             "ult", cond={"transformedState": True}))
 
         hand = 9.6 * PH_K_ATK * Z_PH
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方最后一击 vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL), "对方 vs 手算"
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours, theirs, hand, msg=('对方 vs 手算', '双方互对'))
 
     def test_e2_transformed_basic(self, optimizer_driver):
         """E2 链：E1 开大暴伤 +50%（我方 on_ultimate 钩 vs 对方常开 precompute 件）
         + E2 变身物穿 20%（双方各自通道）→ 强化普攻三方全等."""
         eng, log = _make_logged(_phainon_compiled(eidolon=2))
         _transform(eng)   # E1 钩随变身开大挂 E1_CRIT_DMG
-        assert math.isclose(_eff(eng)["crit_dmg"], PH_CD + 0.5, rel_tol=1e-9)
-        assert math.isclose(_eff(eng)["res_pen"], 0.2, rel_tol=1e-9)
+        assert math.isclose(_eff(eng, "1408")["crit_dmg"], PH_CD + 0.5, rel_tol=1e-9)
+        assert math.isclose(_eff(eng, "1408")["res_pen"], 0.2, rel_tol=1e-9)
         log.clear()
-        _cast(eng, "1408", "140808")
-        ours = _hit_amounts(log, source="1408")
+        ours = _cast_hits(eng, log, "1408", "140808")
         theirs = run_optimizer(optimizer_driver, _opt_phainon(
             "basic", eidolon=2, cond={"transformedState": True}))
 
         z_e2 = 0.5 * 0.9 * (1 + PH_CR * (PH_CD + 0.5)) * 1.2
         hand = 2.5 * PH_K_ATK * z_e2
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方 E2 链 vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL), "对方 vs 手算"
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours, theirs, hand, msg=('对方 vs 手算', '双方互对'))
         assert theirs["hits"][0]["breakdown"]["resMulti"] == pytest.approx(1.2, rel=REL_TOL)
         assert theirs["stats"]["cd"] == pytest.approx(PH_CD + 0.5, rel=REL_TOL)
 
@@ -402,14 +386,12 @@ class TestCerydraCrosscheck:
                        "policy": _POLICY}}, _stage(_dummy("e1", "wind"))))
         assert math.isclose(_eff(eng, "1412")["crit_rate"], 1.05, rel_tol=1e-9), (
             "见者 CR +100%（B-NEW⑥ 修复后口径）")
-        _cast(eng, "1412", "141201")
-        ours = _hit_amounts(log, source="1412")
+        ours = _cast_hits(eng, log, "1412", "141201")
         theirs = run_optimizer(optimizer_driver, _opt_cerydra("basic"))
 
         hand = 1.0 * CY_ATK * (1 + CY_WIND) * Z_CY
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方普攻 vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL), "对方 vs 手算"
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours, theirs, hand, msg=('对方 vs 手算', '双方互对'))
         bd = theirs["hits"][0]["breakdown"]
         assert bd["dmgBoostMulti"] == pytest.approx(1 + CY_WIND, rel=REL_TOL)
         assert bd["critMulti"] == pytest.approx(1.5, rel=REL_TOL), "CR 1.05 封顶 1.0 两侧同"
@@ -424,8 +406,7 @@ class TestCerydraCrosscheck:
 
         hand = 2.4 * CY_ATK * (1 + CY_WIND) * Z_CY
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方终结技 vs 手算（lv10 2.4 AoE）"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL)
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL)
+        assert_parity(ours, theirs, hand)
 
 
 # ===========================================================================
@@ -436,14 +417,12 @@ class TestSundayCrosscheck:
     def test_basic(self, optimizer_driver):
         eng, log = _make_logged(compile_build({"build": {"team": [{"character_template": "1313", "level": 80}],
                        "policy": _POLICY}}, _stage(_dummy("e1", "imaginary"))))
-        _cast(eng, "1313", "131301")
-        ours = _hit_amounts(log, source="1313")
+        ours = _cast_hits(eng, log, "1313", "131301")
         theirs = run_optimizer(optimizer_driver, _opt_sunday("basic"))
 
         hand = 1.0 * SU_ATK * Z_SU
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方普攻 vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL)
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL)
+        assert_parity(ours, theirs, hand)
 
 
 # ===========================================================================
@@ -460,14 +439,12 @@ class TestTerraCrosscheck:
 
     def test_basic(self, optimizer_driver):
         eng, log = _make_logged(self._terra_compiled())
-        _cast(eng, "1414", "141401")
-        ours = _hit_amounts(log, source="1414")
+        ours = _cast_hits(eng, log, "1414", "141401")
         theirs = run_optimizer(optimizer_driver, _opt_terra("basic"))
 
         hand = 1.0 * TE_ATK * Z_TE
         assert ours == pytest.approx([hand], rel=REL_TOL)
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL)
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL)
+        assert_parity(ours, theirs, hand)
 
     def test_ult_and_shield(self, optimizer_driver):
         """终结技 3.0 AoE 全等 + 全队盾 0.2×atk+400：我方 PERMANSON_SHIELD 池实例
@@ -479,8 +456,7 @@ class TestTerraCrosscheck:
 
         hand = 3.0 * TE_ATK * Z_TE
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方终结技 vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL)
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL)
+        assert_parity(ours, theirs, hand)
         # 盾段双锚（0.2×745.1136+400 = 549.02272）
         assert _shield_of(eng, "1414", "TERRA_SHIELD") == pytest.approx(
             TE_SHIELD, rel=REL_TOL), "我方护盾实例 vs 手算"
@@ -513,8 +489,7 @@ class TestTerraCrosscheck:
         hand_main = 0.8 * TE_ATK * Z_TE
         assert main == pytest.approx([hand_main], rel=REL_TOL), (
             "我方龙灵追加主段（物理 AoE，单敌）vs 手算")
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand_main, rel=REL_TOL)
-        assert main[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "主段双方互对"
+        assert_parity(main, theirs, hand_main, msg=(None, '主段双方互对'))
         # T-TE1：同袍附加两笔（对方未建模——单锚手算；基数=白厄神秀后攻击）
         tongpao_atk = PH_ATK_T1 + TE_ATK_BUFF
         assert adds == pytest.approx([0.8 * tongpao_atk * Z_TE, 0.4 * tongpao_atk * Z_TE],
@@ -543,9 +518,9 @@ class TestCerydraToPhainon:
         _cast(eng, "1412", "141202", target="1408")
         assert math.isclose(_seeds(eng), 4.0), "成为技能目标 +1（140804——火种指针）"
         assert "CYD_MERIT" in eng.state.actors["1408"].modifiers, "军功唯一通道授予"
-        assert math.isclose(_eff(eng)["crit_dmg"], PH_CD + 0.3, rel_tol=1e-9), (
+        assert math.isclose(_eff(eng, "1408")["crit_dmg"], PH_CD + 0.3, rel_tol=1e-9), (
             "队友施放 → 暴伤 +30%（140804 后半）")
-        assert math.isclose(_eff(eng)["spd"], 119.0, rel_tol=1e-9), (
+        assert math.isclose(_eff(eng, "1408")["spd"], 119.0, rel_tol=1e-9), (
             "征服者 spd+20（1412103——目标与刻律）")
         assert math.isclose(_eff(eng, "1412")["spd"], 119.0, rel_tol=1e-9), "刻律自身同挂"
         theirs = run_optimizer(optimizer_driver, _opt_phainon(
@@ -567,8 +542,7 @@ class TestCerydraToPhainon:
         z = 0.5 * 0.9 * (1 + PH_CR * (PH_CD + 0.3))
         hand = 3.0 * PH_ATK_T1 * z
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方 vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL), "对方 vs 手算"
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours, theirs, hand, msg=('对方 vs 手算', '双方互对'))
 
     def test_skill_merit_atk_injected(self, optimizer_driver):
         """军功 ATK 未实现（P4）→ 注入 atk 175.8468（=0.24×刻律行迹后攻击）等价件
@@ -576,8 +550,7 @@ class TestCerydraToPhainon:
         eng, log = _make_logged(_team_compiled())
         _cast(eng, "1412", "141202", target="1408")
         _inject(eng, "1408", "XC_CY_ATK", {"atk": CY_ATK_BUFF})
-        _cast(eng, "1408", "140802")
-        ours = _hit_amounts(log, source="1408")
+        ours = _cast_hits(eng, log, "1408", "140802")
         theirs = run_optimizer(optimizer_driver, _opt_phainon(
             "skill", cond={"cdBuff": True},
             teammates=[_tm_cerydra(teammateATKValue=CY_ATK)]))
@@ -585,8 +558,7 @@ class TestCerydraToPhainon:
         z = 0.5 * 0.9 * (1 + PH_CR * (PH_CD + 0.3))
         hand = 3.0 * (PH_ATK_T1 + CY_ATK_BUFF) * z
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方注入件 vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL), "对方 vs 手算"
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours, theirs, hand, msg=('对方 vs 手算', '双方互对'))
         assert theirs["stats"]["atk"] == pytest.approx(PH_ATK_T1 + CY_ATK_BUFF, rel=REL_TOL)
 
     def test_skill_merit_atk_divergence(self, optimizer_driver):
@@ -611,16 +583,14 @@ class TestCerydraToPhainon:
         eng, log = _make_logged(_team_compiled())
         _cast(eng, "1412", "141202", target="1408")
         _inject(eng, "1408", "XC_PEERAGE", {"crit_dmg": 0.72, "res_pen": 0.1})
-        _cast(eng, "1408", "140802")
-        ours = _hit_amounts(log, source="1408")
+        ours = _cast_hits(eng, log, "1408", "140802")
         theirs = run_optimizer(optimizer_driver, _opt_phainon(
             "skill", cond={"cdBuff": True}, teammates=[_tm_cerydra(peerage=True)]))
 
         z = 0.5 * 0.9 * (1 + PH_CR * (PH_CD + 0.3 + 0.72)) * 1.1
         hand = 3.0 * PH_ATK_T1 * z
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方注入件 vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL), "对方 vs 手算"
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours, theirs, hand, msg=('对方 vs 手算', '双方互对'))
         bd = theirs["hits"][0]["breakdown"]
         assert bd["resMulti"] == pytest.approx(1.1, rel=REL_TOL), (
             "对方爵位 RES_PEN 0.10（战技限定 tag 落 SKILL 段）")
@@ -679,18 +649,16 @@ class TestSundayToPhainon:
         eng, log = _make_logged(_team_compiled())
         _cast(eng, "1313", "131302", target="1408")
         assert math.isclose(_seeds(eng), 4.0), "成为技能目标 +1"
-        assert math.isclose(_eff(eng)["dmg_bonus"].get("all", 0.0), 0.3, rel_tol=1e-9)
-        assert math.isclose(_eff(eng)["crit_rate"], PH_CR + 0.2, rel_tol=1e-9)
-        _cast(eng, "1408", "140802")
-        ours = _hit_amounts(log, source="1408")
+        assert math.isclose(_eff(eng, "1408")["dmg_bonus"].get("all", 0.0), 0.3, rel_tol=1e-9)
+        assert math.isclose(_eff(eng, "1408")["crit_rate"], PH_CR + 0.2, rel_tol=1e-9)
+        ours = _cast_hits(eng, log, "1408", "140802")
         theirs = run_optimizer(optimizer_driver, _opt_phainon(
             "skill", cond={"cdBuff": True}, teammates=[_tm_sunday(beatified=False)]))
 
         z = 0.5 * 0.9 * (1 + (PH_CR + 0.2) * (PH_CD + 0.3)) * 1.3
         hand = 3.0 * PH_ATK_T1 * z
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方 vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL), "对方 vs 手算"
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours, theirs, hand, msg=('对方 vs 手算', '双方互对'))
         assert theirs["hits"][0]["breakdown"]["dmgBoostMulti"] == pytest.approx(
             1.3, rel=REL_TOL), "对方战技增伤 0.3（无召唤物档——hasSummons=false）"
 
@@ -701,10 +669,9 @@ class TestSundayToPhainon:
         _ult_at(eng, "1313", "131303", 130.0, "1408")
         assert math.isclose(_seeds(eng), 5.0), "目标 1 + 回能 1 = +2（火种指针双通道）"
         assert "BEATIFIED" in eng.state.actors["1408"].modifiers
-        assert math.isclose(_eff(eng)["crit_dmg"], PH_CD + 0.3 + SU_BEATIFIED_CD,
+        assert math.isclose(_eff(eng, "1408")["crit_dmg"], PH_CD + 0.3 + SU_BEATIFIED_CD,
                             rel_tol=1e-9), "140804 暴伤 + 蒙福者快照同挂"
-        _cast(eng, "1408", "140802")
-        ours = _hit_amounts(log, source="1408")
+        ours = _cast_hits(eng, log, "1408", "140802")
         theirs = run_optimizer(optimizer_driver, _opt_phainon(
             "skill", cond={"cdBuff": True}, teammates=[_tm_sunday(
                 skillDmgBuff=False, talentCrBuffStacks=0, beatified=True)]))
@@ -712,8 +679,7 @@ class TestSundayToPhainon:
         z = 0.5 * 0.9 * (1 + PH_CR * (PH_CD + 0.3 + SU_BEATIFIED_CD))
         hand = 3.0 * PH_ATK_T1 * z
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方 vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL), "对方 vs 手算"
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours, theirs, hand, msg=('对方 vs 手算', '双方互对'))
         assert theirs["stats"]["cd"] == pytest.approx(PH_CD + 0.3 + SU_BEATIFIED_CD,
                                                       rel=REL_TOL), (
             "对方蒙福者 CD = 0.3×0.873+0.12（teammateCDValue 钉快照同源）")
@@ -732,21 +698,19 @@ class TestTerraToPhainon:
         _cast(eng, "1414", "141402", target="1408")
         assert math.isclose(_seeds(eng), 4.0), "成为技能目标 +1"
         assert "TONGPAO" in eng.state.actors["1408"].modifiers, "同袍唯一通道授予"
-        assert math.isclose(_eff(eng)["atk"], PH_ATK_T1 + TE_ATK_BUFF, rel_tol=1e-9), (
+        assert math.isclose(_eff(eng, "1408")["atk"], PH_ATK_T1 + TE_ATK_BUFF, rel_tol=1e-9), (
             "神秀快照（0.15×腾荒行迹后攻击）")
         assert _shield_of(eng, "1408", "TERRA_SHIELD") == pytest.approx(
             TE_SHIELD, rel=REL_TOL), "我方护盾发射点（0.2×745.1136+400）——单锚手算"
         assert "1414_souldragon" in eng.state.actors, "生生之德：龙灵召唤"
-        _cast(eng, "1408", "140802")
-        ours = _hit_amounts(log, source="1408")
+        ours = _cast_hits(eng, log, "1408", "140802")
         theirs = run_optimizer(optimizer_driver, _opt_phainon(
             "skill", cond={"cdBuff": True}, teammates=[_tm_terra()]))
 
         z = 0.5 * 0.9 * (1 + PH_CR * (PH_CD + 0.3))
         hand = 3.0 * (PH_ATK_T1 + TE_ATK_BUFF) * z
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方 vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL), "对方 vs 手算"
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours, theirs, hand, msg=('对方 vs 手算', '双方互对'))
         assert theirs["stats"]["atk"] == pytest.approx(PH_ATK_T1 + TE_ATK_BUFF, rel=REL_TOL)
 
     def test_sustain_divergence(self, optimizer_driver):
@@ -774,8 +738,7 @@ class TestTerraToPhainon:
         eng, log = _make_logged(_team_compiled())
         _cast(eng, "1414", "141402", target="1408")
         _inject(eng, "1408", "XC_SUSTAIN", {"all_dmg": 0.45})
-        _cast(eng, "1408", "140802")
-        ours = _hit_amounts(log, source="1408")
+        ours = _cast_hits(eng, log, "1408", "140802")
         theirs = run_optimizer(optimizer_driver, _opt_phainon(
             "skill", cond={"cdBuff": True, "sustainDmgBuff": True},
             teammates=[_tm_terra()]))
@@ -783,8 +746,7 @@ class TestTerraToPhainon:
         z = 0.5 * 0.9 * (1 + PH_CR * (PH_CD + 0.3)) * 1.45
         hand = 3.0 * (PH_ATK_T1 + TE_ATK_BUFF) * z
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方注入件 vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL), "对方 vs 手算"
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours, theirs, hand, msg=('对方 vs 手算', '双方互对'))
 
 
 # ===========================================================================
@@ -808,10 +770,9 @@ class TestCombinedPhainonTeam:
         assert math.isclose(_seeds(eng), 6.0), "三队友技各喂 1（火种指针）"
         _inject(eng, "1408", "XC_CY_ATK", {"atk": CY_ATK_BUFF})
         _inject(eng, "1408", "XC_SUSTAIN", {"all_dmg": 0.45})
-        assert math.isclose(_eff(eng)["dmg_bonus"].get("all", 0.0), 0.75, rel_tol=1e-9), (
+        assert math.isclose(_eff(eng, "1408")["dmg_bonus"].get("all", 0.0), 0.75, rel_tol=1e-9), (
             "我方增伤池 0.3（星期日无召唤物档）+0.45（注入）")
-        _cast(eng, "1408", "140802")
-        ours = _hit_amounts(log, source="1408")[0]
+        ours = _cast_hits(eng, log, "1408", "140802")[0]
         theirs = run_optimizer(optimizer_driver, _opt_phainon(
             "skill", cond={"cdBuff": True, "sustainDmgBuff": True},
             teammates=[_tm_cerydra(teammateATKValue=CY_ATK), _tm_sunday(beatified=False),
@@ -840,8 +801,7 @@ class TestCombinedPhainonTeam:
         _inject(eng, "1408", "XC_CY_ATK", {"atk": CY_ATK_BUFF})
         _inject(eng, "1408", "XC_SUSTAIN", {"all_dmg": 0.45})
         _inject(eng, "1408", "XC_SUMMON_TIER", {"all_dmg": 0.5})
-        _cast(eng, "1408", "140802")
-        ours = _hit_amounts(log, source="1408")
+        ours = _cast_hits(eng, log, "1408", "140802")
         theirs = run_optimizer(optimizer_driver, _opt_phainon(
             "skill", cond={"cdBuff": True, "sustainDmgBuff": True},
             teammates=[_tm_cerydra(teammateATKValue=CY_ATK), _tm_sunday(beatified=False),
@@ -851,8 +811,7 @@ class TestCombinedPhainonTeam:
         z = 0.5 * 0.9 * (1 + (PH_CR + 0.2) * (PH_CD + 0.3)) * 2.25
         hand = 3.0 * atk_full * z
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方对齐件 vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL), "对方 vs 手算"
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours, theirs, hand, msg=('对方 vs 手算', '双方互对'))
 
 
 # ===========================================================================

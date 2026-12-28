@@ -8,8 +8,8 @@ import math
 
 import pytest
 
-from tests._crosscheck_kit import (EV_CD, EV_CR, EV_HP, REL_TOL, SP_ATK, SP_CD, SP_CD_P30, SP_CR, SP_EL, SW_ATK, SW_CD, SW_EL, TB_ATK, TB_CD, TB_CR, YG_ATK, YG_CD, YG_CR, YG_EL, Z_SP, _POLICY, _cast, _dummy, _el, _fire_ult_elation, _hit_amounts, _inject, _make_logged, _opt_silver_wolf, _opt_sparxie, _opt_tb, _opt_yaoguang, _pin_banger, _pin_pool_gain, _pm, _solo_compiled, _stage, _sw_cr, _tm_yaoguang, optimizer_driver, run_optimizer)
-from tests._kit import compile_build, stats
+from tests._crosscheck_kit import (EV_CD, EV_CR, EV_HP, REL_TOL, SP_ATK, SP_CD, SP_CD_P30, SP_CR, SP_EL, SW_ATK, SW_CD, SW_EL, TB_ATK, TB_CD, TB_CR, YG_ATK, YG_CD, YG_CR, YG_EL, Z_SP, _POLICY, _cast, _cast_hits, _dummy, _el, _fire_ult, _hit_amounts, _inject, _make_logged, _opt_silver_wolf, _opt_sparxie, _opt_tb, _opt_yaoguang, _pin_banger, _pin_pool_gain, _pm, _solo_compiled, _stage, _sw_cr, _tm_yaoguang, assert_parity, optimizer_driver, run_optimizer)
+from tests._kit import (compile_build)
 
 # ---------------------------------------------------------------------------
 # 口径常数（两侧钉死；fixture 终审值，行迹平铺按模板 trace_stat_effects 并入）
@@ -38,21 +38,8 @@ def _sw_cz(mmr: float) -> float:
 
 
 # ---------------------------------------------------------------------------
-# 我方侧引擎件
-# ---------------------------------------------------------------------------
-
-
-
-
-
-
-# ---------------------------------------------------------------------------
 # 对方侧场景模子
 # ---------------------------------------------------------------------------
-
-
-
-
 
 def _opt_evanescia(action: str, *, cond: dict | None = None, enemy_count: int = 1):
     c = {"certifiedBanger": True, "punchlineStacks": 30, "certifiedBangerStacks": 600,
@@ -93,14 +80,12 @@ class TestSparxieCrosscheck:
         eng, log = _make_logged(_solo_compiled("1501", enemies=_dummy("e1", "fire")))
         self._pin30(eng)
         log.clear()
-        _cast(eng, "1501", "150101")
-        ours = _hit_amounts(log, source="1501")
+        ours = _cast_hits(eng, log, "1501", "150101")
         theirs = run_optimizer(optimizer_driver, _opt_sparxie("basic"))
 
         hand = 1.0 * SP_ATK * Z_SP
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方普攻 vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL), "对方 vs 手算"
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours, theirs, hand, msg=('对方 vs 手算', '双方互对'))
         assert len(theirs["hits"]) == 1, "对方 enhancedBasic=false 档无天赋段"
         bd = theirs["hits"][0]["breakdown"]
         for k, v in (("defMulti", 0.5), ("resMulti", 1.0), ("baseUniversalMulti", 0.9),
@@ -113,8 +98,7 @@ class TestSparxieCrosscheck:
         eng, log = _make_logged(_solo_compiled("1501", enemies=_dummy("e1", "fire")))
         self._pin30(eng)
         log.clear()
-        _cast(eng, "1501", "150108")          # 绕过 available_if 直施（e2e 先例）
-        ours = _hit_amounts(log, source="1501")
+        ours = _cast_hits(eng, log, "1501", "150108")  # 绕过 available_if 直施（e2e 先例）
         theirs = run_optimizer(optimizer_driver, _opt_sparxie(
             "basic", cond={"enhancedBasic": True}))
 
@@ -142,8 +126,7 @@ class TestSparxieCrosscheck:
         eng, log = _make_logged(_solo_compiled("1501", enemies=_dummy("e1", "fire")))
         self._pin30(eng)
         log.clear()
-        _cast(eng, "1501", "150108")
-        ours = _hit_amounts(log, source="1501")
+        ours = _cast_hits(eng, log, "1501", "150108")
         theirs = run_optimizer(optimizer_driver, _opt_sparxie(
             "basic", cond={"enhancedBasic": True, "engagementFarmingStacks": 20}))
 
@@ -162,7 +145,7 @@ class TestSparxieCrosscheck:
         eng, log = _make_logged(_solo_compiled("1501", enemies=_dummy("e1", "fire")))
         self._pin30(eng)
         log.clear()
-        _fire_ult_elation(eng, "1501", "150103", energy=160.0)
+        _fire_ult(eng, "1501", "150103", energy=160.0)
         ours = _hit_amounts(log, source="1501")
         theirs = run_optimizer(optimizer_driver, _opt_sparxie("ult"))
 
@@ -177,8 +160,7 @@ class TestSparxieCrosscheck:
             "对方 ULT 单发（elationAtkScaling 0.6×0.28 折叠）vs 手算")
         assert sum(ours[:2]) == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), (
             "直伤总和双方互对（段数差）")
-        assert theirs["hits"][1]["damage"] == pytest.approx(hand_el, rel=REL_TOL)
-        assert ours[2] == pytest.approx(theirs["hits"][1]["damage"], rel=REL_TOL), "欢愉段互对"
+        assert_parity(ours[2], theirs, hand_el, hit=1, msg=(None, '欢愉段互对'))
         assert theirs["hits"][1]["elation_scaling"] == pytest.approx(0.48, rel=REL_TOL)
         assert theirs["hits"][1]["punchline_stacks"] == 60
         assert math.isclose(eng.state.punchline, 34.0), "30+2（终结技 #1）+2（万花筒 1 欢愉档）"
@@ -190,8 +172,7 @@ class TestSparxieCrosscheck:
         eng, log = _make_logged(_solo_compiled("1501", enemies=_dummy("e1", "fire")))
         self._pin30(eng)
         log.clear()
-        _cast(eng, "1501", "150120")          # 体系触发行动不走合法集——直施对轴（e2e 先例）
-        ours = _hit_amounts(log, source="1501")
+        ours = _cast_hits(eng, log, "1501", "150120")  # 体系触发行动不走合法集——直施对轴（e2e 先例）
         theirs = run_optimizer(optimizer_driver, _opt_sparxie("elation_skill"))
 
         hand = _el(5.5, 30, 1 + SP_CR * SP_CD_P30, el=SP_EL)
@@ -219,16 +200,13 @@ class TestTrailblazerElationCrosscheck:
     def test_basic(self, optimizer_driver):
         eng, log = _make_logged(_solo_compiled("8009", enemies=_dummy("e1", "thunder")))
         log.clear()
-        _cast(eng, "8009", "800901")
-        ours = _hit_amounts(log, source="8009")
+        ours = _cast_hits(eng, log, "8009", "800901")
         theirs = run_optimizer(optimizer_driver, _opt_tb("basic"))
 
         hand = 1.0 * TB_ATK * Z_TB
         assert ours == pytest.approx([hand], rel=REL_TOL), (
             "我方普攻（atk 596.09088=白值×1.28 行迹；CR 0.32=0.27 行迹+0.15 跟你爆了）vs 手算")
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL), (
-            "对方（钉 CR 0.17+precompute 0.15 同源）vs 手算")
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours, theirs, hand, msg=('对方（钉 CR 0.17+precompute 0.15 同源）vs 手算', '双方互对'))
         assert theirs["stats"]["cr"] == pytest.approx(TB_CR, rel=REL_TOL)
         assert math.isclose(eng.state.punchline, 4.0), "天赋 800904：攻击后 +3 笑点（进战 1+3）"
 
@@ -238,8 +216,7 @@ class TestTrailblazerElationCrosscheck:
         eng, log = _make_logged(_solo_compiled("8009", enemies=_dummy("e1", "thunder")))
         _pin_banger(eng, "8009", 60.0)
         log.clear()
-        _cast(eng, "8009", "800902")
-        ours = _hit_amounts(log, source="8009")
+        ours = _cast_hits(eng, log, "8009", "800902")
         theirs = run_optimizer(optimizer_driver, _opt_tb("skill"))
 
         hand_crit = 0.6 * TB_ATK * Z_TB
@@ -263,8 +240,7 @@ class TestTrailblazerElationCrosscheck:
         eng, log = _make_logged(_solo_compiled("8009", enemies=_dummy("e1", "thunder")))
         eng.state.punchline = 30.0            # 直写（无 palette 族——8009 无重烘件）
         log.clear()
-        _cast(eng, "8009", "800920")
-        ours = _hit_amounts(log, source="8009")
+        ours = _cast_hits(eng, log, "8009", "800920")
         theirs = run_optimizer(optimizer_driver, _opt_tb("elation_skill"))
 
         hand = _el(2.2, 30, CZ_TB, el=0.0)
@@ -282,7 +258,7 @@ class TestTrailblazerElationCrosscheck:
         代放 9 段读覆写 20 与暴伤后 CD 1.133；对方钉 punchlineStacks=20 + cd 1.133 等价."""
         eng, log = _make_logged(_solo_compiled("8009", enemies=_dummy("e1", "thunder")))
         log.clear()
-        _fire_ult_elation(eng, "8009", "800903", energy=160.0, target="8009")
+        _fire_ult(eng, "8009", "800903", energy=160.0, target="8009")
         ours = _hit_amounts(log, source="8009")
         theirs = run_optimizer(optimizer_driver, _opt_tb(
             "elation_skill", cond={"punchlineStacks": 20}, cd=TB_CD + 0.5))
@@ -316,8 +292,7 @@ class TestTrailblazerElationCrosscheck:
             rel_tol=1e-9), "我方转化档（B-EL① 修正后——旧 0.001 档此锚必红）"
         eng.state.punchline = 30.0
         log.clear()
-        _cast(eng, "8009", "800920")
-        ours = _hit_amounts(log, source="8009")
+        ours = _cast_hits(eng, log, "8009", "800920")
         theirs = run_optimizer(optimizer_driver, _opt_tb("elation_skill", atk=2100.0))
 
         hand = _el(2.2, 30, CZ_TB, el=0.5)
@@ -334,8 +309,7 @@ class TestTrailblazerElationCrosscheck:
         与 8009 split:even 同数值解——原语口径差异）双锚."""
         eng, log = _make_logged(_solo_compiled("8010", enemies=_dummy("e1", "thunder")))
         log.clear()
-        _cast(eng, "8010", "801001")
-        ours_basic = _hit_amounts(log, source="8010")
+        ours_basic = _cast_hits(eng, log, "8010", "801001")
         theirs_basic = run_optimizer(optimizer_driver, _opt_tb("basic", cid="8010"))
         hand_basic = 1.0 * TB_ATK * Z_TB
         assert ours_basic == pytest.approx([hand_basic], rel=REL_TOL), "8010 普攻 vs 手算"
@@ -344,8 +318,7 @@ class TestTrailblazerElationCrosscheck:
 
         eng.state.punchline = 30.0
         log.clear()
-        _cast(eng, "8010", "801020")
-        ours = _hit_amounts(log, source="8010")
+        ours = _cast_hits(eng, log, "8010", "801020")
         theirs = run_optimizer(optimizer_driver, _opt_tb("elation_skill", cid="8010"))
         hand = _el(2.2, 30, CZ_TB, el=0.0)
         assert len(ours) == 9, "8010 欢愉技 8 随机 + 1 均摊（hook 手算分母）"
@@ -367,8 +340,7 @@ class TestYaoguangCrosscheck:
         eng, log = _make_logged(_solo_compiled("1502", enemies=_dummy("e1", "physical")))
         _pin_banger(eng, "1502", 90.0)
         log.clear()
-        _cast(eng, "1502", "150201")
-        ours = _hit_amounts(log, source="1502")
+        ours = _cast_hits(eng, log, "1502", "150201")
         theirs = run_optimizer(optimizer_driver, _opt_yaoguang("basic"))
 
         hand_crit = 0.9 * YG_ATK * Z_YG
@@ -394,8 +366,7 @@ class TestYaoguangCrosscheck:
         eng.state.actors["1502"].banger_entries.clear()      # 隔离大吉大利（R-YG2 另测）
         eng.state.punchline = 30.0
         log.clear()
-        _cast(eng, "1502", "150220")
-        ours = _hit_amounts(log, source="1502")
+        ours = _cast_hits(eng, log, "1502", "150220")
         theirs = run_optimizer(optimizer_driver, _opt_yaoguang(
             "elation_skill", cond={"woesWhisperVulnerability": True}))
 
@@ -419,8 +390,7 @@ class TestYaoguangCrosscheck:
         _pin_banger(eng, "1502", 90.0)
         eng.state.punchline = 30.0
         log.clear()
-        _cast(eng, "1502", "150220")
-        ours = _hit_amounts(log, source="1502")
+        ours = _cast_hits(eng, log, "1502", "150220")
         theirs = run_optimizer(optimizer_driver, _opt_yaoguang(
             "elation_skill", cond={"woesWhisperVulnerability": True}))
 
@@ -443,8 +413,7 @@ class TestYaoguangCrosscheck:
             rel_tol=1e-9), "我方结界共享（无条件件面板 0.1 基数——防环口径）"
         assert math.isclose(eng.state.punchline, 4.0), "进战 1+战技 #3=3（结界在场即得）"
         log.clear()
-        _cast(eng, "1502", "150201")
-        ours = _hit_amounts(log, source="1502")
+        ours = _cast_hits(eng, log, "1502", "150201")
         theirs = run_optimizer(optimizer_driver, _opt_yaoguang(
             "basic", cond={"skillZoneActive": True}))
 
@@ -453,9 +422,7 @@ class TestYaoguangCrosscheck:
             "我方结界场普攻+大吉大利 vs 手算")
         assert theirs["stats"]["elation"] == pytest.approx(0.12, rel=REL_TOL), (
             "对方 dynamic 共享（Elation→Elation ×1.2）回显")
-        assert theirs["hits"][1]["damage"] == pytest.approx(hand_el, rel=REL_TOL)
-        assert ours[1] == pytest.approx(theirs["hits"][1]["damage"], rel=REL_TOL), (
-            "结界场大吉大利互对")
+        assert_parity(ours, theirs, hand_el, hit=1, msg=(None, '结界场大吉大利互对'))
 
     def test_ult_extra_aha_turn(self, optimizer_driver):
         """终结技链（T-YG-ULT）：+5 笑点 + 全队抗穿 20%（先挂）+ 额外阿哈时刻
@@ -464,7 +431,7 @@ class TestYaoguangCrosscheck:
         eng, log = _make_logged(_solo_compiled("1502", enemies=_dummy("e1", "physical")))
         eng.state.actors["1502"].banger_entries.clear()      # 代放不吃大吉大利（CB 0 门）
         log.clear()
-        _fire_ult_elation(eng, "1502", "150203", energy=180.0)
+        _fire_ult(eng, "1502", "150203", energy=180.0)
         ours = _hit_amounts(log, source="1502")
         theirs = run_optimizer(optimizer_driver, _opt_yaoguang(
             "elation_skill", cond={"punchlineStacks": 20, "ultResPenBuff": True,
@@ -496,16 +463,13 @@ class TestEvanesciaCrosscheck:
     def test_basic(self, optimizer_driver):
         eng, log = _make_logged(_solo_compiled("1505", enemies=_dummy("e1", "physical")))
         log.clear()
-        _cast(eng, "1505", "150501")
-        ours = _hit_amounts(log, source="1505")
+        ours = _cast_hits(eng, log, "1505", "150501")
         theirs = run_optimizer(optimizer_driver, _opt_evanescia("basic"))
 
         hand = 1.0 * EV_ATK * Z_EV
         assert ours == pytest.approx([hand], rel=REL_TOL), (
             "我方普攻（CR 0.537=0.187 节点+0.30 瞰众乐）vs 手算")
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL), (
-            "对方（钉 0.237+precompute 0.30 同源）vs 手算")
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours, theirs, hand, msg=('对方（钉 0.237+precompute 0.30 同源）vs 手算', '双方互对'))
         assert theirs["stats"]["cr"] == pytest.approx(EV_CR, rel=REL_TOL)
         assert theirs["stats"]["elation"] == pytest.approx(EV_EL, rel=REL_TOL), (
             "对方 dynamic CD 转欢愉度 0.2×0.5=0.1（+行迹 0.18）回显")
@@ -517,8 +481,7 @@ class TestEvanesciaCrosscheck:
         eng, log = _make_logged(_solo_compiled("1505", enemies=_dummy("e1", "physical")))
         _pin_banger(eng, "1505", 570.0)
         log.clear()
-        _cast(eng, "1505", "150502")
-        ours = _hit_amounts(log, source="1505")
+        ours = _cast_hits(eng, log, "1505", "150502")
         theirs = run_optimizer(optimizer_driver, _opt_evanescia("skill"))
 
         hand_crit = 3.0 * EV_ATK * Z_EV
@@ -543,7 +506,7 @@ class TestEvanesciaCrosscheck:
         eng, log = _make_logged(_solo_compiled("1505", enemies=_dummy("e1", "physical")))
         _pin_banger(eng, "1505", 595.0)
         log.clear()
-        _fire_ult_elation(eng, "1505", "150503", energy=240.0)
+        _fire_ult(eng, "1505", "150503", energy=240.0)
         theirs = run_optimizer(optimizer_driver, _opt_evanescia("ult"))
 
         hand_crit = (1.6 + 9 * 1.2) * EV_ATK * Z_EV
@@ -577,15 +540,13 @@ class TestEvanesciaCrosscheck:
         _pin_banger(eng, "1505", 600.0)
         eng.state.punchline = 30.0
         log.clear()
-        _cast(eng, "1505", "150520")
-        ours = _hit_amounts(log, source="1505")
+        ours = _cast_hits(eng, log, "1505", "150520")
         theirs = run_optimizer(optimizer_driver, _opt_evanescia("elation_skill"))
 
         hand = _el(1.1, 30, CZ_EV, el=EV_EL)
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方欢愉技 vs 手算"
         assert theirs["hits"][0]["elation_scaling"] == pytest.approx(1.1, rel=REL_TOL)
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL)
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours, theirs, hand, msg=(None, '双方互对'))
 
     def test_unique_master_fox(self, optimizer_driver):
         """狐狸老师（UNIQUE 首接）：_fox_meter 满 240 触发——欢愉 0.25 全体（先结，
@@ -629,7 +590,7 @@ class TestSilverWolfCrosscheck:
         """实打进入 Godmode（MMR 60 扣空 + 1506103 +20）后直写 MMR 定档."""
         st = eng.state.actors["1506"]
         eng._gain_resource(st, "hidden_mmr", 60.0)
-        _fire_ult_elation(eng, "1506", "150603", resource=("hidden_mmr", 60.0))
+        _fire_ult(eng, "1506", "150603", resource=("hidden_mmr", 60.0))
         assert math.isclose(st.resources["_godmode"], 1.0)
         st.resources["hidden_mmr"] = mmr_after
         return st
@@ -642,8 +603,7 @@ class TestSilverWolfCrosscheck:
         st.resources["hidden_mmr"] = 120.0
         _pin_banger(eng, "1506", 60.0)
         log.clear()
-        _cast(eng, "1506", "150601")
-        ours = _hit_amounts(log, source="1506")
+        ours = _cast_hits(eng, log, "1506", "150601")
         theirs = run_optimizer(optimizer_driver, _opt_silver_wolf("basic"))
 
         hand_crit = 1.0 * SW_ATK * 0.5 * 0.9 * _sw_cz(120)
@@ -668,8 +628,7 @@ class TestSilverWolfCrosscheck:
         st.resources["hidden_mmr"] = 115.0
         _pin_banger(eng, "1506", 60.0)
         log.clear()
-        _cast(eng, "1506", "150602")
-        ours = _hit_amounts(log, source="1506")
+        ours = _cast_hits(eng, log, "1506", "150602")
         theirs115 = run_optimizer(optimizer_driver, _opt_silver_wolf(
             "skill", cond={"hiddenMmr": 115}))
         theirs120 = run_optimizer(optimizer_driver, _opt_silver_wolf("skill"))
@@ -678,14 +637,8 @@ class TestSilverWolfCrosscheck:
         hand_el = _el(0.4, 60, _sw_cz(120), el=SW_EL)
         assert ours == pytest.approx([hand_crit, hand_el], rel=REL_TOL), (
             "我方战技（MMR 115 本体）+追加（#2=5 联动后 120——笑点等量联动）vs 手算")
-        assert theirs115["hits"][0]["damage"] == pytest.approx(hand_crit, rel=REL_TOL), (
-            "对方 hiddenMmr=115 场本体段 vs 手算")
-        assert ours[0] == pytest.approx(theirs115["hits"][0]["damage"], rel=REL_TOL), (
-            "本体段双方互对（MMR 115 档）")
-        assert theirs120["hits"][1]["damage"] == pytest.approx(hand_el, rel=REL_TOL), (
-            "对方 hiddenMmr=120 场追加段 vs 手算")
-        assert ours[1] == pytest.approx(theirs120["hits"][1]["damage"], rel=REL_TOL), (
-            "追加段双方互对（MMR 120 档——双场钉法）")
+        assert_parity(ours, theirs115, hand_crit, msg=('对方 hiddenMmr=115 场本体段 vs 手算', '本体段双方互对（MMR 115 档）'))
+        assert_parity(ours, theirs120, hand_el, hit=1, msg=('对方 hiddenMmr=120 场追加段 vs 手算', '追加段双方互对（MMR 120 档——双场钉法）'))
         assert math.isclose(st.resources["hidden_mmr"], 120.0), "115+5（#2 笑点等量联动）"
 
     def test_godmode_enhanced_basic(self, optimizer_driver):
@@ -698,8 +651,7 @@ class TestSilverWolfCrosscheck:
         self._enter_godmode(eng, 120.0)
         _pin_banger(eng, "1506", 60.0)
         log.clear()
-        _cast(eng, "1506", "150608")
-        ours = _hit_amounts(log, source="1506")
+        ours = _cast_hits(eng, log, "1506", "150608")
         theirs = run_optimizer(optimizer_driver, _opt_silver_wolf(
             "basic", cond={"godmodePlayer": True}))
 
@@ -717,10 +669,7 @@ class TestSilverWolfCrosscheck:
         assert sum(ours[1:]) == pytest.approx(hand_body, rel=REL_TOL), "我方本体合计 vs 手算"
         assert sum(ours[1:]) == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), (
             "本体双方互对（×1.3 同吃——折叠 vs fdb 池数值等价）")
-        assert theirs["hits"][1]["damage"] == pytest.approx(hand_talent, rel=REL_TOL), (
-            "对方天赋段（无档）vs 手算")
-        assert ours[0] == pytest.approx(theirs["hits"][1]["damage"], rel=REL_TOL), (
-            "天赋追加段双方互对（R-SW1 收官——行动域隔离后我方同出域不吃档）")
+        assert_parity(ours[0], theirs, hand_talent, hit=1, msg=('对方天赋段（无档）vs 手算', '天赋追加段双方互对（R-SW1 收官——行动域隔离后我方同出域不吃档）'))
 
     def test_godmode_elation_skill_r_sw1(self, optimizer_driver):
         """R-SW1 对 150621 **已收官（2026-10-11 行动域隔离）**：MMR 120 档——我方 6×0.9
@@ -731,8 +680,7 @@ class TestSilverWolfCrosscheck:
         _pin_banger(eng, "1506", 60.0)
         eng.state.punchline = 30.0            # 直写（gain 会经笑点联动污染 MMR）
         log.clear()
-        _cast(eng, "1506", "150621")
-        ours = _hit_amounts(log, source="1506")
+        ours = _cast_hits(eng, log, "1506", "150621")
         theirs = run_optimizer(optimizer_driver, _opt_silver_wolf(
             "elation_skill", cond={"godmodePlayer": True}))
 
@@ -752,8 +700,7 @@ class TestSilverWolfCrosscheck:
         _pin_banger(eng2, "1506", 60.0)
         eng2.state.punchline = 30.0
         log2.clear()
-        _cast(eng2, "1506", "150621")
-        ours2 = _hit_amounts(log2, source="1506")
+        ours2 = _cast_hits(eng2, log2, "1506", "150621")
         theirs2 = run_optimizer(optimizer_driver, _opt_silver_wolf(
             "elation_skill", cond={"godmodePlayer": True, "hiddenMmr": 20}))
         hand2 = _el(5.4, 30, _sw_cz(20), el=SW_EL)
@@ -790,9 +737,7 @@ class TestSilverWolfCrosscheck:
             "我方盲盒（耗点判定 before>after + 首档必中）vs 手算")
         assert theirs["hits"][0]["elation_scaling"] == pytest.approx(0.9, rel=REL_TOL)
         assert theirs["hits"][0]["punchline_stacks"] == 60
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL)
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), (
-            "盲盒双方互对（UNIQUE 技种首接）")
+        assert_parity(ours, theirs, hand, msg=(None, '盲盒双方互对（UNIQUE 技种首接）'))
         assert math.isclose(eng.state.actors["1506"].resources["_lootbox_p"], 0.2), (
             "触发后概率 ×#4=0.2（衰减链——E0 单发场外）")
 

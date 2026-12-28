@@ -8,44 +8,7 @@ import math
 
 import pytest
 
-from tests._crosscheck_kit import (BL_CZ, BL_HP, LC_ATK, LC_CZ, REL_TOL, _POLICY, _bl, _cast, _dummy, _fire_ult, _hit_amounts, _inject, _make_logged, _opt_blade, _opt_luocha, _solo_build, _solo_compiled, _stage, optimizer_driver, run_optimizer)
-from tests._kit import compile_build, stats
-
-# ---------------------------------------------------------------------------
-# 我方侧引擎件（前几波同模——本文件自足，不跨 test 文件 import 波次件）
-# ---------------------------------------------------------------------------
-
-
-def _fire_ult(eng, owner, aid, *, energy=None, target=None):
-    """钉资源开大（前几波同模；ally_single 终结技经 target 钉受加持者）."""
-    st = eng.state.actors[owner]
-    if energy is not None:
-        st.current_energy = energy
-    if target is not None:
-        tgt = eng.state.actors[target]
-        eng.decision.select_target = lambda actor_state, action_type, candidates, engine: (
-            tgt if tgt in candidates else (candidates[0] if candidates else None))
-    ult = next(a for a in eng.actions_by_actor[owner] if a.action_id == aid)
-    assert eng._fire_ultimate(st, ult) is True
-
-
-def _solo_build(cid, *, extra_members: list | None = None):
-    team = [{"character_template": cid, "level": 80}] + list(extra_members or [])
-    return {"build": {"team": team, "policy": _POLICY}}
-
-
-def _solo_compiled(cid, *, enemies, extra_members: list | None = None):
-    return compile_build(_solo_build(cid, extra_members=extra_members), _stage(enemies))
-
-
-def _ally(aid="ally", *, atk=1500.0, element="physical"):
-    """inline 辅手队友（镜流耗血月色驱动用——满机制模板队友的干净替代）."""
-    return {"actor_id": aid, "name": "辅手", "inline": True,
-            "base_stats": {"atk": atk, "spd": 90, "hp": 3000, "max_energy": 100},
-            "actions": [{"action_id": f"{aid}_basic", "name": "普攻", "action_type": "basic",
-                         "target_type": "single", "damage_type": element,
-                         "scaling": [{"atk": 1.0}], "toughness_dmg": 10}]}
-
+from tests._crosscheck_kit import (BL_CZ, BL_HP, LC_ATK, LC_CZ, REL_TOL, _ally, _bl, _cast, _cast_hits, _dummy, _fire_ult, _hit_amounts, _inject, _make_logged, _opt_blade, _opt_luocha, _solo_compiled, assert_parity, optimizer_driver, run_optimizer)
 
 # ---------------------------------------------------------------------------
 # 口径常数（两侧钉死；fixture base_stats 白值 × 行迹聚合（B-TR③ 已回填））
@@ -106,14 +69,12 @@ class TestJingliuCrosscheck:
         """普攻 0.5×HP 冰（lv6 档）：行迹暴伤 0.373/HP+10%（fixture 回填）三方全等."""
         eng, log = _make_logged(_solo_compiled("1212", enemies=_dummy("e1", "ice")))
         log.clear()
-        _cast(eng, "1212", "1121201")
-        ours = _hit_amounts(log, source="1212")
+        ours = _cast_hits(eng, log, "1212", "1121201")
         theirs = run_optimizer(optimizer_driver, _opt_jingliu("basic"))
 
         hand = _jl(0.5)
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方普攻 vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL), "对方 vs 手算"
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours, theirs, hand, msg=('对方 vs 手算', '双方互对'))
         bd = theirs["hits"][0]["breakdown"]
         for k, v in (("defMulti", 0.5), ("resMulti", 1.0), ("baseUniversalMulti", 0.9),
                      ("critMulti", JL_CZ), ("dmgBoostMulti", 1.0),
@@ -130,8 +91,7 @@ class TestJingliuCrosscheck:
         _cast(eng, "1212", "1121202")
         assert st.resources["_transmigration"] == 1.0
         assert st.resources["syzygy"] == 3.0, "2 层进转魄额外+1"
-        _cast(eng, "1212", "1121209")
-        ours = _hit_amounts(log, source="1212")
+        ours = _cast_hits(eng, log, "1212", "1121209")
         theirs_skill = run_optimizer(optimizer_driver, _opt_jingliu("skill"))
         theirs_trans = run_optimizer(optimizer_driver, _opt_jingliu(
             "skill", cond={"talentEnhancedState": True}))
@@ -189,8 +149,7 @@ class TestJingliuCrosscheck:
 
         hand = _jl(1.8)
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方终结技 vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL), "对方 vs 手算"
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours, theirs, hand, msg=('对方 vs 手算', '双方互对'))
         assert theirs["hits"][0]["breakdown"]["dmgBoostMulti"] == pytest.approx(
             1.0, rel=REL_TOL), "死境转魄外双方同灭"
         assert st.resources["syzygy"] == 1.0, "终结技朔望+1"
@@ -223,8 +182,7 @@ class TestJingliuCrosscheck:
         maxSyzygyDefPen DEF_PEN 0.25 常驻化（defMulti 4/7），差恰为 8/7."""
         eng, log = _make_logged(_solo_compiled("1212", enemies=_dummy("e1", "ice")))
         log.clear()
-        _cast(eng, "1212", "1121201")
-        ours = _hit_amounts(log, source="1212")
+        ours = _cast_hits(eng, log, "1212", "1121201")
         theirs = run_optimizer(optimizer_driver, _opt_jingliu(
             "basic", cond={"maxSyzygyDefPen": True}))
 
@@ -276,14 +234,12 @@ class TestImbibitorCrosscheck:
         """泽芝 1.0 虚数（lv6 档）：行迹虚数 0.224/暴击 0.12（fixture 回填）三方全等."""
         eng, log = _make_logged(_solo_compiled("1213", enemies=_dummy("e1", "imaginary")))
         log.clear()
-        _cast(eng, "1213", "121301")
-        ours = _hit_amounts(log, source="1213")
+        ours = _cast_hits(eng, log, "1213", "121301")
         theirs = run_optimizer(optimizer_driver, _opt_imbibitor("basic"))
 
         hand = _il(1.0)
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方普攻 vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL), "对方 vs 手算"
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours, theirs, hand, msg=('对方 vs 手算', '双方互对'))
         bd = theirs["hits"][0]["breakdown"]
         for k, v in (("defMulti", 0.5), ("resMulti", 1.0), ("baseUniversalMulti", 0.9),
                      ("critMulti", IL_CZ), ("dmgBoostMulti", 1.224)):
@@ -363,8 +319,7 @@ class TestImbibitorCrosscheck:
 
         hand = _il(3.0, cz=1 + IL_CR * 0.98, boost=0.6)
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方终结技（6/4 窗）vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL), "对方 vs 手算"
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours, theirs, hand, msg=('对方 vs 手算', '双方互对'))
         assert st.resources["squama"] == 2.0, "终结技逆鳞+2"
         assert math.isclose(st.current_energy, 5.0), "终结技回能 5"
 
@@ -374,8 +329,7 @@ class TestImbibitorCrosscheck:
         对方/我方 恰为 crit 区 1.1258/1.085；钉 false 双方同灭全等."""
         eng, log = _make_logged(_solo_compiled("1213", enemies=_dummy("e1", "imaginary")))
         log.clear()
-        _cast(eng, "1213", "121301")
-        ours = _hit_amounts(log, source="1213")
+        ours = _cast_hits(eng, log, "1213", "121301")
         theirs = run_optimizer(optimizer_driver, _opt_imbibitor(
             "basic", elemental_weak=True))
 
@@ -407,14 +361,12 @@ class TestBladeCrosscheck:
         回填）三方全等."""
         eng, log = _make_logged(_solo_compiled("1205", enemies=_dummy("e1", "wind")))
         log.clear()
-        _cast(eng, "1205", "1120501")
-        ours = _hit_amounts(log, source="1205")
+        ours = _cast_hits(eng, log, "1205", "1120501")
         theirs = run_optimizer(optimizer_driver, _opt_blade("basic"))
 
         hand = _bl(0.5)
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方普攻 vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL), "对方 vs 手算"
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours, theirs, hand, msg=('对方 vs 手算', '双方互对'))
         bd = theirs["hits"][0]["breakdown"]
         for k, v in (("defMulti", 0.5), ("resMulti", 1.0), ("baseUniversalMulti", 0.9),
                      ("critMulti", BL_CZ), ("dmgBoostMulti", 1.0),
@@ -430,15 +382,13 @@ class TestBladeCrosscheck:
         log.clear()
         _cast(eng, "1205", "1120502")
         assert "HELLSCAPE" in st.modifiers
-        _cast(eng, "1205", "1120508")
-        ours = _hit_amounts(log, source="1205")
+        ours = _cast_hits(eng, log, "1205", "1120508")
         theirs = run_optimizer(optimizer_driver, _opt_blade(
             "basic", cond={"enhancedStateActive": True}))
 
         hand = _bl(1.3, boost=BL_BOOST)
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方强化普攻 vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL), "对方 vs 手算"
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours, theirs, hand, msg=('对方 vs 手算', '双方互对'))
         assert theirs["hits"][0]["breakdown"]["dmgBoostMulti"] == pytest.approx(
             1.4, rel=REL_TOL), "对方增伤池回显 1.4"
         assert math.isclose(st.resources["_hp_tally"], 0.4 * BL_HP), "耗血累计 0.3+0.1"
@@ -569,14 +519,12 @@ class TestFuXuanCrosscheck:
         回填）三方全等."""
         eng, log = _make_logged(_solo_compiled("1208", enemies=_dummy("e1", "quantum")))
         log.clear()
-        _cast(eng, "1208", "120801")
-        ours = _hit_amounts(log, source="1208")
+        ours = _cast_hits(eng, log, "1208", "120801")
         theirs = run_optimizer(optimizer_driver, _opt_fuxuan("basic"))
 
         hand = _fx2(0.5)
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方普攻 vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL), "对方 vs 手算"
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours, theirs, hand, msg=('对方 vs 手算', '双方互对'))
         bd = theirs["hits"][0]["breakdown"]
         for k, v in (("defMulti", 0.5), ("resMulti", 1.0), ("baseUniversalMulti", 0.9),
                      ("critMulti", FX_CZ), ("dmgBoostMulti", 1.0),
@@ -594,8 +542,7 @@ class TestFuXuanCrosscheck:
         eff = eng.pipeline.effective_stats(st)
         assert math.isclose(eff["hp"], FX_HP * 1.06, rel_tol=1e-9), "慧明 self HP×1.06"
         assert math.isclose(eff["crit_rate"], FX_CR + 0.12, rel_tol=1e-9), "慧明 CR+0.12"
-        _cast(eng, "1208", "120801")
-        ours = _hit_amounts(log, source="1208")
+        ours = _cast_hits(eng, log, "1208", "120801")
         theirs = run_optimizer(optimizer_driver, _opt_fuxuan(
             "basic", cond={"skillActive": True}))
 
@@ -607,8 +554,7 @@ class TestFuXuanCrosscheck:
             "对方 dynamic conversion HP 面板回显 1844.56")
         assert theirs["stats"]["cr"] == pytest.approx(0.357, rel=REL_TOL), (
             "对方 CR 0.357 面板回显")
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL), "对方 vs 手算"
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours, theirs, hand, msg=('对方 vs 手算', '双方互对'))
         assert math.isclose(st.current_energy, 50.0 + 20.0), "阵下战技 30+20+普攻 20"
 
     def test_ult_knowledge_window(self, optimizer_driver):
@@ -626,8 +572,7 @@ class TestFuXuanCrosscheck:
 
         hand = _fx2(1.0, hp=FX_HP * 1.06, cz=1 + (FX_CR + 0.12) * FX_CD)
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方终结技 vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL), "对方 vs 手算"
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours, theirs, hand, msg=('对方 vs 手算', '双方互对'))
         assert st.resources["_fx_restore"] == 2.0, "终结技天赋回血次数+1"
 
 
@@ -650,14 +595,12 @@ class TestLuochaCrosscheck:
         """普攻 1.0 虚数（lv6 档）：行迹攻击+28%（fixture 回填）三方全等."""
         eng, log = _make_logged(_solo_compiled("1203", enemies=_dummy("e1", "imaginary")))
         log.clear()
-        _cast(eng, "1203", "120301")
-        ours = _hit_amounts(log, source="1203")
+        ours = _cast_hits(eng, log, "1203", "120301")
         theirs = run_optimizer(optimizer_driver, _opt_luocha("basic"))
 
         hand = _lc2(1.0)
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方普攻 vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL), "对方 vs 手算"
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours, theirs, hand, msg=('对方 vs 手算', '双方互对'))
         bd = theirs["hits"][0]["breakdown"]
         for k, v in (("defMulti", 0.5), ("resMulti", 1.0), ("baseUniversalMulti", 0.9),
                      ("critMulti", LC_CZ), ("dmgBoostMulti", 1.0),
@@ -675,8 +618,7 @@ class TestLuochaCrosscheck:
 
         hand = _lc2(2.0)
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方终结技 vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL), "对方 vs 手算"
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours, theirs, hand, msg=('对方 vs 手算', '双方互对'))
         assert st.resources["_abyss_flower"] == 1.0, "终结技深渊之花+1"
         assert math.isclose(st.current_energy, 5.0), "终结技回能 5"
 
@@ -719,14 +661,12 @@ class TestHuohuoCrosscheck:
         """普攻 0.5×HP 风（lv6 档）：行迹生命+28%（fixture 回填）三方全等."""
         eng, log = _make_logged(_solo_compiled("1217", enemies=_dummy("e1", "wind")))
         log.clear()
-        _cast(eng, "1217", "1121701")
-        ours = _hit_amounts(log, source="1217")
+        ours = _cast_hits(eng, log, "1217", "1121701")
         theirs = run_optimizer(optimizer_driver, _opt_huohuo("basic"))
 
         hand = _hh2(0.5)
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方普攻 vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL), "对方 vs 手算"
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours, theirs, hand, msg=('对方 vs 手算', '双方互对'))
         bd = theirs["hits"][0]["breakdown"]
         for k, v in (("defMulti", 0.5), ("resMulti", 1.0), ("baseUniversalMulti", 0.9),
                      ("critMulti", HH_CZ), ("dmgBoostMulti", 1.0),
@@ -768,8 +708,7 @@ class TestHuohuoCrosscheck:
         assert math.isclose(st.current_energy, 5.0 + 3.0), (
             "排自身：基础 5+provision 三批治疗回 3（钉能开大覆盖进战 30）")
         # 普攻伤害（HP 倍率）不受 ATK 增益差影响——仍三方全等
-        _cast(eng, "1217", "1121701")
-        ours = _hit_amounts(log, source="1217")
+        ours = _cast_hits(eng, log, "1217", "1121701")
         assert ours == pytest.approx([_hh2(0.5)], rel=REL_TOL), "普攻 vs 手算"
         assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), (
             "普攻段双方互对（ATK 差不伤 HP 倍率段）")
@@ -817,14 +756,12 @@ class TestArgentiCrosscheck:
         eng, log = _make_logged(_solo_compiled("1302", enemies=_dummy("e1", "physical")))
         st = eng.state.actors["1302"]
         log.clear()
-        _cast(eng, "1302", "130201")
-        ours = _hit_amounts(log, source="1302")
+        ours = _cast_hits(eng, log, "1302", "130201")
         theirs = run_optimizer(optimizer_driver, _opt_argenti("basic"))
 
         hand = _ag(1.0)
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方普攻 vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL), "对方 vs 手算"
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours, theirs, hand, msg=('对方 vs 手算', '双方互对'))
         bd = theirs["hits"][0]["breakdown"]
         for k, v in (("defMulti", 0.5), ("resMulti", 1.0), ("baseUniversalMulti", 0.9),
                      ("dmgBoostMulti", 1.144), ("abilityMulti", AG_ATK)):
@@ -838,8 +775,7 @@ class TestArgentiCrosscheck:
         eng, log = _make_logged(_solo_compiled("1302", enemies=_dummy("e1", "physical")))
         st = eng.state.actors["1302"]
         log.clear()
-        _cast(eng, "1302", "130202")
-        ours_first = _hit_amounts(log, source="1302")
+        ours_first = _cast_hits(eng, log, "1302", "130202")
         theirs_skill = run_optimizer(optimizer_driver, _opt_argenti("skill"))
         assert ours_first == pytest.approx([_ag(1.2)], rel=REL_TOL), "战技首发 vs 手算"
         assert ours_first[0] == pytest.approx(theirs_skill["hits"][0]["damage"], rel=REL_TOL)
@@ -847,15 +783,13 @@ class TestArgentiCrosscheck:
         _cast(eng, "1302", "130202")
         assert st.resources["apotheosis"] == 2.0, "两发 2 层（单敌命中口径）"
         log.clear()
-        _cast(eng, "1302", "130202")
-        ours = _hit_amounts(log, source="1302")
+        ours = _cast_hits(eng, log, "1302", "130202")
         theirs = run_optimizer(optimizer_driver, _opt_argenti(
             "skill", cond={"talentStacks": 2}))
 
         hand = _ag(1.2, cr=AG_CR + 0.05)
         assert ours == pytest.approx([hand], rel=REL_TOL), "战技（升格 2 层 CR 0.10）vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL), "对方 vs 手算"
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours, theirs, hand, msg=('对方 vs 手算', '双方互对'))
         assert theirs["stats"]["cr"] == pytest.approx(0.10, rel=REL_TOL), (
             "对方升格 2 层 CR 0.10 面板回显")
 
@@ -870,8 +804,7 @@ class TestArgentiCrosscheck:
 
         hand = _ag(1.6)
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方终结技 vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL), "对方 vs 手算"
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours, theirs, hand, msg=('对方 vs 手算', '双方互对'))
         assert math.isclose(st.current_energy, 5.0 + 3.0), "耗 90 返 5+天赋 3"
 
     def test_enhanced_ult_r_ag2(self, optimizer_driver):
@@ -911,8 +844,7 @@ class TestArgentiCrosscheck:
         eng, log = _make_logged(_solo_compiled("1302", enemies=_dummy("e1", "physical")))
         eng.state.actors["e1"].current_hp = 0.4e9          # 40% ≤50% 触发域
         log.clear()
-        _cast(eng, "1302", "130201")
-        ours = _hit_amounts(log, source="1302")
+        ours = _cast_hits(eng, log, "1302", "130201")
         theirs = run_optimizer(optimizer_driver, _opt_argenti(
             "basic", cond={"enemyHp50": True}))
 
@@ -973,14 +905,12 @@ class TestRuanMeiCrosscheck:
         assert math.isclose(eff["break_effect"], RM_BE_TEAM, rel_tol=1e-9), (
             "1303101 全队 BE+20%（0.373+0.2=0.573——B-RM① 落地）")
         log.clear()
-        _cast(eng, "1303", "130301")
-        ours = _hit_amounts(log, source="1303")
+        ours = _cast_hits(eng, log, "1303", "130301")
         theirs = run_optimizer(optimizer_driver, _opt_ruanmei("basic"))
 
         hand = _rm(1.0)
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方普攻 vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL), "对方 vs 手算"
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours, theirs, hand, msg=('对方 vs 手算', '双方互对'))
         assert theirs["stats"]["be"] == pytest.approx(RM_BE_TEAM, rel=REL_TOL), (
             "对方 BE 0.573 面板回显（teamBEBuff 0.2）")
         bd = theirs["hits"][0]["breakdown"]
@@ -996,15 +926,13 @@ class TestRuanMeiCrosscheck:
         _cast(eng, "1303", "130302", target="1303")
         st = eng.state.actors["1303"]
         assert "XWY" in st.modifiers
-        _cast(eng, "1303", "130301")
-        ours = _hit_amounts(log, source="1303")
+        ours = _cast_hits(eng, log, "1303", "130301")
         theirs = run_optimizer(optimizer_driver, _opt_ruanmei(
             "basic", cond={"skillOvertoneBuff": True}))
 
         hand = _rm(1.0, boost=0.32)
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方弦外音普攻 vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL), "对方 vs 手算"
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours, theirs, hand, msg=('对方 vs 手算', '双方互对'))
         assert theirs["hits"][0]["breakdown"]["dmgBoostMulti"] == pytest.approx(
             1.32, rel=REL_TOL), "对方增伤池回显 1.32"
 
@@ -1016,15 +944,13 @@ class TestRuanMeiCrosscheck:
         log.clear()
         _fire_ult(eng, "1303", "130303", energy=130.0)
         assert "RM_ZONE" in st.modifiers
-        _cast(eng, "1303", "130301")
-        ours = _hit_amounts(log, source="1303")
+        ours = _cast_hits(eng, log, "1303", "130301")
         theirs = run_optimizer(optimizer_driver, _opt_ruanmei(
             "basic", cond={"ultFieldActive": True}))
 
         hand = _rm(1.0, res_pen=0.25)
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方结界普攻 vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL), "对方 vs 手算"
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours, theirs, hand, msg=('对方 vs 手算', '双方互对'))
         assert theirs["hits"][0]["breakdown"]["resMulti"] == pytest.approx(
             1.25, rel=REL_TOL), "对方抗区回显 1.25"
         e0 = st.current_energy
@@ -1047,9 +973,7 @@ class TestRuanMeiCrosscheck:
 
         hand = _rm(1.0, boost=0.32 + 0.36)
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方转换普攻 vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL), (
-            "对方（floor(60/10)×0.06=0.36）vs 手算")
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours, theirs, hand, msg=('对方（floor(60/10)×0.06=0.36）vs 手算', '双方互对'))
         assert theirs["hits"][0]["breakdown"]["dmgBoostMulti"] == pytest.approx(
             1.68, rel=REL_TOL), "对方增伤池回显 1.68"
 
@@ -1060,8 +984,7 @@ class TestRuanMeiCrosscheck:
         eng, log = _make_logged(_solo_compiled("1303", enemies=_dummy("e1", "ice")))
         _inject(eng, "1303", "RM_BE_INJ", {"break_effect": 1.227})
         log.clear()
-        _cast(eng, "1303", "130301")
-        ours = _hit_amounts(log, source="1303")
+        ours = _cast_hits(eng, log, "1303", "130301")
         theirs = run_optimizer(optimizer_driver, _opt_ruanmei("basic", be=1.6))
 
         assert ours == pytest.approx([_rm(1.0)], rel=REL_TOL), (
@@ -1119,16 +1042,14 @@ class TestSparkleCrosscheck:
         assert math.isclose(eff["atk"], SK_ATK_W * 1.45, rel_tol=1e-9), (
             "夜幕 atk_pct 0.45 开战光环（759.67）")
         log.clear()
-        _cast(eng, "1306", "1130601")
-        ours = _hit_amounts(log, source="1306")
+        ours = _cast_hits(eng, log, "1306", "1130601")
         theirs = run_optimizer(optimizer_driver, _opt_sparkle("basic"))
 
         hand = _sk(1.0)
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方普攻 vs 手算"
         assert theirs["stats"]["atk"] == pytest.approx(SK_ATK_W * 1.45, rel=REL_TOL), (
             "对方 ATK_P 0.45 面板回显")
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL), "对方 vs 手算"
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours, theirs, hand, msg=('对方 vs 手算', '双方互对'))
         assert math.isclose(st.current_energy, 30.0), "普攻 20+星历 10"
 
     def test_skill_self_cd_respen_chain(self, optimizer_driver):
@@ -1144,8 +1065,7 @@ class TestSparkleCrosscheck:
         assert math.isclose(eff["crit_dmg"], SK_CD + (0.24 * SK_CD + 0.45), rel_tol=1e-9), (
             "梦游鱼 CD 0.74+0.6276=1.3676")
         assert math.isclose(eff["res_pen"], 0.10, rel_tol=1e-9), "夜幕抗穿 0.10"
-        _cast(eng, "1306", "1130601")
-        ours = _hit_amounts(log, source="1306")
+        ours = _cast_hits(eng, log, "1306", "1130601")
         theirs = run_optimizer(optimizer_driver, _opt_sparkle(
             "basic", cond={"skillBuffs": True, "talentStacks": 1}))
 
@@ -1158,8 +1078,7 @@ class TestSparkleCrosscheck:
             "对方 CD 面板回显 1.3676（base 0.45 不可转换+conversion 0.24×0.74）")
         assert theirs["stats"]["res_pen"] == pytest.approx(0.10, rel=REL_TOL), (
             "对方 RES_PEN 0.10 面板回显")
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL), "对方 vs 手算"
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours, theirs, hand, msg=('对方 vs 手算', '双方互对'))
         assert math.isclose(st.current_energy, 30.0 + 1.0 + 30.0), (
             "战技 30+星历②SP 消费回 1+普攻 20+星历① 10=61")
 
@@ -1177,8 +1096,7 @@ class TestSparkleCrosscheck:
             _cast(eng, "1306", "1130602", target="1306")
         assert st.modifiers["SPK_FIGMENT"].stacks == 3, "幻景 3 层（耗 3 点）"
         assert "SPK_VULN" in eng.state.actors["e1"].modifiers, "易伤挂敌方"
-        _cast(eng, "1306", "1130601")
-        ours = _hit_amounts(log, source="1306")
+        ours = _cast_hits(eng, log, "1306", "1130601")
         theirs = run_optimizer(optimizer_driver, _opt_sparkle(
             "basic", cond={"skillBuffs": True, "cipherBuff": True, "talentStacks": 3}))
 
@@ -1187,8 +1105,7 @@ class TestSparkleCrosscheck:
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方谜诡易伤普攻 vs 手算"
         assert theirs["hits"][0]["breakdown"]["vulnMulti"] == pytest.approx(
             1.30, rel=REL_TOL), "对方承伤区回显 1.30"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL), "对方 vs 手算"
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours, theirs, hand, msg=('对方 vs 手算', '双方互对'))
         assert math.isclose(eng.state.skill_points, 5.0), "3+6→钳 7（溢出 2）-3+1=5"
         assert st.resources["sp_overflow"] == 2.0, "溢出 2 入池"
 
@@ -1242,14 +1159,12 @@ class TestFireflyCrosscheck:
         三方全等."""
         eng, log = _make_logged(_solo_compiled("1310", enemies=_dummy("e1", "fire")))
         log.clear()
-        _cast(eng, "1310", "1131001")
-        ours = _hit_amounts(log, source="1310")
+        ours = _cast_hits(eng, log, "1310", "1131001")
         theirs = run_optimizer(optimizer_driver, _opt_firefly("basic"))
 
         hand = _ff(1.0)
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方普攻 vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL), "对方 vs 手算"
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours, theirs, hand, msg=('对方 vs 手算', '双方互对'))
         bd = theirs["hits"][0]["breakdown"]
         for k, v in (("defMulti", 0.5), ("resMulti", 1.0), ("baseUniversalMulti", 0.9),
                      ("critMulti", FF_CZ), ("dmgBoostMulti", 1.0)):
@@ -1262,8 +1177,7 @@ class TestFireflyCrosscheck:
         log.clear()
         _enter_combustion(eng)
         log.clear()
-        _cast(eng, "1310", "1131008")
-        ours = _hit_amounts(log, source="1310")
+        ours = _cast_hits(eng, log, "1310", "1131008")
         theirs = run_optimizer(optimizer_driver, _opt_firefly(
             "basic", cond={"enhancedStateActive": True}))
 
@@ -1273,8 +1187,7 @@ class TestFireflyCrosscheck:
             "对方燃烧 spd 109+60=169 面板回显")
         assert theirs["stats"]["be"] == pytest.approx(FF_BE_COMB, rel=REL_TOL), (
             "对方 α BE 0.623 面板回显")
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL), "对方 vs 手算"
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours, theirs, hand, msg=('对方 vs 手算', '双方互对'))
 
     def test_enhanced_skill_be_conversion_b_ff2(self, optimizer_driver):
         """B-FF②：强化战技（燃烧内）——我方 主 2.0+BE 转换段 0.2×0.623=0.1246 双段
@@ -1283,8 +1196,7 @@ class TestFireflyCrosscheck:
         eng, log = _make_logged(_solo_compiled("1310", enemies=_dummy("e1", "physical")))
         _enter_combustion(eng)
         log.clear()
-        _cast(eng, "1310", "1131009")
-        ours = _hit_amounts(log, source="1310")
+        ours = _cast_hits(eng, log, "1310", "1131009")
         theirs = run_optimizer(optimizer_driver, _opt_firefly(
             "skill", cond={"enhancedStateActive": True}))
 

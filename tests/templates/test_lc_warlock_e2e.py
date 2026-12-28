@@ -7,8 +7,9 @@ from __future__ import annotations
 import math
 
 from hsr_nous.sim.state import Modifier
-from tests._kit import (action, cast, dummy, emit, fire_ult, make_engine, mods, stage, stats,
+from tests._kit import (Z, action, cast, dummy, emit, fire_ult, make_engine, mods, stage, stats,
                         team, wearer)
+from tests._lc_white import white
 
 def basic(aid="t_basic", **kw):
     """本族普攻行动（默认火属性，kw 覆盖字段）。"""
@@ -34,7 +35,6 @@ def member(lc_id, *, sup=1, path="nihility", spd=100, actions=None, aid="w",
 
 
 # ---------------------------------------------------------------------------
-from tests._lc_white import white
 # 白值三围：官方值锚
 # ---------------------------------------------------------------------------
 
@@ -162,40 +162,28 @@ class TestLC21029:
         """S1：普攻 1.0 + 附加 0.48（附加伤害=装备者火属性，假人全弱点抗性 1.0）."""
         atk = 1000 + white("21029")[1]     # 1490.8（生成器值）
         eng = make_engine(team(member("21029", sup=1)))
-        e1 = eng.state.actors["e1"]
-        hp1 = e1.current_hp
-        cast(eng, "w", "w_basic")
-        z = 0.5 * 0.9 * (1 + 0.05 * 0.5)
-        assert math.isclose(hp1 - e1.current_hp, atk * 1.48 * z, rel_tol=1e-9)
+        dmg = cast(eng, "w", "w_basic")
+        assert math.isclose(dmg, atk * 1.48 * Z, rel_tol=1e-9)
 
     def test_additional_dmg_s5(self):
         atk = 1000 + white("21029")[1]
         eng = make_engine(team(member("21029", sup=5)))
-        e1 = eng.state.actors["e1"]
-        hp1 = e1.current_hp
-        cast(eng, "w", "w_basic")
-        z = 0.5 * 0.9 * (1 + 0.05 * 0.5)
-        assert math.isclose(hp1 - e1.current_hp, atk * 1.96 * z, rel_tol=1e-9)
+        dmg = cast(eng, "w", "w_basic")
+        assert math.isclose(dmg, atk * 1.96 * Z, rel_tol=1e-9)
 
     def test_ultimate_not_triggered(self):
         """官方限定普攻/战技——终结技后无附加段."""
         atk = 1000 + white("21029")[1]
         eng = make_engine(team(member("21029", sup=1,
                                       actions=[basic("w_basic"), ult("w_ult")])))
-        e1 = eng.state.actors["e1"]
-        hp1 = e1.current_hp
-        fire_ult(eng, "w", "w_ult")
-        z = 0.5 * 0.9 * (1 + 0.05 * 0.5)
-        assert math.isclose(hp1 - e1.current_hp, 2.0 * atk * z, rel_tol=1e-9)
+        dmg = fire_ult(eng, "w", "w_ult")
+        assert math.isclose(dmg, 2.0 * atk * Z, rel_tol=1e-9)
 
     def test_path_mismatch_no_effect(self):
         atk = 1000 + white("21029")[1]
         eng = make_engine(team(member("21029", path="destruction")))
-        e1 = eng.state.actors["e1"]
-        hp1 = e1.current_hp
-        cast(eng, "w", "w_basic")
-        z = 0.5 * 0.9 * (1 + 0.05 * 0.5)
-        assert math.isclose(hp1 - e1.current_hp, atk * z, rel_tol=1e-9), "无附加段"
+        dmg = cast(eng, "w", "w_basic")
+        assert math.isclose(dmg, atk * Z, rel_tol=1e-9), "无附加段"
 
 
 # ---------------------------------------------------------------------------
@@ -287,37 +275,32 @@ class TestLC21061:
     def test_all_dmg_and_vulnerability_s1(self):
         """S1：all_dmg +16% 常驻；攻击后目标易伤 +10%（100% 基础概率恒挂）."""
         atk = 1000 + white("21061")[1]     # 1490.8（生成器值）
-        z = 0.5 * 0.9 * (1 + 0.05 * 0.5)
         eng = make_engine(team(member("21061", sup=1)))
         e1 = eng.state.actors["e1"]
         hp1 = e1.current_hp
         cast(eng, "w", "w_basic")
-        assert math.isclose(hp1 - e1.current_hp, atk * z * 1.16, rel_tol=1e-9), (
+        assert math.isclose(hp1 - e1.current_hp, atk * Z * 1.16, rel_tol=1e-9), (
             "首发：增伤区 1.16、目标尚无缝伤")
         assert "LC_21061_VULNERABILITY" in e1.modifiers
         hp1 = e1.current_hp
         cast(eng, "w", "w_basic")
-        assert math.isclose(hp1 - e1.current_hp, atk * z * 1.16 * 1.1, rel_tol=1e-9), (
+        assert math.isclose(hp1 - e1.current_hp, atk * Z * 1.16 * 1.1, rel_tol=1e-9), (
             "次发：易伤区 1.1 同吃")
 
     def test_vulnerability_s5(self):
         atk = 1000 + white("21061")[1]
-        z = 0.5 * 0.9 * (1 + 0.05 * 0.5)
         eng = make_engine(team(member("21061", sup=5)))
-        e1 = eng.state.actors["e1"]
         cast(eng, "w", "w_basic")
-        hp1 = e1.current_hp
-        cast(eng, "w", "w_basic")
-        assert math.isclose(hp1 - e1.current_hp, atk * z * 1.32 * 1.16, rel_tol=1e-9)
+        dmg = cast(eng, "w", "w_basic")
+        assert math.isclose(dmg, atk * Z * 1.32 * 1.16, rel_tol=1e-9)
 
     def test_path_mismatch_no_effect(self):
         atk = 1000 + white("21061")[1]
-        z = 0.5 * 0.9 * (1 + 0.05 * 0.5)
         eng = make_engine(team(member("21061", path="abundance")))
         e1 = eng.state.actors["e1"]
         hp1 = e1.current_hp
         cast(eng, "w", "w_basic")
-        assert math.isclose(hp1 - e1.current_hp, atk * z, rel_tol=1e-9)
+        assert math.isclose(hp1 - e1.current_hp, atk * Z, rel_tol=1e-9)
         assert "LC_21061_VULNERABILITY" not in e1.modifiers
 
 
@@ -369,62 +352,46 @@ class TestLC23004:
     def test_skill_window_buff_s1(self):
         """S1：战技伤害前挂 atk +24%（on_become_target）→ 结算后摘（on_action）."""
         atk_lc = white("23004")[1]         # 539.88（生成器值）
-        z = 0.5 * 0.9 * (1 + 0.05 * 0.5)
         eng = make_engine(team(member("23004", sup=1, actions=[skill("w_skill")])))
-        e1 = eng.state.actors["e1"]
-        hp1 = e1.current_hp
-        cast(eng, "w", "w_skill")
-        assert math.isclose(hp1 - e1.current_hp, (1000 + atk_lc) * 1.24 * z, rel_tol=1e-9), (
+        dmg = cast(eng, "w", "w_skill")
+        assert math.isclose(dmg, (1000 + atk_lc) * 1.24 * Z, rel_tol=1e-9), (
             "战技本发吃增益——伤害前挂实证")
         assert "LC_23004_SKILL_BUFF" not in mods(eng, "w"), "结算后摘除"
         assert math.isclose(stats(eng, "w")["atk"], 1000 + atk_lc, rel_tol=1e-9)
 
     def test_skill_window_buff_s5(self):
         atk_lc = white("23004")[1]
-        z = 0.5 * 0.9 * (1 + 0.05 * 0.5)
         eng = make_engine(team(member("23004", sup=5, actions=[skill("w_skill")])))
-        e1 = eng.state.actors["e1"]
-        hp1 = e1.current_hp
-        cast(eng, "w", "w_skill")
-        assert math.isclose(hp1 - e1.current_hp, (1000 + atk_lc) * 1.4 * z, rel_tol=1e-9)
+        dmg = cast(eng, "w", "w_skill")
+        assert math.isclose(dmg, (1000 + atk_lc) * 1.4 * Z, rel_tol=1e-9)
 
     def test_basic_no_buff(self):
         """普攻非战技——不挂增益."""
         atk_lc = white("23004")[1]
-        z = 0.5 * 0.9 * (1 + 0.05 * 0.5)
         eng = make_engine(team(member("23004", sup=1)))
-        e1 = eng.state.actors["e1"]
-        hp1 = e1.current_hp
-        cast(eng, "w", "w_basic")
-        assert math.isclose(hp1 - e1.current_hp, (1000 + atk_lc) * z, rel_tol=1e-9)
+        dmg = cast(eng, "w", "w_basic")
+        assert math.isclose(dmg, (1000 + atk_lc) * Z, rel_tol=1e-9)
 
     def test_path_mismatch_no_effect(self):
         atk_lc = white("23004")[1]
-        z = 0.5 * 0.9 * (1 + 0.05 * 0.5)
         eng = make_engine(team(member("23004", path="hunt", actions=[skill("w_skill")])))
-        e1 = eng.state.actors["e1"]
-        hp1 = e1.current_hp
-        cast(eng, "w", "w_skill")
-        assert math.isclose(hp1 - e1.current_hp, (1000 + atk_lc) * z, rel_tol=1e-9)
+        dmg = cast(eng, "w", "w_skill")
+        assert math.isclose(dmg, (1000 + atk_lc) * Z, rel_tol=1e-9)
         assert "LC_23004_SKILL_BUFF" not in mods(eng, "w")
 
     def test_debuff_target_dmg_s1(self):
         """对负面目标增伤：S1 目标持 debuff → all_dmg +24%
         （has_debuff 命中域；面板恒 0——命中域两侧：净目标不吃）."""
         atk_lc = white("23004")[1]
-        z = 0.5 * 0.9 * (1 + 0.05 * 0.5)
         eng = make_engine(team(member("23004", sup=1,
                                       actions=[basic("w_basic"), mark_skill()])))
         assert math.isclose(stats(eng, "w")["dmg_bonus"].get("all", 0.0), 0.0, abs_tol=1e-12)
-        e1 = eng.state.actors["e1"]
-        hp1 = e1.current_hp
-        cast(eng, "w", "w_basic")
-        assert math.isclose(hp1 - e1.current_hp, (1000 + atk_lc) * z, rel_tol=1e-9), \
+        dmg = cast(eng, "w", "w_basic")
+        assert math.isclose(dmg, (1000 + atk_lc) * Z, rel_tol=1e-9), \
             "目标尚净不吃增伤"
         cast(eng, "w", "w_mark")           # 挂 TEST_MARK（中性 debuff）
-        hp1 = e1.current_hp
-        cast(eng, "w", "w_basic")
-        assert math.isclose(hp1 - e1.current_hp, (1000 + atk_lc) * z * 1.24, rel_tol=1e-9)
+        dmg = cast(eng, "w", "w_basic")
+        assert math.isclose(dmg, (1000 + atk_lc) * Z * 1.24, rel_tol=1e-9)
 
 
 # ---------------------------------------------------------------------------
@@ -439,14 +406,13 @@ class TestLC23007:
     def test_aether_code_and_vuln_s1(self):
         """S1：普攻后随机 1 个未持有受击目标挂【以太编码】→ 次击吃易伤 +12%."""
         atk = 1000 + white("23007")[1]     # 1539.88（生成器值）
-        z = 0.5 * 0.9 * (1 + 0.05 * 0.5)
         eng = make_engine(team(member("23007", sup=1)))
         e1 = eng.state.actors["e1"]
         cast(eng, "w", "w_basic")
         assert "LC_23007_AETHER_CODE" in e1.modifiers
         hp1 = e1.current_hp
         cast(eng, "w", "w_basic")
-        assert math.isclose(hp1 - e1.current_hp, atk * z * 1.12, rel_tol=1e-9)
+        assert math.isclose(hp1 - e1.current_hp, atk * Z * 1.12, rel_tol=1e-9)
 
     def test_aether_code_count_per_action(self):
         """每次施放攻击挂 1 个（计数严格）：双假人 AoE 战技 → 全场恰 1 码；再放 → 第 2 个."""
@@ -462,13 +428,10 @@ class TestLC23007:
 
     def test_aether_code_vuln_s5(self):
         atk = 1000 + white("23007")[1]
-        z = 0.5 * 0.9 * (1 + 0.05 * 0.5)
         eng = make_engine(team(member("23007", sup=5)))
-        e1 = eng.state.actors["e1"]
         cast(eng, "w", "w_basic")
-        hp1 = e1.current_hp
-        cast(eng, "w", "w_basic")
-        assert math.isclose(hp1 - e1.current_hp, atk * z * 1.2, rel_tol=1e-9)
+        dmg = cast(eng, "w", "w_basic")
+        assert math.isclose(dmg, atk * Z * 1.2, rel_tol=1e-9)
 
     def test_path_mismatch_no_effect(self):
         eng = make_engine(team(member("23007", path="destruction")))
@@ -587,11 +550,8 @@ class TestLC23022:
         eng._apply_modifier(w, Modifier(
             modifier_id="LC_23022_PROPHET", name="先知", modifier_type="buff",
             duration=0, stacks=2))
-        e1 = eng.state.actors["e1"]
-        hp1 = e1.current_hp
-        cast(eng, "w", "w_basic")
-        z = 0.5 * 0.9 * (1 + 0.05 * 0.5)
-        assert math.isclose(hp1 - e1.current_hp, atk * z, rel_tol=1e-9)
+        dmg = cast(eng, "w", "w_basic")
+        assert math.isclose(dmg, atk * Z, rel_tol=1e-9)
 
 
 # ---------------------------------------------------------------------------
@@ -623,30 +583,25 @@ class TestLC23024:
         z = 0.5 * 0.9 * (1 + 0.05 * 0.86)
         eng = make_engine(team(member("23024", sup=1,
                                       actions=[basic("w_basic"), ult("w_ult")])))
-        e1 = eng.state.actors["e1"]
         cast(eng, "w", "w_basic")   # 先挂泡影
-        hp1 = e1.current_hp
-        fire_ult(eng, "w", "w_ult")
-        assert math.isclose(hp1 - e1.current_hp, 2.0 * atk * z * 1.48, rel_tol=1e-9)
+        dmg = fire_ult(eng, "w", "w_ult")
+        assert math.isclose(dmg, 2.0 * atk * z * 1.48, rel_tol=1e-9)
 
     def test_mirage_boost_s5(self):
         atk = 1000 + white("23024")[1]
         z = 0.5 * 0.9 * (1 + 0.05 * (0.5 + 0.6))
         eng = make_engine(team(member("23024", sup=5)))
-        e1 = eng.state.actors["e1"]
         cast(eng, "w", "w_basic")
-        hp1 = e1.current_hp
-        cast(eng, "w", "w_basic")
-        assert math.isclose(hp1 - e1.current_hp, atk * z * 1.4, rel_tol=1e-9)
+        dmg = cast(eng, "w", "w_basic")
+        assert math.isclose(dmg, atk * z * 1.4, rel_tol=1e-9)
 
     def test_path_mismatch_no_effect(self):
         atk = 1000 + white("23024")[1]
-        z = 0.5 * 0.9 * (1 + 0.05 * 0.5)
         eng = make_engine(team(member("23024", path="hunt")))
         e1 = eng.state.actors["e1"]
         hp1 = e1.current_hp
         cast(eng, "w", "w_basic")
-        assert math.isclose(hp1 - e1.current_hp, atk * z, rel_tol=1e-9)
+        assert math.isclose(hp1 - e1.current_hp, atk * Z, rel_tol=1e-9)
         assert "LC_23024_MIRAGE_FIZZLE" not in e1.modifiers
         assert math.isclose(stats(eng, "w")["crit_dmg"], 0.5, rel_tol=1e-9)
 
@@ -658,7 +613,6 @@ class TestLC23029:
     def test_ehr_and_unarmored_s1(self):
         """S1：EHR +60%；60% 基础概率（expected 恒触发）→ 卸甲易伤 +10%."""
         atk = 1000 + white("23029")[1]     # 1539.88（生成器值）
-        z = 0.5 * 0.9 * (1 + 0.05 * 0.5)
         eng = make_engine(team(member("23029", sup=1)))
         assert math.isclose(stats(eng, "w")["effect_hit"], 0.6, rel_tol=1e-9)
         e1 = eng.state.actors["e1"]
@@ -666,17 +620,14 @@ class TestLC23029:
         assert "LC_23029_UNARMORED" in e1.modifiers
         hp1 = e1.current_hp
         cast(eng, "w", "w_basic")
-        assert math.isclose(hp1 - e1.current_hp, atk * z * 1.1, rel_tol=1e-9)
+        assert math.isclose(hp1 - e1.current_hp, atk * Z * 1.1, rel_tol=1e-9)
 
     def test_unarmored_s5(self):
         atk = 1000 + white("23029")[1]
-        z = 0.5 * 0.9 * (1 + 0.05 * 0.5)
         eng = make_engine(team(member("23029", sup=5)))
-        e1 = eng.state.actors["e1"]
         cast(eng, "w", "w_basic")
-        hp1 = e1.current_hp
-        cast(eng, "w", "w_basic")
-        assert math.isclose(hp1 - e1.current_hp, atk * z * 1.18, rel_tol=1e-9)
+        dmg = cast(eng, "w", "w_basic")
+        assert math.isclose(dmg, atk * Z * 1.18, rel_tol=1e-9)
 
     def test_path_mismatch_no_effect(self):
         eng = make_engine(team(member("23029", path="erudition")))
@@ -970,18 +921,14 @@ class TestLC20011:
         assert "TEST_SLOW" in e1.modifiers
         hp1 = e1.current_hp
         cast(eng, "w", "w_basic")
-        z = 0.5 * 0.9 * (1 + 0.05 * 0.5)
-        assert math.isclose(hp1 - e1.current_hp, atk * z * 1.24, rel_tol=1e-9)
+        assert math.isclose(hp1 - e1.current_hp, atk * Z * 1.24, rel_tol=1e-9)
 
     def test_clean_target_not_boosted(self):
         """目标无减速 → 不生效（命中域另一侧，裸伤）."""
         atk = 1000 + white("20011")[1]
         eng = make_engine(team(member("20011", sup=1)))
-        e1 = eng.state.actors["e1"]
-        hp1 = e1.current_hp
-        cast(eng, "w", "w_basic")
-        z = 0.5 * 0.9 * (1 + 0.05 * 0.5)
-        assert math.isclose(hp1 - e1.current_hp, atk * z, rel_tol=1e-9)
+        dmg = cast(eng, "w", "w_basic")
+        assert math.isclose(dmg, atk * Z, rel_tol=1e-9)
 
     def test_path_mismatch_no_effect(self):
         eng = make_engine(team(member("20011", path="hunt")))
@@ -997,48 +944,36 @@ class TestLC20018:
         atk = 1000 + white("20018")[1]
         eng = make_engine(team(member("20018", sup=1,
                                       actions=[basic("w_basic"), skill("w_skill")])))
-        e1 = eng.state.actors["e1"]
         cast(eng, "w", "w_skill")
         assert "LC_20018_SKILL_LATCH" in mods(eng, "w"), "战技后闩在"
-        hp1 = e1.current_hp
-        cast(eng, "w", "w_basic")
-        z = 0.5 * 0.9 * (1 + 0.05 * 0.5)
-        assert math.isclose(hp1 - e1.current_hp, atk * 1.6 * z, rel_tol=1e-9)
+        dmg = cast(eng, "w", "w_basic")
+        assert math.isclose(dmg, atk * 1.6 * Z, rel_tol=1e-9)
         assert "LC_20018_SKILL_LATCH" not in mods(eng, "w"), "首段消费闩"
 
     def test_no_latch_no_additional(self):
         """未施放战技：普攻无附加段."""
         atk = 1000 + white("20018")[1]
         eng = make_engine(team(member("20018", sup=1)))
-        e1 = eng.state.actors["e1"]
-        hp1 = e1.current_hp
-        cast(eng, "w", "w_basic")
-        z = 0.5 * 0.9 * (1 + 0.05 * 0.5)
-        assert math.isclose(hp1 - e1.current_hp, atk * z, rel_tol=1e-9)
+        dmg = cast(eng, "w", "w_basic")
+        assert math.isclose(dmg, atk * Z, rel_tol=1e-9)
 
     def test_additional_s5(self):
         """S5（#1=1.2）：普攻 1.0 + 附加 1.2."""
         atk = 1000 + white("20018")[1]
         eng = make_engine(team(member("20018", sup=5,
                                       actions=[basic("w_basic"), skill("w_skill")])))
-        e1 = eng.state.actors["e1"]
         cast(eng, "w", "w_skill")
-        hp1 = e1.current_hp
-        cast(eng, "w", "w_basic")
-        z = 0.5 * 0.9 * (1 + 0.05 * 0.5)
-        assert math.isclose(hp1 - e1.current_hp, atk * 2.2 * z, rel_tol=1e-9)
+        dmg = cast(eng, "w", "w_basic")
+        assert math.isclose(dmg, atk * 2.2 * Z, rel_tol=1e-9)
 
     def test_path_mismatch_no_effect(self):
         atk = 1000 + white("20018")[1]
         eng = make_engine(team(member("20018", path="destruction",
                                       actions=[basic("w_basic"), skill("w_skill")])))
-        e1 = eng.state.actors["e1"]
         cast(eng, "w", "w_skill")
         assert "LC_20018_SKILL_LATCH" not in mods(eng, "w")
-        hp1 = e1.current_hp
-        cast(eng, "w", "w_basic")
-        z = 0.5 * 0.9 * (1 + 0.05 * 0.5)
-        assert math.isclose(hp1 - e1.current_hp, atk * z, rel_tol=1e-9)
+        dmg = cast(eng, "w", "w_basic")
+        assert math.isclose(dmg, atk * Z, rel_tol=1e-9)
 
 
 # ---------------------------------------------------------------------------
@@ -1083,39 +1018,28 @@ class TestLC21022:
         atk = 1000 + white("21022")[1]     # 1476.28（生成器值）
         eng = make_engine(team(member("21022", sup=1)))
         self._dot(eng, "thunder", "触电")
-        e1 = eng.state.actors["e1"]
-        hp1 = e1.current_hp
-        cast(eng, "w", "w_basic")
-        z = 0.5 * 0.9 * (1 + 0.05 * 0.5)
-        assert math.isclose(hp1 - e1.current_hp, atk * z * 1.16, rel_tol=1e-9), "触电目标 +16%"
+        dmg = cast(eng, "w", "w_basic")
+        assert math.isclose(dmg, atk * Z * 1.16, rel_tol=1e-9), "触电目标 +16%"
 
     def test_wind_shear_target_dmg_boost(self):
         """风化目标同触发（dot_kind 双值析取另一支）."""
         atk = 1000 + white("21022")[1]
         eng = make_engine(team(member("21022", sup=1)))
         self._dot(eng, "wind", "风化")
-        e1 = eng.state.actors["e1"]
-        hp1 = e1.current_hp
-        cast(eng, "w", "w_basic")
-        z = 0.5 * 0.9 * (1 + 0.05 * 0.5)
-        assert math.isclose(hp1 - e1.current_hp, atk * z * 1.16, rel_tol=1e-9), "风化目标 +16%"
+        dmg = cast(eng, "w", "w_basic")
+        assert math.isclose(dmg, atk * Z * 1.16, rel_tol=1e-9), "风化目标 +16%"
 
     def test_dot_kind_set_counterexamples(self):
         """反例：无 dot / 灼烧·裂伤（集合外两类）→ 不增伤（dot_kind 精确集合口径）."""
         atk = 1000 + white("21022")[1]
-        z = 0.5 * 0.9 * (1 + 0.05 * 0.5)
         eng = make_engine(team(member("21022", sup=1)))
-        e1 = eng.state.actors["e1"]
-        hp1 = e1.current_hp
-        cast(eng, "w", "w_basic")
-        assert math.isclose(hp1 - e1.current_hp, atk * z, rel_tol=1e-9), "无 dot 不增伤"
+        dmg = cast(eng, "w", "w_basic")
+        assert math.isclose(dmg, atk * Z, rel_tol=1e-9), "无 dot 不增伤"
         for elem, name in (("fire", "灼烧"), ("physical", "裂伤")):
             eng2 = make_engine(team(member("21022", sup=1)))
             self._dot(eng2, elem, name)
-            e2 = eng2.state.actors["e1"]
-            hp2 = e2.current_hp
-            cast(eng2, "w", "w_basic")
-            assert math.isclose(hp2 - e2.current_hp, atk * z, rel_tol=1e-9), (
+            dmg2 = cast(eng2, "w", "w_basic")
+            assert math.isclose(dmg2, atk * Z, rel_tol=1e-9), (
                 f"{name}不在触电/风化集合 → 不增伤")
 
     def test_dot_tick_also_boosted(self):
@@ -1158,7 +1082,7 @@ class TestLC23006:
         assert e1.modifiers["LC_23006_ERODE"].duration == 1, "#5 恒 1 回合"
         hp1 = e1.current_hp
         emit(eng, "on_turn_start", actor="e1")
-        z = 0.5 * 0.9 * (1 + 0.05 * 0.5) * 1.24     # 防御×未击破×期望暴击×(1+all_dmg S1)
+        z = Z * 1.24     # 防御×未击破×期望暴击×(1+all_dmg S1)
         assert math.isclose(hp1 - e1.current_hp, atk * 0.6 * z, rel_tol=1e-9)
 
     def test_erode_s5_tick(self):
@@ -1169,7 +1093,7 @@ class TestLC23006:
         e1 = eng.state.actors["e1"]
         hp1 = e1.current_hp
         emit(eng, "on_turn_start", actor="e1")
-        z = 0.5 * 0.9 * (1 + 0.05 * 0.5) * 1.40
+        z = Z * 1.40
         assert math.isclose(hp1 - e1.current_hp, atk * 1.0 * z, rel_tol=1e-9)
 
     def test_path_mismatch_no_effect(self):
@@ -1270,14 +1194,11 @@ class TestLC23047:
     def test_enthrall_vulnerability_not_on_direct(self):
         """直伤段不吃承伤层叠（'dot' 路由限定——命中域另一侧）."""
         atk = 1000 + white("23047")[1]
-        z = 0.5 * 0.9 * (1 + 0.05 * 0.5)
         eng = make_engine(team(member("23047", sup=1,
                                        actions=[mark_skill(), basic("w_basic")])))
-        e1 = eng.state.actors["e1"]
         cast(eng, "w", "w_mark")
-        hp1 = e1.current_hp
-        cast(eng, "w", "w_basic")
-        assert math.isclose(hp1 - e1.current_hp, atk * z, rel_tol=1e-9)
+        dmg = cast(eng, "w", "w_basic")
+        assert math.isclose(dmg, atk * Z, rel_tol=1e-9)
 
     def test_path_mismatch_no_effect(self):
         eng = make_engine(team(member("23047", path="hunt", actions=[debuff_skill()])))

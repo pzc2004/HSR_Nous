@@ -11,8 +11,8 @@ import httpx
 import pytest
 
 from hsr_nous.llm import (
-    DeadTask, LLMClient, LLMConfigError, LLMError, LLMUseConfig, LiveConfig, Scheduler,
-    load_dotenv, load_use_config,
+    DeadTask, LLMClient, LLMConfigError, LLMEndpointProfile, LLMError, LLMUseConfig,
+    LiveConfig, Scheduler, load_dotenv, load_use_config,
 )
 from hsr_nous.llm.client import current_key_slot
 
@@ -21,6 +21,21 @@ def _cfg(**kw) -> LLMUseConfig:
     base = dict(use="T", api_keys=("k1",), model="m", api_base="http://stub")
     base.update(kw)
     return LLMUseConfig(**base)
+
+
+@pytest.fixture
+def _no_backoff(monkeypatch):
+    """传输层重试退避置零——故障注入用例不真睡."""
+    monkeypatch.setattr("hsr_nous.llm.client.time.sleep", lambda s: None)
+
+
+def _two_slot_pool_cfg(*, a_concurrency: int = 0) -> LLMUseConfig:
+    """两槽号池配置（a/b 各一 key）——failover 用例共用."""
+    return _cfg(pool=(
+        LLMEndpointProfile(api_base="http://a.co", model="ma", api_keys=("ka",),
+                           concurrency=a_concurrency),
+        LLMEndpointProfile(api_base="http://b.co", model="mb", api_keys=("kb",)),
+    ))
 
 
 class _Resp:
@@ -164,8 +179,7 @@ class TestClient:
         assert all(value <= 1 for value in max_seen.values()), f"同 key 超帽：{max_seen}"
         assert used == {0, 1}, "两个 key 都应被用到"
 
-    def test_transport_retry_then_success(self, monkeypatch):
-        monkeypatch.setattr("hsr_nous.llm.client.time.sleep", lambda s: None)
+    def test_transport_retry_then_success(self, _no_backoff):
         calls = []
 
         def flaky(url, payload, headers):
@@ -178,8 +192,7 @@ class TestClient:
         assert client.chat([{"role": "user", "content": "x"}]) == "恢复"
         assert len(calls) == 2
 
-    def test_transport_retry_exhausted_raises(self, monkeypatch):
-        monkeypatch.setattr("hsr_nous.llm.client.time.sleep", lambda s: None)
+    def test_transport_retry_exhausted_raises(self, _no_backoff):
 
         def always_timeout(url, payload, headers):
             raise httpx.ReadTimeout("slow")
@@ -188,8 +201,7 @@ class TestClient:
         with pytest.raises(LLMError, match="传输层错误"):
             client.chat([{"role": "user", "content": "x"}])
 
-    def test_http_429_retried_then_raises(self, monkeypatch):
-        monkeypatch.setattr("hsr_nous.llm.client.time.sleep", lambda s: None)
+    def test_http_429_retried_then_raises(self, _no_backoff):
         calls = []
 
         def bad_status(url, payload, headers):
@@ -620,9 +632,8 @@ class TestPool:
         with pytest.raises(LLMConfigError, match="缺 api_base/model/api_key"):
             load_use_config("t")
 
-    def test_failover_on_quota_death(self, monkeypatch):
+    def test_failover_on_quota_death(self):
         """首槽 401 quota → 换次槽重发成功（按序两发，首槽榨干才换）。"""
-        from hsr_nous.llm import LLMEndpointProfile
         calls = []
 
         def fake_transport(url, payload, headers):
@@ -631,11 +642,7 @@ class TestPool:
                 return _Resp(status=401, text='{"error": {"message": "insufficient_quota"}}')
             return _Resp("备胎 content")
 
-        cfg = _cfg(pool=(
-            LLMEndpointProfile(api_base="http://a.co", model="ma", api_keys=("ka",)),
-            LLMEndpointProfile(api_base="http://b.co", model="mb", api_keys=("kb",)),
-        ))
-        c = LLMClient(config=cfg, transport=fake_transport)
+        c = LLMClient(config=_two_slot_pool_cfg(), transport=fake_transport)
         assert c.chat([{"role": "user", "content": "hi"}]) == "备胎 content"
         assert [u for u, _ in calls] == [
             "http://a.co/chat/completions", "http://b.co/chat/completions"]
@@ -646,10 +653,8 @@ class TestPool:
         assert c.chat([{"role": "user", "content": "hi2"}]) == "备胎 content"
         assert [u for u, _ in calls] == ["http://b.co/chat/completions"], "死槽标记出池不再分配"
 
-    def test_failover_on_transport_death(self, monkeypatch):
+    def test_failover_on_transport_death(self, _no_backoff):
         """首槽连接拒绝（传输死——端点消失族）→ 判死出池，落次槽重发成功."""
-        from hsr_nous.llm import LLMEndpointProfile
-        monkeypatch.setattr("hsr_nous.llm.client.time.sleep", lambda s: None)
         calls = []
 
         def fake_transport(url, payload, headers):
@@ -658,11 +663,7 @@ class TestPool:
                 raise httpx.ConnectError("connection refused")
             return _Resp("备胎 content")
 
-        cfg = _cfg(pool=(
-            LLMEndpointProfile(api_base="http://a.co", model="ma", api_keys=("ka",)),
-            LLMEndpointProfile(api_base="http://b.co", model="mb", api_keys=("kb",)),
-        ))
-        c = LLMClient(config=cfg, transport=fake_transport)
+        c = LLMClient(config=_two_slot_pool_cfg(), transport=fake_transport)
         assert c.chat([{"role": "user", "content": "hi"}]) == "备胎 content"
         assert calls == ["http://a.co/chat/completions"] * 5 + ["http://b.co/chat/completions"], \
             "首槽重试 4 次耗尽后判死,落次槽"
@@ -670,10 +671,8 @@ class TestPool:
         assert c.chat([{"role": "user", "content": "hi2"}]) == "备胎 content"
         assert calls == ["http://b.co/chat/completions"], "传输死槽标记出池不再分配"
 
-    def test_failover_fast_on_connection_refused(self, monkeypatch):
+    def test_failover_fast_on_connection_refused(self, _no_backoff):
         """连接被拒（空号=端点确定死）走快通道——一次快确认即判死落槽，不吃退避税."""
-        from hsr_nous.llm import LLMEndpointProfile
-        monkeypatch.setattr("hsr_nous.llm.client.time.sleep", lambda s: None)
         calls = []
 
         def fake_transport(url, payload, headers):
@@ -685,19 +684,13 @@ class TestPool:
                     raise httpx.ConnectError("connect error") from e
             return _Resp("备胎 content")
 
-        cfg = _cfg(pool=(
-            LLMEndpointProfile(api_base="http://a.co", model="ma", api_keys=("ka",)),
-            LLMEndpointProfile(api_base="http://b.co", model="mb", api_keys=("kb",)),
-        ))
-        c = LLMClient(config=cfg, transport=fake_transport)
+        c = LLMClient(config=_two_slot_pool_cfg(), transport=fake_transport)
         assert c.chat([{"role": "user", "content": "hi"}]) == "备胎 content"
         assert calls == ["http://a.co/chat/completions"] * 2 + ["http://b.co/chat/completions"], \
             "连接被拒只吃一次快确认(首试+快确认),不吃完整退避表"
 
-    def test_failover_on_5xx_exhausted(self, monkeypatch):
+    def test_failover_on_5xx_exhausted(self, _no_backoff):
         """首槽 503 持续(重试耗尽)→ 判死出池落次槽."""
-        from hsr_nous.llm import LLMEndpointProfile
-        monkeypatch.setattr("hsr_nous.llm.client.time.sleep", lambda s: None)
         calls = []
 
         def fake_transport(url, payload, headers):
@@ -706,57 +699,37 @@ class TestPool:
                 return _Resp(status=503, text="upstream boom")
             return _Resp("备胎 content")
 
-        cfg = _cfg(pool=(
-            LLMEndpointProfile(api_base="http://a.co", model="ma", api_keys=("ka",)),
-            LLMEndpointProfile(api_base="http://b.co", model="mb", api_keys=("kb",)),
-        ))
-        c = LLMClient(config=cfg, transport=fake_transport)
+        c = LLMClient(config=_two_slot_pool_cfg(), transport=fake_transport)
         assert c.chat([{"role": "user", "content": "hi"}]) == "备胎 content"
         assert calls == ["http://a.co/chat/completions"] * 5 + ["http://b.co/chat/completions"]
 
-    def test_all_slots_transport_dead_raises(self, monkeypatch):
+    def test_all_slots_transport_dead_raises(self, _no_backoff):
         """两槽都连不上 → 各自重试耗尽判死,最终报活槽全灭."""
-        from hsr_nous.llm import LLMEndpointProfile
-        monkeypatch.setattr("hsr_nous.llm.client.time.sleep", lambda s: None)
 
         def fake_transport(url, payload, headers):
             raise httpx.ConnectError("connection refused")
 
-        cfg = _cfg(pool=(
-            LLMEndpointProfile(api_base="http://a.co", model="ma", api_keys=("ka",)),
-            LLMEndpointProfile(api_base="http://b.co", model="mb", api_keys=("kb",)),
-        ))
-        c = LLMClient(config=cfg, transport=fake_transport)
+        c = LLMClient(config=_two_slot_pool_cfg(), transport=fake_transport)
         with pytest.raises(LLMError, match="活槽全灭"):
             c.chat([{"role": "user", "content": "hi"}])
 
-    def test_no_failover_on_deterministic_error(self, monkeypatch):
+    def test_no_failover_on_deterministic_error(self):
         """400/空 content 等确定性错误不换槽（错误与端点无关——重发同错）。"""
-        from hsr_nous.llm import LLMEndpointProfile
         calls = []
 
         def fake_transport(url, payload, headers):
             calls.append(url)
             return _Resp(status=400, text='{"error": {"message": "bad request"}}')
 
-        cfg = _cfg(pool=(
-            LLMEndpointProfile(api_base="http://a.co", model="ma", api_keys=("ka",)),
-            LLMEndpointProfile(api_base="http://b.co", model="mb", api_keys=("kb",)),
-        ))
-        c = LLMClient(config=cfg, transport=fake_transport)
+        c = LLMClient(config=_two_slot_pool_cfg(), transport=fake_transport)
         with pytest.raises(LLMError, match="HTTP 400"):
             c.chat([{"role": "user", "content": "hi"}])
         assert calls == ["http://a.co/chat/completions"], "确定性错误不重发不换槽"
 
     def test_all_slots_dead_raises(self):
         """全槽 quota 死 → 号池全槽判死报错。"""
-        from hsr_nous.llm import LLMEndpointProfile
-
-        cfg = _cfg(pool=(
-            LLMEndpointProfile(api_base="http://a.co", model="ma", api_keys=("ka",)),
-            LLMEndpointProfile(api_base="http://b.co", model="mb", api_keys=("kb",)),
-        ))
-        c = LLMClient(config=cfg, transport=lambda u, p, h: _Resp(status=402, text="balance"))
+        c = LLMClient(config=_two_slot_pool_cfg(),
+                      transport=lambda u, p, h: _Resp(status=402, text="balance"))
         with pytest.raises(LLMError, match="号池活槽全灭"):
             c.chat([{"role": "user", "content": "hi"}])
 
@@ -778,9 +751,6 @@ class TestPool:
 def test_slot_concurrency_gate():
     """按各槽并发上限分配：A 槽 cap=2（峰值不过 2），溢出调用落无帽 B 槽
     （容量分配——满不排队，直接取下一活槽）。"""
-    import threading
-
-    from hsr_nous.llm import LLMEndpointProfile
     inflight = {"a_cur": 0, "a_peak": 0}
     urls = []
 
@@ -793,12 +763,7 @@ def test_slot_concurrency_gate():
             inflight["a_cur"] -= 1
         return _Resp("ok")
 
-    cfg = _cfg(pool=(
-        LLMEndpointProfile(api_base="http://a.co", model="ma", api_keys=("ka",),
-                           concurrency=2),
-        LLMEndpointProfile(api_base="http://b.co", model="mb", api_keys=("kb",)),
-    ))
-    c = LLMClient(config=cfg, transport=slow_transport)
+    c = LLMClient(config=_two_slot_pool_cfg(a_concurrency=2), transport=slow_transport)
     ts = [threading.Thread(target=c.chat, args=([{"role": "user", "content": "x"}],))
           for _ in range(5)]
     for t in ts:

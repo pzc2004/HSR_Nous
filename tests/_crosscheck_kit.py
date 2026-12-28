@@ -78,6 +78,19 @@ def _hit_amounts(log, *, source, target="e1"):
             and e.get("target") == target]
 
 
+def _cast_hits(eng, log, owner, aid, *, target="e1"):
+    """施放行动并取该来源对 target 的命中段（_cast + _hit_amounts 两行套式）."""
+    _cast(eng, owner, aid, target=target)
+    return _hit_amounts(log, source=owner, target=target)
+
+
+def _inc_log(eng):
+    """治疗记录仪：on_hp_increase 有序事件流（amount=实回值）."""
+    log = []
+    eng.bus.subscribe("on_hp_increase", lambda et, p, ctx: log.append(dict(p)))
+    return log
+
+
 def _inject(eng, actor_id, modifier_id, stat_effects):
     """对拍注入件：把双方都已知的我方未实现项以 modifier 等价挂上（隔离其余全链——
     注入后全等 ⇒ 差值恰来自该未实现项；不注入 ⇒ 钉 divergence 倍数）."""
@@ -129,22 +142,6 @@ YG_ATK, YG_HP, YG_DEF, YG_SPD = 465.696, 1241.856, 654.885, 110
 YG_CR, YG_CD, YG_EL = 0.237, 1.1, 0.1
 
 
-def _fire_ult_elation(eng, owner, aid, *, energy=None, resource=None, target=None):
-    """钉资源开大（支援技 target 给 ally_single 选择；特殊充能族走 resource 钉）."""
-    st = eng.state.actors[owner]
-    if energy is not None:
-        st.current_energy = energy
-    if resource is not None:
-        rid, val = resource
-        st.resources[rid] = val
-    if target is not None:
-        tgt = eng.state.actors[target]
-        eng.decision.select_target = lambda actor_state, action_type, candidates, engine: (
-            tgt if tgt in candidates else (candidates[0] if candidates else None))
-    ult = next(a for a in eng.actions_by_actor[owner] if a.action_id == aid)
-    assert eng._fire_ultimate(st, ult) is True
-
-
 def _pin_banger(eng, cid, value):
     """好活当赏合并值钉值（条目清空重发——2 回合计时不在本波观察窗）."""
     st = eng.state.actors[cid]
@@ -157,6 +154,12 @@ def _pin_pool_gain(eng, cid, value):
     """笑点池钉值（_gain_resource 统发——palette 族（1501）on_resource_gain 重烘同步）."""
     st = eng.state.actors[cid]
     eng._gain_resource(st, "punchline", value - eng.state.punchline)
+
+
+def _pin_elation(eng, cid, *, pool=30.0, banger=60.0):
+    """欢愉双资源钉值：笑点池 + 好活当赏."""
+    _pin_pool_gain(eng, cid, pool)
+    _pin_banger(eng, cid, banger)
 
 
 def _pm(p: float) -> float:
@@ -358,20 +361,20 @@ def _arm_enemy(eng, aid="e1", *, element="physical"):
         damage_type=element, scaling=[{"atk": 1.0}], toughness_dmg=10)]}
 
 
-def _fire_ult_legacy_final(eng, owner, aid, *, energy=None, target=None):
-    """钉资源开大（前几波同模；ally_single 终结技经 target 钉受加持者）."""
-    st = eng.state.actors[owner]
-    if energy is not None:
-        st.current_energy = energy
-    if target is not None:
-        tgt = eng.state.actors[target]
-        eng.decision.select_target = lambda actor_state, action_type, candidates, engine: (
-            tgt if tgt in candidates else (candidates[0] if candidates else None))
-    ult = next(a for a in eng.actions_by_actor[owner] if a.action_id == aid)
-    assert eng._fire_ultimate(st, ult) is True
-
-
 REL_TOL = 1e-4
+
+
+def assert_parity(ours, theirs, hand, *, hit=0, msg=None):
+    """三方对拍断言块：对方第 hit 段 vs 手算 + 我方 vs 对方命中段（rel=REL_TOL）.
+
+    ours 可为命中段列表（取第 hit 段）或标量；msg 可给单条断言消息，或
+    (对方 vs 手算, 双方互对) 两条分别给。
+    """
+    got = ours[hit] if isinstance(ours, (list, tuple)) else ours
+    hit_damage = theirs["hits"][hit]["damage"]
+    msg_theirs, msg_ours = msg if isinstance(msg, tuple) else (msg, msg)
+    assert hit_damage == pytest.approx(hand, rel=REL_TOL), msg_theirs
+    assert got == pytest.approx(hit_damage, rel=REL_TOL), msg_ours
 
 
 def _require_optimizer_driver() -> Path:
@@ -440,14 +443,18 @@ EV_CR, EV_CD = 0.587, 0.633                      # CR 含天黑黑 35% 烘焙
 EV_HP_W = 1319.472
 
 
-def _fire_ult(eng, owner, aid, *, energy=None, resource=None):
-    """钉资源开大（特殊充能族：能量槽无意义——ult_cost_resource 门槛走资源）."""
+def _fire_ult(eng, owner, aid, *, energy=None, resource=None, target=None):
+    """钉资源开大（能量槽 / 特殊充能 resource / ally_single 终结技 target 选择器）."""
     st = eng.state.actors[owner]
     if energy is not None:
         st.current_energy = energy
     if resource is not None:
         rid, val = resource
         st.resources[rid] = val
+    if target is not None:
+        tgt = eng.state.actors[target]
+        eng.decision.select_target = lambda actor_state, action_type, candidates, engine: (
+            tgt if tgt in candidates else (candidates[0] if candidates else None))
     ult = next(a for a in eng.actions_by_actor[owner] if a.action_id == aid)
     assert eng._fire_ultimate(st, ult) is True
 
@@ -532,11 +539,11 @@ def _opt_yaoguang(action: str, *, cond: dict | None = None,
     return sc
 
 
-def _solo_build(cid, *, eidolon: int = 0):
+def _solo_build(cid, *, eidolon: int = 0, extra_members: list | None = None):
     member = {"character_template": cid, "level": 80}
     if eidolon:
         member["eidolon"] = eidolon
-    return {"build": {"team": [member], "policy": _POLICY}}
+    return {"build": {"team": [member] + list(extra_members or []), "policy": _POLICY}}
 
 
 def _sw_cr(mmr: float) -> float:
@@ -580,13 +587,16 @@ def _herta_opt(action: str, *, equipment=None, atk=HT_ATK, enemy=None,
 
 
 def _member_build(template: str, *, lc: str | None = None, sup: int = 1,
-                  set_id: str | None = None, pieces: int = 0):
+                  set_id: str | None = None, pieces: int = 0,
+                  relics: dict | None = None):
     member = {"character_template": template, "level": 80}
     if lc:
         member["light_cone_template"] = lc
         member["light_cone"] = {"superimposition": sup}
     if set_id:
         member["relics"] = {f"slot{i}": {"set_id": set_id} for i in range(pieces)}
+    if relics is not None:
+        member["relics"] = relics
     return {"build": {"team": [member], "policy": _POLICY}}
 
 
@@ -667,6 +677,15 @@ def _team_build2(wearer: str, lc: str, teammate: str):
     ], "policy": _POLICY}}
 
 
+def _ally(aid="ally", *, atk=1500.0, element="physical"):
+    """inline 辅手队友（满机制模板队友的干净替代）."""
+    return {"actor_id": aid, "name": "辅手", "inline": True,
+            "base_stats": {"atk": atk, "spd": 90, "hp": 3000, "max_energy": 100},
+            "actions": [{"action_id": f"{aid}_basic", "name": "普攻", "action_type": "basic",
+                         "target_type": "single", "damage_type": element,
+                         "scaling": [{"atk": 1.0}], "toughness_dmg": 10}]}
+
+
 GP_DEF = GP_DEF_W * 1.125                       # 736.745625
 
 
@@ -715,7 +734,7 @@ def _dummy_atk(aid, element, *, hp=1e9):
 
 
 def _fire_ult_yunli(eng):
-    _fire_ult_legacy_final(eng, "1221", "122103", energy=120.0)
+    _fire_ult(eng, "1221", "122103", energy=120.0)
     assert "YUNLI_PARRY" in eng.state.actors["1221"].modifiers
 
 
@@ -796,8 +815,8 @@ def _opt_tb(action: str, *, cid: str = "8009", cond: dict | None = None,
                       "count": 1}}
 
 
-def _solo_compiled(cid, *, enemies):
-    return compile_encounter(_solo_build(cid), _stage(enemies),
+def _solo_compiled(cid, *, enemies, extra_members: list | None = None):
+    return compile_encounter(_solo_build(cid, extra_members=extra_members), _stage(enemies),
                              template_roots=TEST_TEMPLATE_ROOTS)
 
 

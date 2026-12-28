@@ -9,7 +9,7 @@ import pytest
 
 from hsr_nous.sim.state import Modifier, ShieldInstance
 
-from tests._crosscheck_kit import (AC_ATK, BREAK_BASE_10_WIND, CA_ATK, CA_CD, CA_CR, CA_HP, CA_Q, CY_ATK_W, CY_WIND, GP_ATK_W, GP_CZ, GP_DEF_W, GP_HP, GP_ICE, HT_ATK, LC_ATK_W, LC_CZ, PH_ATK, PH_CD, PH_CR, PH_HP, REL_TOL, RT_ATK, RT_CD, RT_CR, Z, ZR, Z_CA_CRIT, Z_CY, Z_PH, _POLICY, _acheron_opt, _break_amounts, _ca_opt, _cast, _clean_knots, _compiled, _cy_opt, _eff, _emit, _fragile_toughness, _gp_opt, _herta_opt, _hit_amounts, _hits_of, _inject, _inject_debuffs, _lc, _lc55_opt, _make_logged, _member_build, _pha_opt, _ratio_opt, _rt_panel, _summon_nw, _team_build2, _ult, _ult_at, optimizer_driver, run_optimizer)
+from tests._crosscheck_kit import (AC_ATK, BREAK_BASE_10_WIND, CA_ATK, CA_CD, CA_CR, CA_HP, CA_Q, CY_ATK_W, CY_WIND, GP_ATK_W, GP_CZ, GP_DEF_W, GP_HP, GP_ICE, HT_ATK, LC_ATK_W, LC_CZ, PH_ATK, PH_CD, PH_CR, PH_HP, REL_TOL, RT_ATK, RT_CD, RT_CR, Z, ZR, Z_CA_CRIT, Z_CY, Z_PH, _POLICY, _acheron_opt, _break_amounts, _ca_opt, _cast, _cast_hits, _clean_knots, _compiled, _cy_opt, _eff, _emit, _fragile_toughness, _gp_opt, _herta_opt, _hit_amounts, _hits_of, _inject, _inject_debuffs, _lc, _lc55_opt, _make_logged, _member_build, _pha_opt, _ratio_opt, _rt_panel, _summon_nw, _team_build2, _ult, _ult_at, assert_parity, optimizer_driver, run_optimizer)
 # ---------------------------------------------------------------------------
 # 口径常数（本批新增；载体既有常数从各波文件复用）
 # ---------------------------------------------------------------------------
@@ -57,15 +57,6 @@ LC23037_ATK = 635.04
 LC23056_ATK = 635.04
 
 
-# ---------------------------------------------------------------------------
-# 对方侧场景模子（装备/队友扩展版；载体本体条件开关从各波文件复用）
-# ---------------------------------------------------------------------------
-
-
-
-
-
-
 # ===========================================================================
 # 光锥对拍——智识载体（黑塔 1013）
 # ===========================================================================
@@ -77,8 +68,7 @@ class TestLC21034PeacefulDay:
         """黑塔能量上限 110 → 增伤 22%（min(110,160)×0.2%——对方读 base_energy
         场景槽同式）."""
         eng, log = _make_logged(_compiled(_member_build("1013", lc="21034"), "ice"))
-        _cast(eng, "1013", "101301")
-        ours = _hit_amounts(log, source="1013")
+        ours = _cast_hits(eng, log, "1013", "101301")
         white = HT_ATK + LC21034_ATK
         sc = _herta_opt(
             "basic", atk=white,
@@ -88,8 +78,7 @@ class TestLC21034PeacefulDay:
 
         hand = 1.0 * white * Z * 1.22
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方常驻 22%（110 点×0.2%）vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL)
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL)
+        assert_parity(ours, theirs, hand)
 
 
 class TestLC21040CosmosFell:
@@ -98,8 +87,7 @@ class TestLC21040CosmosFell:
 
     def test_permanent_atk(self, optimizer_driver):
         eng, log = _make_logged(_compiled(_member_build("1013", lc="21040"), "ice"))
-        _cast(eng, "1013", "101301")
-        ours = _hit_amounts(log, source="1013")
+        ours = _cast_hits(eng, log, "1013", "101301")
         white = HT_ATK + LC21040_ATK
         atk = white * 1.16                       # LC 属性段（对方钉面板）
         theirs = run_optimizer(optimizer_driver, _herta_opt(
@@ -108,15 +96,13 @@ class TestLC21040CosmosFell:
 
         hand = 1.0 * atk * Z
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方常驻攻击 16% vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL)
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL)
+        assert_parity(ours, theirs, hand)
 
     def test_cd_divergence(self, optimizer_driver):
         """S12 结构差：暴伤 20%（我方未实现）→ 钉 true：对方/我方 =
         (1+0.05×0.7)/1.025 = 1.035/1.025 ≈ 1.009756."""
         eng, log = _make_logged(_compiled(_member_build("1013", lc="21040"), "ice"))
-        _cast(eng, "1013", "101301")
-        ours = _hit_amounts(log, source="1013")[0]
+        ours = _cast_hits(eng, log, "1013", "101301")[0]
         white = HT_ATK + LC21040_ATK
         theirs = run_optimizer(optimizer_driver, _herta_opt(
             "basic", atk=white, extra_attacker={"atk": white * 1.16},
@@ -141,8 +127,7 @@ class TestLC21060WheatDream:
 
         hand = 2.0 * white * 0.5 * 0.9 * (1 + 0.17 * 0.5) * 1.24
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方大招（+24%）vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL)
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL)
+        assert_parity(ours, theirs, hand)
 
 
 class TestLC22004CosmicEnterprise:
@@ -152,8 +137,7 @@ class TestLC22004CosmicEnterprise:
         """常驻攻击 8% + 1 弱点增伤 4%（2026-09-23 落地后常驻件按假人现场弱点计数
         ——匹配弱点假人=1 种 → 1.04 池，对方 weaknessTypes=1 同钉）."""
         eng, log = _make_logged(_compiled(_member_build("1013", lc="22004"), "ice"))
-        _cast(eng, "1013", "101301")
-        ours = _hit_amounts(log, source="1013")
+        ours = _cast_hits(eng, log, "1013", "101301")
         white = HT_ATK + LC22004_ATK
         atk = white * 1.08
         theirs = run_optimizer(optimizer_driver, _herta_opt(
@@ -162,8 +146,7 @@ class TestLC22004CosmicEnterprise:
 
         hand = 1.0 * atk * Z * 1.04
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方常驻 8%+1 弱点 4% vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL)
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL)
+        assert_parity(ours, theirs, hand)
 
     def test_weakness_types_divergence(self, optimizer_driver):
         """S1 已收官（2026-09-23）：弱点种类增伤——weakness_count 宿主函数 +
@@ -175,8 +158,7 @@ class TestLC22004CosmicEnterprise:
                                "quantum", "imaginary"]}]
         eng, log = _make_logged(_compiled(_member_build("1013", lc="22004"), "ice",
                                           enemies=seven))
-        _cast(eng, "1013", "101301")
-        ours = _hit_amounts(log, source="1013")[0]
+        ours = _cast_hits(eng, log, "1013", "101301")[0]
         white = HT_ATK + LC22004_ATK
         theirs = run_optimizer(optimizer_driver, _herta_opt(
             "basic", atk=white, extra_attacker={"atk": white * 1.08},
@@ -184,8 +166,7 @@ class TestLC22004CosmicEnterprise:
 
         hand = 1.0 * white * 1.08 * Z * 1.28
         assert ours == pytest.approx(hand, rel=REL_TOL), "我方 7 弱点场（1.28 池）vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL), "对方 vs 手算"
-        assert ours == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours, theirs, hand, msg=('对方 vs 手算', '双方互对'))
 
 
 # ===========================================================================
@@ -200,8 +181,7 @@ class TestLC20018HiddenShadow:
         _clean_knots(eng)
         _cast(eng, "1308", "130802")               # 战技 → 闩
         log.clear()
-        _cast(eng, "1308", "130801")               # 普攻 → 1.0 + 附加 0.6
-        ours = _hit_amounts(log, source="1308")
+        ours = _cast_hits(eng, log, "1308", "130801")  # 普攻 → 1.0 + 附加 0.6
         white = AC_ATK + LC20018_ATK
         theirs = run_optimizer(optimizer_driver, _acheron_opt(
             "basic", atk=white,
@@ -220,8 +200,7 @@ class TestLC21044BoundlessChoreo:
     def test_permanent_crit(self, optimizer_driver):
         eng, log = _make_logged(_compiled(_member_build("1308", lc="21044"), "thunder"))
         _clean_knots(eng)
-        _cast(eng, "1308", "130801")
-        ours = _hit_amounts(log, source="1308")
+        ours = _cast_hits(eng, log, "1308", "130801")
         white = AC_ATK + LC21044_ATK
         theirs = run_optimizer(optimizer_driver, _acheron_opt(
             "basic", atk=white, extra_attacker={"cr": 0.13},
@@ -229,8 +208,7 @@ class TestLC21044BoundlessChoreo:
 
         hand = 1.0 * white * 0.5 * 0.9 * (1 + 0.13 * 0.5)
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方常驻 CR 8% vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL)
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL)
+        assert_parity(ours, theirs, hand)
 
     def test_debuffed_cd_divergence(self, optimizer_driver):
         """S2 已收官（2026-09-23）：对减速/降防敌暴伤 24%——has_stat_penalty 宿主函数
@@ -242,8 +220,7 @@ class TestLC21044BoundlessChoreo:
         eng.state.actors["e1"].modifiers["XC_SLOW"] = Modifier(
             modifier_id="XC_SLOW", name="对拍减速", modifier_type="debuff",
             duration=0, dispellable=False, stat_effects={"spd_pct": -0.2})
-        _cast(eng, "1308", "130801")
-        ours = _hit_amounts(log, source="1308")[0]
+        ours = _cast_hits(eng, log, "1308", "130801")[0]
         white = AC_ATK + LC21044_ATK
         theirs = run_optimizer(optimizer_driver, _acheron_opt(
             "basic", atk=white, extra_attacker={"cr": 0.13},
@@ -251,8 +228,7 @@ class TestLC21044BoundlessChoreo:
 
         hand = 1.0 * white * 0.5 * 0.9 * (1 + 0.13 * 0.74)
         assert ours == pytest.approx(hand, rel=REL_TOL), "我方降防场（CD 0.5+0.24）vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL), "对方 vs 手算"
-        assert ours == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours, theirs, hand, msg=('对方 vs 手算', '双方互对'))
 
 
 class TestLC21061HolidayThermae:
@@ -263,8 +239,7 @@ class TestLC21061HolidayThermae:
         首击 1.10；第 2 击双方比等."""
         eng, log = _make_logged(_compiled(_member_build("1308", lc="21061"), "thunder"))
         _clean_knots(eng)
-        _cast(eng, "1308", "130801")
-        first = _hit_amounts(log, source="1308")[0]
+        first = _cast_hits(eng, log, "1308", "130801")[0]
         white = AC_ATK + LC21061_ATK
         theirs = run_optimizer(optimizer_driver, _acheron_opt(
             "basic", atk=white, extra_attacker={"dmg_boost": 0.16},
@@ -276,12 +251,10 @@ class TestLC21061HolidayThermae:
         assert theirs["hits"][0]["breakdown"]["vulnMulti"] == pytest.approx(
             1.10, rel=REL_TOL)
 
-        _cast(eng, "1308", "130801")
-        second = _hit_amounts(log, source="1308")[1]
+        second = _cast_hits(eng, log, "1308", "130801")[1]
         hand = 1.0 * white * Z * 1.16 * 1.10
         assert second == pytest.approx(hand, rel=REL_TOL), "我方第 2 击（易伤自吃）vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL)
-        assert second == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL)
+        assert_parity(second, theirs, hand)
 
 
 class TestLC21041ItsShowtime:
@@ -293,8 +266,7 @@ class TestLC21041ItsShowtime:
         _inject(eng, "1308", "XC_EHR", {"effect_hit": 0.9})   # EHR 闸两侧同挂（列注）
         _inject_debuffs(eng, "e1", 3, source="1308", via_engine=True)
         assert "LC_21041_TRICK" in eng.state.actors["1308"].modifiers
-        _cast(eng, "1308", "130801")
-        ours = _hit_amounts(log, source="1308")
+        ours = _cast_hits(eng, log, "1308", "130801")
         white = AC_ATK + LC21041_ATK
         theirs = run_optimizer(optimizer_driver, _acheron_opt(
             "basic", atk=white, extra_attacker={"effect_hit": 0.9},
@@ -302,8 +274,7 @@ class TestLC21041ItsShowtime:
 
         hand = 1.0 * white * 1.2 * Z * 1.18
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方 3 层戏法+20% 攻击 vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL)
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL)
+        assert_parity(ours, theirs, hand)
 
 
 class TestLC21029WeWillMeetAgain:
@@ -312,8 +283,7 @@ class TestLC21029WeWillMeetAgain:
     def test_additional_on_basic(self, optimizer_driver):
         eng, log = _make_logged(_compiled(_member_build("1308", lc="21029"), "thunder"))
         _clean_knots(eng)
-        _cast(eng, "1308", "130801")
-        ours = _hit_amounts(log, source="1308")
+        ours = _cast_hits(eng, log, "1308", "130801")
         white = AC_ATK + LC21029_ATK
         theirs = run_optimizer(optimizer_driver, _acheron_opt(
             "basic", atk=white,
@@ -333,8 +303,7 @@ class TestLC23029ThoseManySprings:
         """首击钉 S4（同 S3 族——60% 固定概率 expected ≥0.5 恒生效）；第 2 击比等."""
         eng, log = _make_logged(_compiled(_member_build("1308", lc="23029"), "thunder"))
         _clean_knots(eng)
-        _cast(eng, "1308", "130801")
-        first = _hit_amounts(log, source="1308")[0]
+        first = _cast_hits(eng, log, "1308", "130801")[0]
         white = AC_ATK + LC23029_ATK
         theirs = run_optimizer(optimizer_driver, _acheron_opt(
             "basic", atk=white,
@@ -346,12 +315,10 @@ class TestLC23029ThoseManySprings:
             "我方首击（无卸甲）vs 手算")
         assert theirs["hits"][0]["damage"] / first == pytest.approx(1.10, rel=REL_TOL)
 
-        _cast(eng, "1308", "130801")
-        second = _hit_amounts(log, source="1308")[1]
+        second = _cast_hits(eng, log, "1308", "130801")[1]
         hand = 1.0 * white * Z * 1.10
         assert second == pytest.approx(hand, rel=REL_TOL), "我方第 2 击（卸甲自吃）vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL)
-        assert second == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL)
+        assert_parity(second, theirs, hand)
 
 
 # ===========================================================================
@@ -363,16 +330,14 @@ class TestLC20000Arrows:
 
     def test_crit_buff(self, optimizer_driver):
         eng, log = _make_logged(_compiled(_member_build("1305", lc="20000"), "imaginary"))
-        _cast(eng, "1305", "130501")
-        ours = _hit_amounts(log, source="1305")
+        ours = _cast_hits(eng, log, "1305", "130501")
         theirs = run_optimizer(optimizer_driver, _ratio_opt(
             "basic", lc_atk=LC20000_ATK,
             equipment=_lc("20000", "Hunt", {"critBuff": True})))
 
         hand = 1.0 * _rt_panel(LC20000_ATK) * 0.5 * 0.9 * (1 + 0.29 * 0.5)
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方常驻 CR 12% vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL)
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL)
+        assert_parity(ours, theirs, hand)
         assert _eff(eng, "1305")["crit_rate"] == pytest.approx(0.29, rel=REL_TOL)
 
 
@@ -382,8 +347,7 @@ class TestLC21031ReturnToDarkness:
 
     def test_crit_ours_vs_hand(self, optimizer_driver):
         eng, log = _make_logged(_compiled(_member_build("1305", lc="21031"), "imaginary"))
-        _cast(eng, "1305", "130501")
-        ours = _hit_amounts(log, source="1305")
+        ours = _cast_hits(eng, log, "1305", "130501")
         theirs = run_optimizer(optimizer_driver, _ratio_opt(
             "basic", lc_atk=LC21031_ATK,
             equipment=_lc("21031", "Hunt", {})))
@@ -403,16 +367,14 @@ class TestLC21024RiverFlowsInSpring:
 
     def test_dmg_buff(self, optimizer_driver):
         eng, log = _make_logged(_compiled(_member_build("1305", lc="21024"), "imaginary"))
-        _cast(eng, "1305", "130501")
-        ours = _hit_amounts(log, source="1305")
+        ours = _cast_hits(eng, log, "1305", "130501")
         theirs = run_optimizer(optimizer_driver, _ratio_opt(
             "basic", lc_atk=LC21024_ATK,
             equipment=_lc("21024", "Hunt", {"spdDmgBuff": True})))
 
         hand = 1.0 * _rt_panel(LC21024_ATK) * ZR * 1.12
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方常驻 12% vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL)
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL)
+        assert_parity(ours, theirs, hand)
 
     def test_drain_break_window(self, optimizer_driver):
         """S5 结构差：耗血摘除（对方开关恒开=无断档概念）→ 耗血后普攻 1.12；
@@ -420,8 +382,7 @@ class TestLC21024RiverFlowsInSpring:
         eng, log = _make_logged(_compiled(_member_build("1305", lc="21024"), "imaginary"))
         _emit(eng, "on_hp_decrease", {"target": "1305", "reason": "drain"})
         assert "LC_21024_SPRING_WATER" not in eng.state.actors["1305"].modifiers
-        _cast(eng, "1305", "130501")
-        ours = _hit_amounts(log, source="1305")[0]
+        ours = _cast_hits(eng, log, "1305", "130501")[0]
         theirs = run_optimizer(optimizer_driver, _ratio_opt(
             "basic", lc_atk=LC21024_ATK,
             equipment=_lc("21024", "Hunt", {"spdDmgBuff": True})))
@@ -431,8 +392,7 @@ class TestLC21024RiverFlowsInSpring:
         assert theirs["hits"][0]["damage"] / ours == pytest.approx(1.12, rel=REL_TOL)
 
         _emit(eng, "on_turn_end", {"actor": "1305"})   # 恢复重挂
-        _cast(eng, "1305", "130501")
-        restored = _hit_amounts(log, source="1305")[1]
+        restored = _cast_hits(eng, log, "1305", "130501")[1]
         assert restored == pytest.approx(
             1.0 * _rt_panel(LC21024_ATK) * ZR * 1.12, rel=REL_TOL), "恢复后回等"
 
@@ -450,8 +410,7 @@ class TestLC21062SeeYouAtTheEnd:
 
         hand = 1.5 * _rt_panel(LC21062_ATK) * 0.5 * 0.9 * (1 + RT_CR * 0.74) * 1.24
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方战技（+24%）vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL)
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL)
+        assert_parity(ours, theirs, hand)
 
 
 class TestLC23056FinaleOfALie:
@@ -460,8 +419,7 @@ class TestLC23056FinaleOfALie:
 
     def test_umbra_devourer(self, optimizer_driver):
         eng, log = _make_logged(_compiled(_member_build("1305", lc="23056"), "imaginary"))
-        _cast(eng, "1305", "130501")
-        ours = _hit_amounts(log, source="1305")
+        ours = _cast_hits(eng, log, "1305", "130501")
         white = RT_ATK + LC23056_ATK
         theirs = run_optimizer(optimizer_driver, _ratio_opt(
             "basic", lc_atk=LC23056_ATK, cr=RT_CR + 0.18,
@@ -471,8 +429,7 @@ class TestLC23056FinaleOfALie:
                 * (1 + (RT_CR + 0.18) * RT_CD) * 1.2)
         assert ours == pytest.approx([hand], rel=REL_TOL), (
             "我方影噬+易伤普攻 vs 手算")
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL)
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL)
+        assert_parity(ours, theirs, hand)
         assert theirs["hits"][0]["breakdown"]["vulnMulti"] == pytest.approx(
             1.2, rel=REL_TOL)
 
@@ -486,16 +443,14 @@ class TestLC20002CollapsingSky:
 
     def test_basic_skill_dmg(self, optimizer_driver):
         eng, log = _make_logged(_compiled(_member_build("1408", lc="20002"), "physical"))
-        _cast(eng, "1408", "140801")
-        ours = _hit_amounts(log, source="1408")
+        ours = _cast_hits(eng, log, "1408", "140801")
         theirs = run_optimizer(optimizer_driver, _pha_opt(
             "basic", lc_atk=LC20002_ATK,
             equipment=_lc("20002", "Destruction", {"basicSkillDmgBuff": True})))
 
         hand = 1.0 * (PH_ATK + LC20002_ATK) * 1.5 * Z_PH * 1.2
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方常驻 20% vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL)
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL)
+        assert_parity(ours, theirs, hand)
 
 
 class TestLC21005MolesWelcomeYou:
@@ -534,8 +489,7 @@ class TestLC21038FlamesAfar:
         eng, log = _make_logged(_compiled(_member_build("1408", lc="21038"), "physical"))
         mh = _eff(eng, "1408")["hp"]
         eng.state.actors["1408"].current_hp = 1000.0
-        _cast(eng, "1408", "140801")
-        first = _hit_amounts(log, source="1408")[0]
+        first = _cast_hits(eng, log, "1408", "140801")[0]
         white = PH_ATK + LC21038_ATK
         z = 0.5 * 0.9 * (1 + PH_CR * PH_CD)
         theirs = run_optimizer(optimizer_driver, _pha_opt(
@@ -551,12 +505,10 @@ class TestLC21038FlamesAfar:
         assert "LC_21038_DMG_BOOST" in eng.state.actors["1408"].modifiers
         assert eng.state.actors["1408"].current_hp == pytest.approx(
             1000.0 + 0.15 * mh, rel=REL_TOL), "治疗锚：上限×15%"
-        _cast(eng, "1408", "140801")
-        second = _hit_amounts(log, source="1408")[1]
+        second = _cast_hits(eng, log, "1408", "140801")[1]
         hand = 1.0 * white * 1.5 * z * 1.25
         assert second == pytest.approx(hand, rel=REL_TOL), "我方事件后普攻（+25%）vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL)
-        assert second == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL)
+        assert_parity(second, theirs, hand)
 
 
 class TestLC21042IndeliblePromise:
@@ -566,8 +518,7 @@ class TestLC21042IndeliblePromise:
         """合成大招事件（140803 变身链重不实打——wave-1 合成先例）→ 暴击比等；
         事件前钉 S7（对方 CR 恒开）→ (1+0.32×0.873)/(1+0.17×0.873) ≈ 1.114032."""
         eng, log = _make_logged(_compiled(_member_build("1408", lc="21042"), "physical"))
-        _cast(eng, "1408", "140801")
-        first = _hit_amounts(log, source="1408")[0]
+        first = _cast_hits(eng, log, "1408", "140801")[0]
         white = PH_ATK + LC21042_ATK
         z = 0.5 * 0.9
         theirs = run_optimizer(optimizer_driver, _pha_opt(
@@ -582,12 +533,10 @@ class TestLC21042IndeliblePromise:
 
         _emit(eng, "on_ultimate", {"source": "1408", "action": "140803"})
         assert "LC_21042_CRIT_RATE_MOD" in eng.state.actors["1408"].modifiers
-        _cast(eng, "1408", "140801")
-        second = _hit_amounts(log, source="1408")[1]
+        second = _cast_hits(eng, log, "1408", "140801")[1]
         hand = 1.0 * white * 1.5 * z * (1 + (PH_CR + 0.15) * PH_CD)
         assert second == pytest.approx(hand, rel=REL_TOL), "我方事件后普攻（+15% 暴击）vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL)
-        assert second == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL)
+        assert_parity(second, theirs, hand)
 
 
 class TestLC22003NinjaRecord:
@@ -598,8 +547,7 @@ class TestLC22003NinjaRecord:
         """事件前钉 S8（对方 CD 恒开）→ (1+0.17×1.053)/(1+0.17×0.873) ≈ 1.026644；
         事件后比等."""
         eng, log = _make_logged(_compiled(_member_build("1408", lc="22003"), "physical"))
-        _cast(eng, "1408", "140801")
-        first = _hit_amounts(log, source="1408")[0]
+        first = _cast_hits(eng, log, "1408", "140801")[0]
         white = PH_ATK + LC22003_ATK
         z = 0.5 * 0.9
         theirs = run_optimizer(optimizer_driver, _pha_opt(
@@ -614,12 +562,10 @@ class TestLC22003NinjaRecord:
 
         _emit(eng, "on_hp_decrease", {"target": "1408", "reason": "drain"})
         assert "LC_22003_CRIT_DMG" in eng.state.actors["1408"].modifiers
-        _cast(eng, "1408", "140801")
-        second = _hit_amounts(log, source="1408")[1]
+        second = _cast_hits(eng, log, "1408", "140801")[1]
         hand = 1.0 * white * 1.5 * z * (1 + PH_CR * (PH_CD + 0.18))
         assert second == pytest.approx(hand, rel=REL_TOL), "我方事件后普攻（+18% 暴伤）vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL)
-        assert second == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL)
+        assert_parity(second, theirs, hand)
 
 
 class TestLC21026WoofWalkTime:
@@ -628,8 +574,7 @@ class TestLC21026WoofWalkTime:
 
     def test_permanent_atk(self, optimizer_driver):
         eng, log = _make_logged(_compiled(_member_build("1408", lc="21026"), "physical"))
-        _cast(eng, "1408", "140801")
-        ours = _hit_amounts(log, source="1408")
+        ours = _cast_hits(eng, log, "1408", "140801")
         white = PH_ATK + LC21026_ATK
         theirs = run_optimizer(optimizer_driver, _pha_opt(
             "basic", lc_atk=LC21026_ATK, extra_attacker={"atk": white * 1.1},
@@ -637,8 +582,7 @@ class TestLC21026WoofWalkTime:
 
         hand = 1.0 * white * 1.6 * Z_PH
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方常驻攻击 10% vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL)
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL)
+        assert_parity(ours, theirs, hand)
 
     def test_burn_bleed_divergence(self, optimizer_driver):
         """S9 已收官（2026-09-23）：灼烧/裂伤增伤 16%——dot_count 宿主函数（dot 件
@@ -648,8 +592,7 @@ class TestLC21026WoofWalkTime:
         eng.state.actors["e1"].modifiers["XC_BURN"] = Modifier(
             modifier_id="XC_BURN", name="对拍灼烧", modifier_type="dot",
             duration=0, dispellable=False, dot_element="fire", dot_ratio=0.0)
-        _cast(eng, "1408", "140801")
-        ours = _hit_amounts(log, source="1408")[0]
+        ours = _cast_hits(eng, log, "1408", "140801")[0]
         white = PH_ATK + LC21026_ATK
         theirs = run_optimizer(optimizer_driver, _pha_opt(
             "basic", lc_atk=LC21026_ATK, extra_attacker={"atk": white * 1.1},
@@ -657,8 +600,7 @@ class TestLC21026WoofWalkTime:
 
         hand = 1.0 * white * 1.6 * Z_PH * 1.16
         assert ours == pytest.approx(hand, rel=REL_TOL), "我方灼烧场（1.16 池）vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL), "对方 vs 手算"
-        assert ours == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours, theirs, hand, msg=('对方 vs 手算', '双方互对'))
 
 
 # ===========================================================================
@@ -672,8 +614,7 @@ class TestLC20005Chorus:
 
     def test_team_atk(self, optimizer_driver):
         eng, log = _make_logged(_compiled(_member_build("1412", lc="20005"), "wind"))
-        _cast(eng, "1412", "141201")
-        ours = _hit_amounts(log, source="1412")
+        ours = _cast_hits(eng, log, "1412", "141201")
         white = CY_ATK_W + LC20005_ATK
         theirs = run_optimizer(optimizer_driver, _cy_opt(
             "basic", lc_atk=LC20005_ATK,
@@ -681,8 +622,7 @@ class TestLC20005Chorus:
 
         hand = 1.0 * white * 1.26 * (1 + CY_WIND) * Z_CY
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方全队攻击 8% vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL)
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL)
+        assert_parity(ours, theirs, hand)
         assert theirs["stats"]["atk"] == pytest.approx(white * 1.26, rel=REL_TOL)
 
 
@@ -698,20 +638,17 @@ class TestLC21036DreamvilleAdventure:
             equipment=_lc("21036", "Harmony", {"basicDmgBuff": True,
                                                "skillDmgBuff": False,
                                                "ultDmgBuff": False})))
-        _cast(eng, "1412", "141201")
-        first = _hit_amounts(log, source="1412")[0]
+        first = _cast_hits(eng, log, "1412", "141201")[0]
         assert first == pytest.approx(1.0 * white * 1.18 * (1 + CY_WIND) * Z_CY,
                                       rel=REL_TOL), "我方当次普攻（无童心）vs 手算"
         # S10：对方 12% 与我方行迹风伤同池加算 → 1.344/1.224（空池才是 1.12）
         assert theirs["hits"][0]["damage"] / first == pytest.approx(
             (1 + CY_WIND + 0.12) / (1 + CY_WIND), rel=REL_TOL)
 
-        _cast(eng, "1412", "141201")
-        second = _hit_amounts(log, source="1412")[1]
+        second = _cast_hits(eng, log, "1412", "141201")[1]
         hand = 1.0 * white * 1.18 * (1 + CY_WIND + 0.12) * Z_CY
         assert second == pytest.approx(hand, rel=REL_TOL), "我方第 2 发（童心·普攻）vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL)
-        assert second == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL)
+        assert_parity(second, theirs, hand)
 
 
 class TestLC22002ForTomorrowsJourney:
@@ -733,15 +670,13 @@ class TestLC22002ForTomorrowsJourney:
         assert theirs["hits"][0]["damage"] / ours[0] == pytest.approx(
             (1 + CY_WIND + 0.18) / (1 + CY_WIND), rel=REL_TOL)
 
-        _cast(eng, "1412", "141201")
-        basic = _hit_amounts(log, source="1412")[1]
+        basic = _cast_hits(eng, log, "1412", "141201")[1]
         hand = 1.0 * white * 1.34 * (1 + CY_WIND + 0.18) * Z_CY
         assert basic == pytest.approx(hand, rel=REL_TOL), "我方大招后普攻（+18%）vs 手算"
         theirs_basic = run_optimizer(optimizer_driver, _cy_opt(
             "basic", lc_atk=LC22002_ATK, extra_attacker={"atk": white * 1.34},
             equipment=_lc("22002", "Harmony", {"ultDmgBuff": True})))
-        assert theirs_basic["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL)
-        assert basic == pytest.approx(theirs_basic["hits"][0]["damage"], rel=REL_TOL)
+        assert_parity(basic, theirs_basic, hand)
 
 
 class TestLC21056InPursuitOfTheWind:
@@ -800,8 +735,7 @@ class TestLC21011PlanetaryRendezvous:
 
     def test_same_element_dmg(self, optimizer_driver):
         eng, log = _make_logged(_compiled(_member_build("1412", lc="21011"), "wind"))
-        _cast(eng, "1412", "141201")
-        ours = _hit_amounts(log, source="1412")
+        ours = _cast_hits(eng, log, "1412", "141201")
         white = CY_ATK_W + LC21011_ATK
         theirs = run_optimizer(optimizer_driver, _cy_opt(
             "basic", lc_atk=LC21011_ATK,
@@ -809,8 +743,7 @@ class TestLC21011PlanetaryRendezvous:
 
         hand = 1.0 * white * 1.18 * (1 + CY_WIND + 0.12) * Z_CY
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方同元素增伤 12% vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL)
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL)
+        assert_parity(ours, theirs, hand)
 
 
 class TestLC21046PoisedToBloom:
@@ -820,8 +753,7 @@ class TestLC21046PoisedToBloom:
         """双人同谐队（星期日占位）——count_team 同命途≥2 两侧同闸开."""
         eng, log = _make_logged(_compiled(
             _team_build2("1412", "21046", "1313"), "wind"))
-        _cast(eng, "1412", "141201")
-        ours = _hit_amounts(log, source="1412")
+        ours = _cast_hits(eng, log, "1412", "141201")
         white = CY_ATK_W + LC21046_ATK
         theirs = run_optimizer(optimizer_driver, _cy_opt(
             "basic", lc_atk=LC21046_ATK, extra_attacker={"atk": white * 1.34},
@@ -831,8 +763,7 @@ class TestLC21046PoisedToBloom:
         hand = 1.0 * white * 1.34 * (1 + CY_WIND) * 0.5 * 0.9 * (1 + 1.0 * 0.66)
         assert ours == pytest.approx([hand], rel=REL_TOL), (
             "我方全队暴伤 16%（CR 封顶后期望 1.66）vs 手算")
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL)
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL)
+        assert_parity(ours, theirs, hand)
         assert _eff(eng, "1412")["crit_dmg"] == pytest.approx(0.66, rel=REL_TOL)
 
 
@@ -881,8 +812,7 @@ class TestLC21051GeniusesGreetings:
         eng, log = _make_logged(_compiled(_member_build("1407", lc="21051"), "quantum"))
         _summon_nw(eng)                        # 大招同事件挂【普攻增伤 20% 3回合】
         assert "LC_21051_BASIC_DMG" in eng.state.actors["1407"].modifiers
-        _cast(eng, "1407", "140701")
-        ours = _hit_amounts(log, source="1407")
+        ours = _cast_hits(eng, log, "1407", "140701")
         theirs = run_optimizer(optimizer_driver, _ca_opt(
             "basic", lc_hp=LC21051_HP,
             extra_attacker={"atk": (CA_ATK + LC21051_ATK) * 1.16},
@@ -891,8 +821,7 @@ class TestLC21051GeniusesGreetings:
         hand = (0.5 * (CA_HP + LC21051_HP) * 0.5 * 0.9 * Z_CA_CRIT
                 * (1 + CA_Q + 0.1 + 0.2) * 1.2)
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方大招后普攻（+20%）vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL)
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL)
+        assert_parity(ours, theirs, hand)
 
 
 class TestLC21052SweatNowCryLess:
@@ -902,8 +831,7 @@ class TestLC21052SweatNowCryLess:
         eng, log = _make_logged(_compiled(_member_build("1407", lc="21052"), "quantum"))
         _summon_nw(eng)
         assert "LC_21052_SELF_DMG" in eng.state.actors["1407"].modifiers
-        _cast(eng, "1407", "140701")
-        ours = _hit_amounts(log, source="1407")
+        ours = _cast_hits(eng, log, "1407", "140701")
         theirs = run_optimizer(optimizer_driver, _ca_opt(
             "basic", lc_hp=LC21052_HP, extra_attacker={"cr": CA_CR + 0.12},
             equipment=_lc("21052", "Remembrance", {"dmgBoost": True})))
@@ -911,8 +839,7 @@ class TestLC21052SweatNowCryLess:
         hand = (0.5 * (CA_HP + LC21052_HP) * 0.5 * 0.9 * (1 + (CA_CR + 0.12) * CA_CD)
                 * (1 + CA_Q + 0.1 + 0.24) * 1.2)
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方召死龙后普攻（+24%）vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL)
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL)
+        assert_parity(ours, theirs, hand)
         assert theirs["stats"]["cr"] == pytest.approx(CA_CR + 0.12, rel=REL_TOL)
 
 
@@ -927,8 +854,7 @@ class TestLC21055UntoTomorrowsMorrow:
     def test_hp50_dmg_buff(self, optimizer_driver):
         """满血双方开（对方 FullTeam BOOST 开关=状态钉——比等）；半血双方同灭."""
         eng, log = _make_logged(_compiled(_member_build("1203", lc="21055"), "imaginary"))
-        _cast(eng, "1203", "120301")
-        ours = _hit_amounts(log, source="1203")
+        ours = _cast_hits(eng, log, "1203", "120301")
         white = LC_ATK_W + LC21055_ATK
         theirs = run_optimizer(optimizer_driver, _lc55_opt(
             "basic", lc_atk=LC21055_ATK,
@@ -936,15 +862,13 @@ class TestLC21055UntoTomorrowsMorrow:
 
         hand = 1.0 * white * 1.28 * 0.5 * 0.9 * LC_CZ * 1.12
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方满血普攻（+12%）vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL)
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL)
+        assert_parity(ours, theirs, hand)
 
     def test_hp50_gate_off(self, optimizer_driver):
         """半血：我方 enable_if 灭件；对方钉 false——两侧同灭比等."""
         eng, log = _make_logged(_compiled(_member_build("1203", lc="21055"), "imaginary"))
         eng.state.actors["1203"].current_hp = 0.4 * _eff(eng, "1203")["hp"]
-        _cast(eng, "1203", "120301")
-        ours = _hit_amounts(log, source="1203")
+        ours = _cast_hits(eng, log, "1203", "120301")
         white = LC_ATK_W + LC21055_ATK
         theirs = run_optimizer(optimizer_driver, _lc55_opt(
             "basic", lc_atk=LC21055_ATK,
@@ -952,8 +876,7 @@ class TestLC21055UntoTomorrowsMorrow:
 
         hand = 1.0 * white * 1.28 * 0.5 * 0.9 * LC_CZ
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方半血普攻（灭件）vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL)
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL)
+        assert_parity(ours, theirs, hand)
 
 
 # ===========================================================================
@@ -983,13 +906,11 @@ class TestLC21039DestinysThreads:
             "basic", extra_base={"atk": white_atk, "def": white_def},
             extra_attacker={"atk": white_atk, "def": 1200.0},
             equipment=_lc("21039", "Preservation", {})))
-        _cast(eng, "1104", "110401")
-        ours = _hit_amounts(log, source="1104")
+        ours = _cast_hits(eng, log, "1104", "110401")
 
         hand = 1.0 * atk * 0.5 * 0.9 * GP_CZ * (1 + GP_ICE + 0.096)
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方 DEF 1200 档（9.6%）vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL)
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL)
+        assert_parity(ours, theirs, hand)
         assert theirs["stats"]["atk"] == pytest.approx(atk, rel=REL_TOL), (
             "对方 dynamic conversion（Grit）面板回显")
 
@@ -1005,8 +926,7 @@ class TestLC21039DestinysThreads:
             "basic", extra_base={"atk": white_atk, "def": white_def},
             extra_attacker={"atk": white_atk, "def": def_panel},
             equipment=_lc("21039", "Preservation", {})))
-        _cast(eng, "1104", "110401")
-        ours = _hit_amounts(log, source="1104")[0]
+        ours = _cast_hits(eng, log, "1104", "110401")[0]
 
         ours_hand = (1.0 * (white_atk + 0.35 * def_panel) * 0.5 * 0.9 * GP_CZ
                      * (1 + GP_ICE + def_panel / 100 * 0.008))
@@ -1032,13 +952,11 @@ class TestLC21043ConcertForTwo:
             "basic", extra_base={"atk": white_atk, "def": white_def},
             extra_attacker={"atk": white_atk, "def": def_panel},
             equipment=_lc("21043", "Preservation", {"teammateShieldStacks": 0})))
-        _cast(eng, "1104", "110401")
-        ours = _hit_amounts(log, source="1104")
+        ours = _cast_hits(eng, log, "1104", "110401")
 
         hand = 1.0 * atk * 0.5 * 0.9 * GP_CZ * (1 + GP_ICE)
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方常驻 DEF 16% vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL)
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL)
+        assert_parity(ours, theirs, hand)
         assert _eff(eng, "1104")["def_"] == pytest.approx(def_panel, rel=REL_TOL)
 
     def test_shield_stacks_divergence(self, optimizer_driver):
@@ -1068,13 +986,11 @@ class TestLC21043ConcertForTwo:
             "basic", extra_base={"atk": white_atk, "def": white_def},
             extra_attacker={"atk": white_atk, "def": def_panel},
             equipment=_lc("21043", "Preservation", {"teammateShieldStacks": 4})))
-        _cast(eng, "1104", "110401")
-        ours = _hit_amounts(log, source="1104")[0]
+        ours = _cast_hits(eng, log, "1104", "110401")[0]
 
         hand = 1.0 * atk * 0.5 * 0.9 * GP_CZ * (1 + GP_ICE + 0.16)
         assert ours == pytest.approx(hand, rel=REL_TOL), "我方 4 持盾场（+16% 池）vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL), "对方 vs 手算"
-        assert ours == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours, theirs, hand, msg=('对方 vs 手算', '双方互对'))
 
 
 class TestLC23011SheShutHerEyes:
@@ -1085,8 +1001,7 @@ class TestLC23011SheShutHerEyes:
         """事件前钉 S14（对方 FullTeam BOOST 恒开）→ 1.09；事件后比等."""
         eng, log = _make_logged(_compiled(_member_build("1104", lc="23011"), "ice"))
         _emit(eng, "on_turn_start", {"actor": "1104"})
-        _cast(eng, "1104", "110401")
-        first = _hit_amounts(log, source="1104")[0]
+        first = _cast_hits(eng, log, "1104", "110401")[0]
         white_atk = GP_ATK_W + LC23011_ATK
         white_def = GP_DEF_W + LC23011_DEF
         def_panel = white_def * 1.125
@@ -1105,9 +1020,7 @@ class TestLC23011SheShutHerEyes:
 
         _emit(eng, "on_hp_decrease", {"target": "1104", "reason": "drain"})
         assert "LC_23011_TEAM_DMG" in eng.state.actors["1104"].modifiers
-        _cast(eng, "1104", "110401")
-        second = _hit_amounts(log, source="1104")[1]
+        second = _cast_hits(eng, log, "1104", "110401")[1]
         hand = 1.0 * atk * 0.5 * 0.9 * GP_CZ * (1 + GP_ICE + 0.09)
         assert second == pytest.approx(hand, rel=REL_TOL), "我方事件后普攻（+9%）vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL)
-        assert second == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL)
+        assert_parity(second, theirs, hand)

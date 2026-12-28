@@ -8,40 +8,11 @@ import math
 
 import pytest
 
-from tests._crosscheck_kit import (REL_TOL, YL_ATK, YL_ATK_W, YL_CZ, YL_CZ_PARRY, _POLICY, _arm_enemy, _cast, _dummy, _dummy_atk, _fire_ult_legacy_final, _fire_ult_yunli, _hit_amounts, _make_logged, _opt_yunli, _solo_build, _solo_compiled, _stage, _yl, optimizer_driver, run_optimizer)
-from tests._kit import compile_build, stats
+from tests._crosscheck_kit import (REL_TOL, YL_ATK, YL_ATK_W, YL_CZ, YL_CZ_PARRY, _ally, _arm_enemy, _cast, _cast_hits, _dummy, _dummy_atk, _fire_ult, _fire_ult_yunli, _hit_amounts, _inc_log, _make_logged, _opt_yunli, _solo_compiled, _yl, assert_parity, optimizer_driver, run_optimizer)
 
 # ---------------------------------------------------------------------------
 # 我方侧引擎件（前几波同模——本文件自足，不跨 test 文件 import 波次件）
 # ---------------------------------------------------------------------------
-
-
-
-def _solo_build(cid, *, extra_members: list | None = None):
-    team = [{"character_template": cid, "level": 80}] + list(extra_members or [])
-    return {"build": {"team": team, "policy": _POLICY}}
-
-
-def _solo_compiled(cid, *, enemies, extra_members: list | None = None):
-    return compile_build(_solo_build(cid, extra_members=extra_members), _stage(enemies))
-
-
-def _ally(aid="ally", *, atk=1500.0, element="physical"):
-    """inline 辅手队友（翡翠收债人/飞霄 FUA 计数/大丽花共舞者驱动用——克拉拉波同模）."""
-    return {"actor_id": aid, "name": "辅手", "inline": True,
-            "base_stats": {"atk": atk, "spd": 90, "hp": 3000, "max_energy": 100},
-            "actions": [{"action_id": f"{aid}_basic", "name": "普攻", "action_type": "basic",
-                         "target_type": "single", "damage_type": element,
-                         "scaling": [{"atk": 1.0}], "toughness_dmg": 10}]}
-
-
-
-
-def _inc_log(eng):
-    """治疗记录仪：on_hp_increase 有序事件流（amount=实回值——记忆战舰波同模）."""
-    log = []
-    eng.bus.subscribe("on_hp_increase", lambda et, p, ctx: log.append(dict(p)))
-    return log
 
 
 def _fuyuan_act(eng):
@@ -106,14 +77,12 @@ class TestJadeCrosscheck:
         st = eng.state.actors["1314"]
         assert st.resources["_mortgage"] == 1.0, "逆回购①：开局 1 敌 → 当品 1 层"
         log.clear()
-        _cast(eng, "1314", "131401")
-        ours = _hit_amounts(log, source="1314")
+        ours = _cast_hits(eng, log, "1314", "131401")
         theirs = run_optimizer(optimizer_driver, _opt_jade("basic"))
 
         hand = _jd(0.9)
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方普攻 vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL), "对方 vs 手算"
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours, theirs, hand, msg=('对方 vs 手算', '双方互对'))
         assert theirs["stats"]["atk"] == pytest.approx(
             JD_ATK_W * 1.185, rel=REL_TOL), "对方当品 1 层 ATK 面板回显"
         assert theirs["stats"]["cd"] == pytest.approx(0.524, rel=REL_TOL), (
@@ -131,8 +100,7 @@ class TestJadeCrosscheck:
         st = eng.state.actors["1314"]
         st.resources["_mortgage"] = 50.0
         log.clear()
-        _cast(eng, "1314", "131401")
-        ours = _hit_amounts(log, source="1314")
+        ours = _cast_hits(eng, log, "1314", "131401")
         theirs = run_optimizer(optimizer_driver, _opt_jade(
             "basic", cond={"pawnedAssetStacks": 50}))
 
@@ -142,8 +110,7 @@ class TestJadeCrosscheck:
             JD_ATK_W * 1.43, rel=REL_TOL), "对方 50 层 ATK 943.42248 面板回显"
         assert theirs["stats"]["cd"] == pytest.approx(1.7, rel=REL_TOL), (
             "对方 50 层 CD 1.7 面板回显")
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL), "对方 vs 手算"
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours, theirs, hand, msg=('对方 vs 手算', '双方互对'))
 
     def test_fua_unenhanced(self, optimizer_driver):
         """充能 8 阈值发射剔烁之牙 1.2（未武装——_ult_stacks 0）：钉充能 7+普攻
@@ -152,8 +119,7 @@ class TestJadeCrosscheck:
         st = eng.state.actors["1314"]
         st.resources["_charge"] = 7.0
         log.clear()
-        _cast(eng, "1314", "131401")
-        ours = _hit_amounts(log, source="1314")
+        ours = _cast_hits(eng, log, "1314", "131401")
         theirs = run_optimizer(optimizer_driver, _opt_jade("fua"))
 
         assert len(ours) == 2, "普攻+追击双段"
@@ -173,12 +139,11 @@ class TestJadeCrosscheck:
         eng, log = _make_logged(_solo_compiled("1314", enemies=_dummy("e1", "quantum")))
         st = eng.state.actors["1314"]
         log.clear()
-        _fire_ult_legacy_final(eng, "1314", "131403", energy=140.0)
+        _fire_ult(eng, "1314", "131403", energy=140.0)
         assert st.resources["_ult_stacks"] == 2.0, "终结技武装追击强化 2 次"
         st.resources["_charge"] = 7.0          # 终结技命中 +1 后钉 7（普攻再 +1=8 发射）
         log.clear()
-        _cast(eng, "1314", "131401")
-        ours = _hit_amounts(log, source="1314")
+        ours = _cast_hits(eng, log, "1314", "131401")
         theirs_ult = run_optimizer(optimizer_driver, _opt_jade("ult"))
         theirs_fua = run_optimizer(optimizer_driver, _opt_jade(
             "fua", cond={"enhancedFollowUp": True}))
@@ -241,14 +206,12 @@ class TestYunliCrosscheck:
         三方全等."""
         eng, log = _make_logged(_solo_compiled("1221", enemies=_dummy("e1", "physical")))
         log.clear()
-        _cast(eng, "1221", "122101")
-        ours = _hit_amounts(log, source="1221")
+        ours = _cast_hits(eng, log, "1221", "122101")
         theirs = run_optimizer(optimizer_driver, _opt_yunli("basic"))
 
         hand = _yl(1.0)
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方普攻 vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL), "对方 vs 手算"
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours, theirs, hand, msg=('对方 vs 手算', '双方互对'))
         bd = theirs["hits"][0]["breakdown"]
         for k, v in (("defMulti", 0.5), ("resMulti", 1.0), ("baseUniversalMulti", 0.9),
                      ("critMulti", YL_CZ), ("dmgBoostMulti", 1.0),
@@ -260,14 +223,12 @@ class TestYunliCrosscheck:
         无伤不拍."""
         eng, log = _make_logged(_solo_compiled("1221", enemies=_dummy("e1", "physical")))
         log.clear()
-        _cast(eng, "1221", "122102")
-        ours = _hit_amounts(log, source="1221")
+        ours = _cast_hits(eng, log, "1221", "122102")
         theirs = run_optimizer(optimizer_driver, _opt_yunli("skill"))
 
         hand = _yl(1.2)
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方战技 vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL), "对方 vs 手算"
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours, theirs, hand, msg=('对方 vs 手算', '双方互对'))
 
     def test_talent_counter_chain(self, optimizer_driver):
         """敌方普攻云璃 → 天赋反击 1.2：首发无真式（对方 counterAtkBuff=false
@@ -443,9 +404,8 @@ class TestJiaoqiuCrosscheck:
         st = eng.state.actors["1218"]
         _cast(eng, "1218", "121802")          # 烬煨 1 层（易伤 0.15）
         log.clear()
-        _fire_ult_legacy_final(eng, "1218", "121803", energy=100.0)
-        _cast(eng, "1218", "121801")          # 普攻 → 2 层烬煨（0.20），结界不计
-        ours = _hit_amounts(log, source="1218")
+        _fire_ult(eng, "1218", "121803", energy=100.0)
+        ours = _cast_hits(eng, log, "1218", "121801")  # 普攻 → 2 层烬煨（0.20），结界不计
         theirs_ult = run_optimizer(optimizer_driver, _opt_jiaoqiu(
             "ult", cond={"ashenRoastStacks": 1, "ultFieldActive": True}))
         theirs_basic = run_optimizer(optimizer_driver, _opt_jiaoqiu(
@@ -476,10 +436,7 @@ class TestJiaoqiuCrosscheck:
 
         hand = 1.8 * JQ_ATK * 0.5 * 0.9 * (1 + JQ_FIRE) * 1.15   # 双方同口径（不暴击、权重 1.0）
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方灼烧跳 vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL), (
-            "对方 dot vs 手算")
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), (
-            "R-JQ1 收官：双方互对（原差 1/1.025 消灭）")
+        assert_parity(ours, theirs, hand, msg=('对方 dot vs 手算', 'R-JQ1 收官：双方互对（原差 1/1.025 消灭）'))
 
     def test_ehr_to_atk_r_jq2(self, optimizer_driver):
         """R-JQ2：1218102 Hearth Kindle 命中转攻我方未实现（floor/cap 转化槽缺
@@ -491,8 +448,7 @@ class TestJiaoqiuCrosscheck:
         eff_ehr = eng.pipeline.effective_stats(st)["effect_hit"]
         assert math.isclose(eff_ehr, JQ_EHR, rel_tol=1e-9), "行迹 EHR 0.28（<0.80 门控不达）"
         log.clear()
-        _cast(eng, "1218", "121801")
-        ours = _hit_amounts(log, source="1218")
+        ours = _cast_hits(eng, log, "1218", "121801")
         theirs = run_optimizer(optimizer_driver, _opt_jiaoqiu(
             "basic", ehr=1.28))
 
@@ -550,14 +506,12 @@ class TestFeixiaoCrosscheck:
         st = eng.state.actors["1220"]
         assert st.resources["flying_aureus"] == 3.0, "Heavenpath 开战 +3 飞黄"
         log.clear()
-        _cast(eng, "1220", "122001")
-        ours = _hit_amounts(log, source="1220")
+        ours = _cast_hits(eng, log, "1220", "122001")
         theirs = run_optimizer(optimizer_driver, _opt_feixiao("basic"))
 
         hand = _fx(1.0)
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方普攻 vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL), "对方 vs 手算"
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours, theirs, hand, msg=('对方 vs 手算', '双方互对'))
         bd = theirs["hits"][0]["breakdown"]
         for k, v in (("defMulti", 0.5), ("resMulti", 1.0), ("baseUniversalMulti", 0.9),
                      ("critMulti", FX_CZ), ("dmgBoostMulti", 1.0)):
@@ -572,8 +526,7 @@ class TestFeixiaoCrosscheck:
         eng, log = _make_logged(_solo_compiled("1220", enemies=_dummy("e1", "wind")))
         st = eng.state.actors["1220"]
         log.clear()
-        _cast(eng, "1220", "122002")
-        ours1 = _hit_amounts(log, source="1220")
+        ours1 = _cast_hits(eng, log, "1220", "122002")
         theirs_skill0 = run_optimizer(optimizer_driver, _opt_feixiao("skill"))
         theirs_fua0 = run_optimizer(optimizer_driver, _opt_feixiao("fua"))
 
@@ -587,8 +540,7 @@ class TestFeixiaoCrosscheck:
         assert "FEIXIAO_TALENT_DMG" in st.modifiers and "FEIXIAO_BOLTCATCH" in st.modifiers
 
         log.clear()
-        _cast(eng, "1220", "122002")
-        ours2 = _hit_amounts(log, source="1220")
+        ours2 = _cast_hits(eng, log, "1220", "122002")
         theirs_skill1 = run_optimizer(optimizer_driver, _opt_feixiao(
             "skill", cond={"talentDmgBuff": True, "skillAtkBuff": True}))
         theirs_fua1 = run_optimizer(optimizer_driver, _opt_feixiao(
@@ -640,7 +592,7 @@ class TestFeixiaoCrosscheck:
         st = eng.state.actors["1220"]
         st.resources["flying_aureus"] = 8.0
         log.clear()
-        _fire_ult_legacy_final(eng, "1220", "122003")
+        _fire_ult(eng, "1220", "122003")
         ours = _hit_amounts(log, source="1220")
         theirs = run_optimizer(optimizer_driver, _opt_feixiao("ult"))
 
@@ -671,7 +623,7 @@ class TestFeixiaoCrosscheck:
         assert e1.broken, "普攻削 10 ≥10 首发即破"
         st.resources["flying_aureus"] = 8.0
         log.clear()
-        _fire_ult_legacy_final(eng, "1220", "122003")
+        _fire_ult(eng, "1220", "122003")
         ours = _hit_amounts(log, source="1220")
         theirs = run_optimizer(optimizer_driver, _opt_feixiao(
             "ult", cond={"weaknessBrokenUlt": True}))
@@ -732,14 +684,12 @@ class TestLingshaCrosscheck:
         eng, log = _make_logged(_solo_compiled("1222", enemies=_dummy("e1", "fire")))
         st = eng.state.actors["1222"]
         log.clear()
-        _cast(eng, "1222", "122201")
-        ours = _hit_amounts(log, source="1222")
+        ours = _cast_hits(eng, log, "1222", "122201")
         theirs = run_optimizer(optimizer_driver, _opt_lingsha("basic"))
 
         hand = _ls(1.0)
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方普攻 vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL), "对方 vs 手算"
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours, theirs, hand, msg=('对方 vs 手算', '双方互对'))
         assert theirs["stats"]["atk"] == pytest.approx(LS_ATK, rel=REL_TOL), (
             "对方 BE 转化后 ATK 810.383805 面板回显（dynamic conversion）")
         assert theirs["stats"]["be"] == pytest.approx(LS_BE, rel=REL_TOL), "对方 BE 0.373 回显"
@@ -757,8 +707,7 @@ class TestLingshaCrosscheck:
         st = eng.state.actors["1222"]
         st.current_hp = 1000.0
         log.clear()
-        _cast(eng, "1222", "122202")
-        ours = _hit_amounts(log, source="1222")
+        ours = _cast_hits(eng, log, "1222", "122202")
         theirs = run_optimizer(optimizer_driver, _opt_lingsha("skill"))
         theirs_heal = run_optimizer(optimizer_driver, _opt_lingsha("skill_heal"))
 
@@ -784,7 +733,7 @@ class TestLingshaCrosscheck:
         st = eng.state.actors["1222"]
         st.current_hp = 1000.0
         log.clear()
-        _fire_ult_legacy_final(eng, "1222", "122203", energy=110.0)
+        _fire_ult(eng, "1222", "122203", energy=110.0)
         ours = _hit_amounts(log, source="1222")
         theirs = run_optimizer(optimizer_driver, _opt_lingsha("ult"))
         theirs_heal = run_optimizer(optimizer_driver, _opt_lingsha("ult_heal"))
@@ -912,14 +861,12 @@ class TestDahliaCrosscheck:
         assert math.isclose(st.current_energy, 35.0), "天赋入战回能 35"
         assert "DANCE_PARTNER_SELF" in st.modifiers, "大丽花自身恒为共舞者"
         log.clear()
-        _cast(eng, "1321", "132101")
-        ours = _hit_amounts(log, source="1321")
+        ours = _cast_hits(eng, log, "1321", "132101")
         theirs = run_optimizer(optimizer_driver, _opt_dahlia("basic"))
 
         hand = _dh(1.0)
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方普攻 vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL), "对方 vs 手算"
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours, theirs, hand, msg=('对方 vs 手算', '双方互对'))
         assert theirs["stats"]["be"] == pytest.approx(DH_BE, rel=REL_TOL), "对方 BE 0.373 回显"
         assert theirs["stats"]["spd"] == pytest.approx(101.0, rel=REL_TOL), (
             "对方 spd 101=96+5（spdBuff=false——行迹3 未实现钉灭）面板回显")
@@ -934,8 +881,7 @@ class TestDahliaCrosscheck:
         eng, log = _make_logged(_solo_compiled("1321", enemies=_dummy("e1", "fire")))
         st = eng.state.actors["1321"]
         log.clear()
-        _cast(eng, "1321", "132102")
-        ours = _hit_amounts(log, source="1321")
+        ours = _cast_hits(eng, log, "1321", "132102")
         theirs = run_optimizer(optimizer_driver, _opt_dahlia(
             "skill", cond={"zoneActive": True}))
 
@@ -949,7 +895,7 @@ class TestDahliaCrosscheck:
         同区数值等价）三方全等."""
         eng, log = _make_logged(_solo_compiled("1321", enemies=_dummy("e1", "fire")))
         log.clear()
-        _fire_ult_legacy_final(eng, "1321", "132103", energy=130.0)
+        _fire_ult(eng, "1321", "132103", energy=130.0)
         ours = _hit_amounts(log, source="1321")
         theirs = run_optimizer(optimizer_driver, _opt_dahlia(
             "ult", cond={"ultDefPen": True}))
@@ -959,8 +905,7 @@ class TestDahliaCrosscheck:
             "我方终结技（WILT 自吃——1000→820 → 1000/1820）vs 手算")
         assert theirs["hits"][0]["breakdown"]["defMulti"] == pytest.approx(
             100 / 182, rel=REL_TOL), "对方 DEF_PEN 0.18 defMulti 回显"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL), "对方 vs 手算"
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours, theirs, hand, msg=('对方 vs 手算', '双方互对'))
         assert "WILT" in eng.state.actors["e1"].modifiers, "WILT 败谢挂上"
 
     def test_fua_bounce_ally_driven(self, optimizer_driver):
@@ -1010,8 +955,7 @@ class TestDahliaCrosscheck:
             "破击发直伤 0.9 区双方同值（对方 superBreakDmg=false 静态未破档）")
 
         log.clear()
-        _cast(eng, "1321", "132101")          # 已击破：直伤 1.0+超击破（10×1.5，0.6）
-        ours_hit = _hit_amounts(log, source="1321")
+        ours_hit = _cast_hits(eng, log, "1321", "132101")  # 已击破：直伤 1.0+超击破（10×1.5，0.6）
         ours_sb = _sb_amounts(log)
         theirs_basic = run_optimizer(optimizer_driver, _opt_dahlia(
             "basic", cond={"zoneActive": True, "superBreakDmg": True}))
@@ -1058,7 +1002,7 @@ class TestDahliaCrosscheck:
         _cast(eng, "1321", "132102")          # 破击+结界开
         assert e1.broken
         log.clear()
-        _fire_ult_legacy_final(eng, "1321", "132103", energy=130.0)
+        _fire_ult(eng, "1321", "132103", energy=130.0)
         ours_hit = _hit_amounts(log, source="1321")
         ours_sb = _sb_amounts(log)
         theirs = run_optimizer(optimizer_driver, _opt_dahlia(

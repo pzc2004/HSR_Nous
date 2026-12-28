@@ -8,8 +8,8 @@ import math
 
 import pytest
 
-from tests._crosscheck_kit import (CA_CR, CA_HP, CA_Q, EV_CD, EV_CR, EV_HP, REL_TOL, Z_CA_CRIT, _POLICY, _cast, _dummy, _fire_ult, _hit_amounts, _inject, _make_logged, _opt_castorice, _opt_evernight, _solo_build, _solo_compiled, _stage, optimizer_driver, run_optimizer)
-from tests._kit import compile_build, stats
+from tests._crosscheck_kit import (CA_CR, CA_HP, CA_Q, EV_CD, EV_CR, EV_HP, REL_TOL, Z_CA_CRIT, _POLICY, _cast, _cast_hits, _dummy, _fire_ult, _hit_amounts, _inc_log, _inject, _make_logged, _opt_castorice, _opt_evernight, _solo_compiled, _stage, assert_parity, optimizer_driver, run_optimizer)
+from tests._kit import compile_build
 
 # ---------------------------------------------------------------------------
 # 口径常数（两侧钉死；fixture 终审值，行迹平铺按模板 trace_stat_effects 并入）
@@ -44,32 +44,8 @@ R_CY2 = 1.544 / 1.344                            # ≈ 1.1488095（结构差 R-C
 
 
 # ---------------------------------------------------------------------------
-# 我方侧引擎件
-# ---------------------------------------------------------------------------
-
-def _solo_build(cid, *, eidolon: int = 0):
-    member = {"character_template": cid, "level": 80}
-    if eidolon:
-        member["eidolon"] = eidolon
-    return {"build": {"team": [member], "policy": _POLICY}}
-
-
-def _solo_compiled(cid, *, enemies):
-    return compile_build(_solo_build(cid), _stage(enemies))
-
-
-
-def _inc_log(eng):
-    """治疗记录仪：on_hp_increase 有序事件流（amount=实回值）."""
-    log = []
-    eng.bus.subscribe("on_hp_increase", lambda et, p, ctx: log.append(dict(p)))
-    return log
-
-
-# ---------------------------------------------------------------------------
 # 对方侧场景模子
 # ---------------------------------------------------------------------------
-
 
 
 def _opt_hyacine(action: str, *, cond: dict | None = None, spd: float = HY_SPD):
@@ -143,14 +119,12 @@ class TestCastoriceCrosscheck:
 
     def test_basic(self, optimizer_driver):
         eng, log = _make_logged(_solo_compiled("1407", enemies=_dummy("e1", "quantum")))
-        _cast(eng, "1407", "140701")
-        ours = _hit_amounts(log, source="1407")
+        ours = _cast_hits(eng, log, "1407", "140701")
         theirs = run_optimizer(optimizer_driver, _opt_castorice("basic"))
 
         hand = 0.5 * CA_HP * 0.5 * 0.9 * Z_CA_CRIT * (1 + CA_Q)
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方普攻 vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL), "对方 vs 手算"
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours, theirs, hand, msg=('对方 vs 手算', '双方互对'))
         bd = theirs["hits"][0]["breakdown"]
         for k, v in (("defMulti", 0.5), ("resMulti", 1.0), ("baseUniversalMulti", 0.9),
                      ("critMulti", Z_CA_CRIT), ("dmgBoostMulti", 1 + CA_Q),
@@ -160,14 +134,12 @@ class TestCastoriceCrosscheck:
     def test_skill_normal_single(self, optimizer_driver):
         """战技 lv10=0.5 单体场（无死龙——memospriteActive=false 档）：双方全等."""
         eng, log = _make_logged(_solo_compiled("1407", enemies=_dummy("e1", "quantum")))
-        _cast(eng, "1407", "140702")
-        ours = _hit_amounts(log, source="1407")
+        ours = _cast_hits(eng, log, "1407", "140702")
         theirs = run_optimizer(optimizer_driver, _opt_castorice("skill"))
 
         hand = 0.5 * CA_HP * 0.5 * 0.9 * Z_CA_CRIT * (1 + CA_Q)
         assert ours == pytest.approx([hand], rel=REL_TOL)
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL)
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL)
+        assert_parity(ours, theirs, hand)
 
     def test_skill_blast_three(self, optimizer_driver):
         """战技 blast（对方只建主目标单发=建模收敛，D6 同族）：主 0.5 比等，
@@ -194,8 +166,7 @@ class TestCastoriceCrosscheck:
         eng, log = _make_logged(_solo_compiled("1407", enemies=_dummy("e1", "quantum")))
         self._ult(eng)
         log.clear()
-        _cast(eng, "1407", "140709")
-        ours_cas = _hit_amounts(log, source="1407")
+        ours_cas = _cast_hits(eng, log, "1407", "140709")
         ours_nw = _hit_amounts(log, source="1407_netherwing")
         theirs0 = run_optimizer(optimizer_driver, _opt_castorice(
             "skill", cond={"memospriteActive": True, "teamDmgBoost": True,
@@ -211,12 +182,8 @@ class TestCastoriceCrosscheck:
             "我方遐蝶半（0 层）vs 手算")
         assert ours_nw == pytest.approx([hand_nw], rel=REL_TOL), (
             "我方死龙半（1 层——源=死龙，对称 buff 场与遐蝶面板逐位一致）vs 手算")
-        assert theirs0["hits"][0]["damage"] == pytest.approx(hand_cas, rel=REL_TOL), (
-            "对方遐蝶半（talentDmgStacks=0 场）vs 手算")
-        assert ours_cas[0] == pytest.approx(theirs0["hits"][0]["damage"], rel=REL_TOL)
-        assert theirs1["hits"][1]["damage"] == pytest.approx(hand_nw, rel=REL_TOL), (
-            "对方死龙半（talentDmgStacks=1 场——共享钉死层数故分场比对）vs 手算")
-        assert ours_nw[0] == pytest.approx(theirs1["hits"][1]["damage"], rel=REL_TOL)
+        assert_parity(ours_cas, theirs0, hand_cas, msg=('对方遐蝶半（talentDmgStacks=0 场）vs 手算', None))
+        assert_parity(ours_nw[0], theirs1, hand_nw, hit=1, msg=('对方死龙半（talentDmgStacks=1 场——共享钉死层数故分场比对）vs 手算', None))
         assert theirs0["hits"][1]["source_entity"] == "Netherwing", (
             "对方死龙半实体归属回显（跨实体缩放段——scaling=遐蝶）")
         assert theirs0["hits"][0]["breakdown"]["resMulti"] == pytest.approx(1.2, rel=REL_TOL), (
@@ -299,15 +266,13 @@ class TestEvernightCrosscheck:
         eng, log = _make_logged(_solo_compiled("1413", enemies=_dummy("e1", "ice")))
         _cast(eng, "1413", "141301")             # 天黑黑+天赋 CD 喂出（2 回合内全盖）
         log.clear()
-        _cast(eng, "1413", "141301")
-        ours = _hit_amounts(log, source="1413")
+        ours = _cast_hits(eng, log, "1413", "141301")
         theirs = run_optimizer(optimizer_driver, _opt_evernight(
             "basic", cond={"talentMemoCdBuff": True}))
 
         hand = 0.5 * EV_HP * 0.5 * 0.9 * (1 + EV_CR * (EV_CD + 0.15 + 0.6)) * 1.5
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方普攻 vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL), "对方 vs 手算"
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours, theirs, hand, msg=('对方 vs 手算', '双方互对'))
 
     def test_panel_evey(self, optimizer_driver):
         """长夜面板归属：Evey HP=忆师×0.5（memoBaseHpScaling）+ CD 全链（继承 0.633
@@ -336,8 +301,7 @@ class TestEvernightCrosscheck:
         self._prep(eng)
         eng.state.actors["1413"].resources["memoria"] = 12.0
         log.clear()
-        _cast(eng, "1413_evey", "1141301")
-        ours = _hit_amounts(log, source="1413_evey")
+        ours = _cast_hits(eng, log, "1413_evey", "1141301")
         theirs = run_optimizer(optimizer_driver, _opt_evernight(
             "memo_skill", cond={"talentMemoCdBuff": True, "memoriaStacks": 15}))
 
@@ -367,16 +331,14 @@ class TestEvernightCrosscheck:
         hand_ult = 2.0 * EVEY_HP * z
         assert ours_ult == pytest.approx([hand_ult], rel=REL_TOL), (
             "我方终结技 AoE（先结后入状态——不吃至暗件）vs 手算")
-        assert theirs_ult["hits"][0]["damage"] == pytest.approx(hand_ult, rel=REL_TOL)
-        assert ours_ult[0] == pytest.approx(theirs_ult["hits"][0]["damage"], rel=REL_TOL)
+        assert_parity(ours_ult, theirs_ult, hand_ult)
         assert "DARKEST_RIDDLE" in eng.state.actors["1413"].modifiers, "至暗之谜已入"
 
         # 至暗态忆灵技：双方增伤 0.6（DR 双件）+ 易伤 0.3（DR_VULN）——对方 enhancedState 场
         # （忆质钉 12 → 施放链 15：<16 窗口保 1141301 模型，≥16 对方切如露）
         eng.state.actors["1413"].resources["memoria"] = 12.0
         log.clear()
-        _cast(eng, "1413_evey", "1141301")
-        ours = _hit_amounts(log, source="1413_evey")
+        ours = _cast_hits(eng, log, "1413_evey", "1141301")
         theirs = run_optimizer(optimizer_driver, _opt_evernight(
             "memo_skill", cond={"talentMemoCdBuff": True, "memoriaStacks": 15,
                                 "enhancedState": True}))
@@ -409,8 +371,7 @@ class TestEvernightCrosscheck:
         self._prep(eng)
         eng.state.actors["1413"].resources["memoria"] = 20.0
         log.clear()
-        _cast(eng, "1413_evey", "1141307", target="e2")
-        main = _hit_amounts(log, source="1413_evey", target="e2")
+        main = _cast_hits(eng, log, "1413_evey", "1141307", target="e2")
         adj1 = _hit_amounts(log, source="1413_evey", target="e1")
         theirs = run_optimizer(optimizer_driver, _opt_evernight(
             "memo_skill", cond={"talentMemoCdBuff": True, "memoriaStacks": 23}))
@@ -440,14 +401,12 @@ class TestHyacineCrosscheck:
 
     def test_basic(self, optimizer_driver):
         eng, log = _make_logged(_solo_compiled("1409", enemies=_dummy("e1", "wind")))
-        _cast(eng, "1409", "140901")
-        ours = _hit_amounts(log, source="1409")
+        ours = _cast_hits(eng, log, "1409", "140901")
         theirs = run_optimizer(optimizer_driver, _opt_hyacine("basic"))
 
         hand = 0.5 * HY_HP * 0.5 * 0.9 * 1.5    # CR 1.0 封顶（阴云莞尔烘焙/对方 trace 件）
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方普攻 vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL), "对方 vs 手算"
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours, theirs, hand, msg=('对方 vs 手算', '双方互对'))
         assert theirs["stats"]["cr"] == pytest.approx(1.05, rel=REL_TOL), (
             "对方 trace CR+100%（min(1,·) 封顶两侧同）")
 
@@ -536,7 +495,6 @@ class TestHyacineCrosscheck:
         assert math.isclose(
             ika.modifiers["IKA_DMG_BOOST"].stat_effects["all_dmg"], 0.8 * 3,
             rel_tol=1e-9), "晨曦 3 层（治疗实例叠层）"
-        tally_dmg = [e for e in eng.bus and []]   # 占位防误用（下行才是真记录仪）
         dmg_log = []
         eng.bus.subscribe("on_hp_decrease", lambda et, p, ctx: dmg_log.append(dict(p)))
         _cast(eng, "1409_ika", "1140901")
@@ -551,9 +509,7 @@ class TestHyacineCrosscheck:
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方 tally 直写基数 vs 手算"
         assert theirs["hits"][0]["damage"] == pytest.approx(h_ref, rel=REL_TOL), (
             "对方引用治疗段（fake heal——recorded=false 但仍求值）vs 手算")
-        assert theirs["hits"][1]["damage"] == pytest.approx(hand, rel=REL_TOL), (
-            "对方 HealTally 段 vs 手算（引用值×0.2×(4000/引用值)≡4000×0.2）")
-        assert ours[0] == pytest.approx(theirs["hits"][1]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours[0], theirs, hand, hit=1, msg=('对方 HealTally 段 vs 手算（引用值×0.2×(4000/引用值)≡4000×0.2）', '双方互对'))
         assert theirs["hits"][1]["damage_function"] == "HealTally"
         assert theirs["hits"][1]["source_entity"] == "Ica"
         assert math.isclose(hya.resources["hyacine_cumulative_heal"], 2000.0,
@@ -605,14 +561,12 @@ class TestCyreneCrosscheck:
 
     def test_basic(self, optimizer_driver):
         eng, log = _make_logged(_solo_compiled("1415", enemies=_dummy("e1", "ice")))
-        _cast(eng, "1415", "141501")
-        ours = _hit_amounts(log, source="1415")
+        ours = _cast_hits(eng, log, "1415", "141501")
         theirs = run_optimizer(optimizer_driver, _opt_cyrene("basic"))
 
         hand = 0.5 * CY_HP * 0.5 * 0.9 * Z_CY_CRIT * 1.2   # 天赋全队增伤 0.2
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方普攻 vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL), "对方 vs 手算"
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours, theirs, hand, msg=('对方 vs 手算', '双方互对'))
 
     def test_enhanced_basic_ripples(self, optimizer_driver):
         """涟漪态 141508：单体 0.3+全体 0.3（对方聚合 0.6 单发，段数差）+ 双方
@@ -682,15 +636,13 @@ class TestCyreneCrosscheck:
         （我方 _inject 提速 / 对方钉 spd=190，finalize 档）比等；110 场两侧同灭."""
         eng, log = _make_logged(_solo_compiled("1415", enemies=_dummy("e1", "ice")))
         _inject(eng, "1415", "XC_SPD", {"spd": 80.0})   # 110+80=190
-        _cast(eng, "1415", "141501")
-        ours = _hit_amounts(log, source="1415")
+        ours = _cast_hits(eng, log, "1415", "141501")
         theirs = run_optimizer(optimizer_driver, _opt_cyrene("basic", spd=190))
 
         z = 0.5 * 0.9 * Z_CY_CRIT * (1 + 0.2 + 0.2) * 1.2    # 天赋 0.2+三相 0.2，冰抗穿 0.2
         hand = 0.5 * CY_HP * z
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方三相档 vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL), "对方 vs 手算"
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours, theirs, hand, msg=('对方 vs 手算', '双方互对'))
         assert theirs["hits"][0]["breakdown"]["resMulti"] == pytest.approx(1.2, rel=REL_TOL), (
             "对方 finalize 冰抗穿 (190-180)×2%")
         # 低速场两侧同灭（既有 test_basic 即 110 场——此处单钉门控负例回显）
@@ -820,8 +772,7 @@ class TestEvernightToCastorice:
         assert math.isclose(eng.pipeline.effective_stats(nw)["crit_dmg"], halo_cd,
                             rel_tol=1e-9), "我方光环 CD 落死龙（snapshot 全值口径）"
         log.clear()
-        _cast(eng, "1407_netherwing", "1140702")
-        ours = _hit_amounts(log, source="1407_netherwing")
+        ours = _cast_hits(eng, log, "1407_netherwing", "1140702")
         theirs = run_optimizer(optimizer_driver, _opt_castorice(
             "memo_skill", cond={"memospriteActive": True, "teamDmgBoost": True,
                                 "talentDmgStacks": 3, "memoSkillEnhances": 1,
@@ -833,9 +784,7 @@ class TestEvernightToCastorice:
         hand = 0.24 * CA_HP * z
         assert ours == pytest.approx([hand], rel=REL_TOL), (
             "我方焰息（天赋 3 层/西风 0/境界 1.2/易伤 1.3）vs 手算")
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL), (
-            "对方（evernightCombatCD 钉 1.383 → 光环 0.33192+天亮了 0.15 同源）vs 手算")
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours, theirs, hand, msg=('对方（evernightCombatCD 钉 1.383 → 光环 0.33192+天亮了 0.15 同源）vs 手算', '双方互对'))
         assert theirs["entity_stats"][1]["cd"] == pytest.approx(halo_cd, rel=REL_TOL), (
             "对方死龙 CD 回显（teammate 链忆灵暴伤落点）")
         assert theirs["hits"][0]["breakdown"]["vulnMulti"] == pytest.approx(1.3, rel=REL_TOL)

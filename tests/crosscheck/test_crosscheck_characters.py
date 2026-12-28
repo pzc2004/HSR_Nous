@@ -9,8 +9,8 @@ import math
 import pytest
 
 from hsr_nous.sim.state import Modifier
-from tests._crosscheck_kit import (AC_ATK, HT_ATK, REL_TOL, Z, _POLICY, _acheron_ult, _cast, _dummy, _hit_amounts, _knots, _make_logged, _opt_herta, _stage, optimizer_driver, run_optimizer)
-from tests._kit import compile_build, stats
+from tests._crosscheck_kit import (AC_ATK, HT_ATK, REL_TOL, Z, _POLICY, _acheron_ult, _cast, _cast_hits, _dummy, _hit_amounts, _knots, _make_logged, _opt_herta, _stage, assert_parity, optimizer_driver, run_optimizer)
+from tests._kit import (compile_build)
 
 # ---------------------------------------------------------------------------
 # 口径常数（两侧钉死）
@@ -61,8 +61,7 @@ class TestHertaCrosscheck:
 
     def test_basic(self, optimizer_driver):
         eng, log = _make_logged(_herta_compiled())
-        _cast(eng, "1013", "101301")
-        ours = _hit_amounts(log, source="1013")
+        ours = _cast_hits(eng, log, "1013", "101301")
         theirs = run_optimizer(optimizer_driver, _opt_herta("basic"))
 
         assert ours == pytest.approx([1.0 * HT_ATK * Z], rel=REL_TOL), "我方普攻单段 vs 手算"
@@ -79,8 +78,7 @@ class TestHertaCrosscheck:
         eng, log = _make_logged(_herta_compiled())
         eng.state.actors["e1"].current_hp = 0.4 * eng.pipeline.effective_stats(
             eng.state.actors["e1"])["hp"]
-        _cast(eng, "1013", "101302")
-        ours = _hit_amounts(log, source="1013")
+        ours = _cast_hits(eng, log, "1013", "101302")
         theirs = run_optimizer(optimizer_driver, _opt_herta("skill"))
 
         assert ours == pytest.approx([1.0 * HT_ATK * Z], rel=REL_TOL)
@@ -107,8 +105,7 @@ class TestHertaCrosscheck:
                 "def": 1000, "max_toughness": 9999, "weakness": ["ice"]}]
         eng, log = _make_logged(_herta_compiled(enemies=low))
         eng.state.actors["e1"].current_hp = 520.0   # >50%×1000；吃 268.5 后 ≤50% 跨线
-        _cast(eng, "1013", "101301")
-        ours = _hit_amounts(log, source="1013")
+        ours = _cast_hits(eng, log, "1013", "101301")
         theirs = run_optimizer(optimizer_driver, _opt_herta("fua"))
 
         assert ours == pytest.approx([1.0 * HT_ATK * Z, 0.4 * HT_ATK * Z], rel=REL_TOL), (
@@ -124,8 +121,7 @@ class TestHertaCrosscheck:
         assert math.isclose(
             eng.pipeline.effective_stats(eng.state.actors["1013"])["atk"], HT_ATK * 1.4,
             rel_tol=1e-9), "我方秘技通道面板"
-        _cast(eng, "1013", "101301")
-        ours = _hit_amounts(log, source="1013")
+        ours = _cast_hits(eng, log, "1013", "101301")
         theirs = run_optimizer(optimizer_driver,
                                _opt_herta("basic", conditionals={"techniqueBuff": True}))
 
@@ -146,15 +142,13 @@ class TestHertaKnownDivergence:
         命中域 target_hp_ratio 键落地，常驻 hit_condition 件承载——满血假人双方
         增伤池同 1.45，三方全等."""
         eng, log = _make_logged(_herta_compiled())
-        _cast(eng, "1013", "101302")
-        ours = _hit_amounts(log, source="1013")[0]
+        ours = _cast_hits(eng, log, "1013", "101302")[0]
         theirs = run_optimizer(optimizer_driver,
                                _opt_herta("skill", conditionals={"enemyHpGte50": True}))
 
         hand = 1.0 * HT_ATK * Z * 1.45
         assert ours == pytest.approx(hand, rel=REL_TOL), "我方满血场 vs 手算（1.45 池）"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL), "对方 vs 手算"
-        assert ours == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours, theirs, hand, msg=('对方 vs 手算', '双方互对'))
         assert theirs["hits"][0]["breakdown"]["dmgBoostMulti"] == pytest.approx(1.45, rel=REL_TOL)
 
     def test_ult_frozen_boost(self, optimizer_driver):
@@ -172,8 +166,7 @@ class TestHertaKnownDivergence:
 
         hand = 2.0 * HT_ATK * Z * 1.2
         assert ours == pytest.approx(hand, rel=REL_TOL), "我方冻结场 vs 手算（1.2 池）"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL), "对方 vs 手算"
-        assert ours == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours, theirs, hand, msg=('对方 vs 手算', '双方互对'))
         assert theirs["hits"][0]["breakdown"]["dmgBoostMulti"] == pytest.approx(1.2, rel=REL_TOL)
 
     def test_e6_window(self, optimizer_driver):
@@ -182,16 +175,14 @@ class TestHertaKnownDivergence:
         大招后普攻（E3 lv7=1.1）：双方全等；当次大招（E5 lv12=2.16）：对方恰为 ×1.25."""
         eng, log = _make_logged(_herta_compiled(eidolon=6))
         _herta_ult(eng)
-        _cast(eng, "1013", "101301")
-        ours = _hit_amounts(log, source="1013")
+        ours = _cast_hits(eng, log, "1013", "101301")
         theirs_ult = run_optimizer(optimizer_driver, _opt_herta("ult", eidolon=6))
         theirs_basic = run_optimizer(optimizer_driver, _opt_herta("basic", eidolon=6))
 
         # 大招后普攻：我方 E6_ATK_UP 生效 ≡ 对方常开件——全等（含 E3 随档 1.1）
         hand_basic = 1.1 * HT_ATK * 1.25 * Z
         assert ours[1] == pytest.approx(hand_basic, rel=REL_TOL), "我方大招后普攻 vs 手算"
-        assert theirs_basic["hits"][0]["damage"] == pytest.approx(hand_basic, rel=REL_TOL)
-        assert ours[1] == pytest.approx(theirs_basic["hits"][0]["damage"], rel=REL_TOL)
+        assert_parity(ours[1], theirs_basic, hand_basic)
         assert theirs_basic["stats"]["atk"] == pytest.approx(HT_ATK * 1.25, rel=REL_TOL)
         # 当次大招：我方无 E6 覆盖（2.16 lv12），对方含 25% → 恰为 ×1.25
         assert ours[0] == pytest.approx(2.16 * HT_ATK * Z, rel=REL_TOL), "我方当次大招 vs 手算"
@@ -266,8 +257,7 @@ class TestAcheronCrosscheck:
 
     def test_basic(self, optimizer_driver):
         eng, log = _make_logged(_acheron_compiled())
-        _cast(eng, "1308", "130801")
-        ours = _hit_amounts(log, source="1308")
+        ours = _cast_hits(eng, log, "1308", "130801")
         theirs = run_optimizer(optimizer_driver, _opt_acheron("basic"))
 
         assert ours == pytest.approx([1.0 * AC_ATK * Z], rel=REL_TOL)
@@ -277,8 +267,7 @@ class TestAcheronCrosscheck:
     def test_skill_single(self, optimizer_driver):
         """战技 lv10=1.6 单体场（1 敌 → blast 无相邻）：双方全等."""
         eng, log = _make_logged(_acheron_compiled())
-        _cast(eng, "1308", "130802")
-        ours = _hit_amounts(log, source="1308")
+        ours = _cast_hits(eng, log, "1308", "130802")
         theirs = run_optimizer(optimizer_driver, _opt_acheron("skill"))
 
         assert ours == pytest.approx([1.6 * AC_ATK * Z], rel=REL_TOL)

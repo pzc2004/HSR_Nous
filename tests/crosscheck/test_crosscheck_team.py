@@ -6,8 +6,8 @@ from __future__ import annotations
 
 import pytest
 
-from tests._crosscheck_kit import (AC_ATK, REL_TOL, Z, _POLICY, _acheron_ult, _cast, _clean_knots, _hit_amounts, _inject, _knots, _make_logged, _stage, optimizer_driver, run_optimizer)
-from tests._kit import compile_build, stats
+from tests._crosscheck_kit import (AC_ATK, REL_TOL, Z, _POLICY, _acheron_ult, _cast, _cast_hits, _clean_knots, _hit_amounts, _inject, _knots, _make_logged, _stage, assert_parity, optimizer_driver, run_optimizer)
+from tests._kit import (compile_build)
 
 # ---------------------------------------------------------------------------
 # 口径常数（两侧钉死）
@@ -162,15 +162,13 @@ class TestTribbieToAcheron:
         _tribbie_skill(eng)
         assert eng.pipeline.effective_stats(eng.state.actors["1308"])["res_pen"] \
             == pytest.approx(0.24, rel=1e-9), "我方光环辐射落黄泉面板"
-        _cast(eng, "1308", "130802")
-        ours = _hit_amounts(log, source="1308")
+        ours = _cast_hits(eng, log, "1308", "130802")
         theirs = run_optimizer(optimizer_driver, _opt_ac(
             "skill", [_tm_tribbie(numinosity=True, ultZone=False)]))
 
         hand = 1.6 * AC_ATK * Z * 1.24
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方 vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL), "对方 vs 手算"
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours, theirs, hand, msg=('对方 vs 手算', '双方互对'))
         assert theirs["hits"][0]["breakdown"]["resMulti"] == pytest.approx(1.24, rel=REL_TOL)
 
     def test_skill_zone_only(self, optimizer_driver):
@@ -178,8 +176,7 @@ class TestTribbieToAcheron:
         + 境界附加单段双盲（单开态 84.473231）."""
         eng, log = _make_logged(_team_compiled())
         _prep_zone(eng, log, numinosity=False)
-        _cast(eng, "1308", "130802")
-        ours = _hit_amounts(log, source="1308")
+        ours = _cast_hits(eng, log, "1308", "130802")
         adds = _zone_adds(log)
         theirs = run_optimizer(optimizer_driver, _opt_ac(
             "skill", [_tm_tribbie(numinosity=False, ultZone=True)]))
@@ -188,8 +185,7 @@ class TestTribbieToAcheron:
 
         hand = 1.6 * AC_ATK * Z * 1.3
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方 vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL), "对方 vs 手算"
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours, theirs, hand, msg=('对方 vs 手算', '双方互对'))
         assert theirs["hits"][0]["breakdown"]["vulnMulti"] == pytest.approx(1.3, rel=REL_TOL)
         assert len(adds) == 1, "单敌单段攻击 → 1 段境界附加"
         assert adds[0]["amount"] == pytest.approx(_zone_add_hand(numinosity=False), rel=REL_TOL), (
@@ -203,16 +199,14 @@ class TestTribbieToAcheron:
         """双件：抗穿 0.24 + 承伤 0.30 同发——两族乘区独立叠乘."""
         eng, log = _make_logged(_team_compiled())
         _prep_zone(eng, log)
-        _cast(eng, "1308", "130802")
-        ours = _hit_amounts(log, source="1308")
+        ours = _cast_hits(eng, log, "1308", "130802")
         adds = _zone_adds(log)
         theirs = run_optimizer(optimizer_driver, _opt_ac(
             "skill", [_tm_tribbie(numinosity=True, ultZone=True)]))
 
         hand = 1.6 * AC_ATK * Z * 1.24 * 1.3
         assert ours == pytest.approx([hand], rel=REL_TOL)
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL)
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL)
+        assert_parity(ours, theirs, hand)
         assert len(adds) == 1
         assert adds[0]["amount"] == pytest.approx(_zone_add_hand(), rel=REL_TOL)
 
@@ -265,8 +259,7 @@ class TestAventurineToAcheron:
         assert eng._fire_ultimate(st, ult) is True
         assert eng.pipeline.effective_stats(eng.state.actors["1308"])["crit_dmg"] \
             == pytest.approx(0.5, abs=1e-12), "我方「不安」摘除未实现——黄泉面板无暴伤承"
-        _cast(eng, "1308", "130802")
-        ours = _hit_amounts(log, source="1308")
+        ours = _cast_hits(eng, log, "1308", "130802")
         theirs = run_optimizer(optimizer_driver, _opt_ac(
             "skill", [_tm_aventurine(fortifiedWagerBuff=True, enemyUnnervedDebuff=True)]))
 
@@ -282,15 +275,13 @@ class TestAventurineToAcheron:
         暴伤承通道（其余跨 actor 传导链两侧同构）."""
         eng, log = _make_logged(_team_compiled())
         _inject(eng, "1308", "XC_CD", {"crit_dmg": 0.15})
-        _cast(eng, "1308", "130802")
-        ours = _hit_amounts(log, source="1308")
+        ours = _cast_hits(eng, log, "1308", "130802")
         theirs = run_optimizer(optimizer_driver, _opt_ac(
             "skill", [_tm_aventurine(fortifiedWagerBuff=True, enemyUnnervedDebuff=True)]))
 
         hand = 1.6 * AC_ATK * 0.5 * 0.9 * 1.0325
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方注入件 vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL), "对方 vs 手算"
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours, theirs, hand, msg=('对方 vs 手算', '双方互对'))
 
 
 # ===========================================================================
@@ -307,23 +298,20 @@ class TestCombinedPool:
         eng, log = _make_logged(_team_compiled())
         _inject(eng, "1308", "XC_CD", {"crit_dmg": 0.15})
         _prep_zone(eng, log)
-        _cast(eng, "1308", "130802")
-        ours = _hit_amounts(log, source="1308")
+        ours = _cast_hits(eng, log, "1308", "130802")
         theirs = run_optimizer(optimizer_driver, _opt_ac(
             "skill", [_tm_tribbie(numinosity=True, ultZone=True),
                       _tm_aventurine(fortifiedWagerBuff=True, enemyUnnervedDebuff=True)]))
 
         hand = 1.6 * AC_ATK * 0.5 * 0.9 * 1.0325 * 1.24 * 1.3
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方 vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL), "对方 vs 手算"
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours, theirs, hand, msg=('对方 vs 手算', '双方互对'))
 
     def test_skill_both_unpinned(self, optimizer_driver):
         """双开不注入：缇宝双件全等 + T1 砂金件钉差——组合结构差恰为 1.0325/1.025."""
         eng, log = _make_logged(_team_compiled())
         _prep_zone(eng, log)
-        _cast(eng, "1308", "130802")
-        ours = _hit_amounts(log, source="1308")
+        ours = _cast_hits(eng, log, "1308", "130802")
         theirs = run_optimizer(optimizer_driver, _opt_ac(
             "skill", [_tm_tribbie(numinosity=True, ultZone=True),
                       _tm_aventurine(fortifiedWagerBuff=True, enemyUnnervedDebuff=True)]))
@@ -364,8 +352,7 @@ class TestCombinedPool:
         eng, log = _make_logged(_team_compiled(aventurine=False, extra_nihility=2))
         _inject(eng, "1308", "XC_BOOST", {"all_dmg": 0.2})
         _prep_zone(eng, log)
-        _cast(eng, "1308", "130802")
-        ours = _hit_amounts(log, source="1308")
+        ours = _cast_hits(eng, log, "1308", "130802")
         theirs = run_optimizer(optimizer_driver, _opt_ac(
             "skill", [_tm_tribbie(numinosity=True, ultZone=True),
                       {"path": "Nihility"}, {"path": "Nihility"}],
@@ -373,9 +360,7 @@ class TestCombinedPool:
 
         hand = 1.6 * AC_ATK * Z * 1.24 * 1.3 * 1.2 * 1.6
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方乘算池 vs 手算"
-        assert theirs["hits"][0]["damage"] == pytest.approx(hand, rel=REL_TOL), (
-            "对方乘算池 vs 手算")
-        assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL), "双方互对"
+        assert_parity(ours, theirs, hand, msg=('对方乘算池 vs 手算', '双方互对'))
         bd = theirs["hits"][0]["breakdown"]
         assert bd["dmgBoostMulti"] == pytest.approx(1.2, rel=REL_TOL)
         assert bd["finalDmgMulti"] == pytest.approx(1.6, rel=REL_TOL)

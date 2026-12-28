@@ -9,6 +9,7 @@ import math
 import pytest
 
 from hsr_nous.sim.pipeline import MODE_EXPECTED
+from hsr_nous.sim.policy_api import ULT_AFTER_ACTION
 from tests._builders import compile_parts, engine_of, engine_of_parts
 from tests._template_materialize import TEST_TEMPLATE_ROOTS
 
@@ -356,10 +357,8 @@ def test_kill_target_enemy_wipe_and_party_wipe_universal():
     assert eng3._should_terminate() is True
 
 
-def test_cerydra_surprise_skill_duplication():
-    """奇袭战技复制（刻律德菈爵位机制核心，实锤）：
-    军功充能≥6 + 军功持有者放战技 → $event.action_id 动态复刻（持有者再放一次），
-    随后消耗 6 充能；insert 闸防奇袭套娃；普攻/战技充能恢复（141204 天赋有记录）。"""
+def _cerydra_engine():
+    """刻律德菈（1412）+ 白厄（1408）对假人：军功 + 充能 6 就位（军功=实战刻律德菈战技施加）."""
     from tests._data_env import data_skip_reason, starrailres_available
     if not starrailres_available():
         pytest.skip(data_skip_reason())  # 依赖 data/ 下 1412 模板（gitignored）
@@ -385,6 +384,14 @@ def test_cerydra_surprise_skill_duplication():
         modifier_id="CYD_MERIT", name="军功", modifier_type="buff", duration=0,
         dispellable=False, source_id="1412"))
     st_cyd.resources["cerydra_charge"] = 6.0
+    return eng, st_cyd, st_p
+
+
+def test_cerydra_surprise_skill_duplication():
+    """奇袭战技复制（刻律德菈爵位机制核心，实锤）：
+    军功充能≥6 + 军功持有者放战技 → $event.action_id 动态复刻（持有者再放一次），
+    随后消耗 6 充能；insert 闸防奇袭套娃；普攻/战技充能恢复（141204 天赋有记录）。"""
+    eng, st_cyd, st_p = _cerydra_engine()
     actions = []
     eng.bus.subscribe("on_action", lambda et, p, ctx: actions.append(p))
 
@@ -405,10 +412,14 @@ def test_cerydra_surprise_skill_duplication():
     # 充能：6 + 本动天赋 +1 - 奇袭耗 6 = 1
     assert st_cyd.resources["cerydra_charge"] == 1.0, (
         f"充能结算不符（6+1-6=1）：{st_cyd.resources['cerydra_charge']}")
+    # insert 闸：复制的那次不得再触发奇袭（恰好两次，不是三次/无限）
 
-    # 奇袭条件求值级负例（官方 141202"using their Skill on enemy targets"）：
-    # self/ally 目标战技不命中（140809 自身强化战技不触发——实战同口径），敌方目标命中
-    st_cyd.resources["cerydra_charge"] = 6.0   # 复位充能（前面已被奇袭耗成 1——门 >= 6 要过）
+
+def test_cerydra_surprise_target_type_truth_table():
+    """奇袭条件求值级负例（官方 141202"using their Skill on enemy targets"）：
+    self/ally 目标战技不命中（140809 自身强化战技不触发——实战同口径），敌方目标命中
+    """
+    eng, st_cyd, _st_p = _cerydra_engine()
     cond = next(h.condition_expr for h in eng._compiled_hooks
                 if h.owner_id == "1412" and any(e.get("effect_type") == "trigger_action"
                                                for e in h.effects))
@@ -419,62 +430,60 @@ def test_cerydra_surprise_skill_duplication():
         assert bool(eng._expr.evaluate(cond, eng._hook_ctx(st_cyd, payload),
                                        functions=eng._hooks._hook_functions(st_cyd))) is want, (
             f"target_type={tt} 奇袭条件应为 {want}")
-    # insert 闸：复制的那次不得再触发奇袭（恰好两次，不是三次/无限）
 
 
-def test_gain_energy_event_channel_and_target_namespace():
+class _PickTarget:
+    ult_timing = ULT_AFTER_ACTION
+
+    def __init__(self, target_id):
+        self.target_id = target_id
+
+    def select_action(self, st, legal, eng=None):
+        return legal[0]
+
+    def select_target(self, st, action_type, candidates, eng=None):
+        return next((c for c in candidates if c.actor.actor_id == self.target_id), None)
+
+    def select_ultimate(self, st, ready, eng=None):
+        return next((a for s, a in ready if s.actor.actor_id == "999901"), None)
+
+
+_GAIN_ENERGY_STAGE = {"stage": {"stage_id": "s", "enemies": [
+    # 木桩（无行动表=占位不攻击）——排除"敌方攻击指白厄喂火种"的干扰源
+    {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 50,
+     "max_toughness": 9999, "weakness": ["physical"]}],
+    "termination": {"mode": "fixed_av", "max_action_value": 400}}}
+
+
+def _gain_energy_engine(target_id):
+    """白厄 + 队友A（130 能量上限）+ 999901 单充族的引擎；目标由 _PickTarget 指定."""
+    build = {"build": {"team": [
+        {"character_template": "1408", "level": 80},
+        {"character_template": "999901", "level": 80},
+        {"actor_id": "ally", "name": "队友A", "inline": True,
+         "base_stats": {"atk": 1000, "spd": 90, "hp": 3000, "max_energy": 130},
+         "actions": [{"action_id": "ally_basic", "name": "普攻", "action_type": "basic",
+                      "target_type": "single", "damage_type": "physical",
+                      "scaling": [{"atk": 1.0}], "toughness_dmg": 10}]},
+    ], "policy": {"name": "p", "action_rules": [
+        {"condition": "true", "action": "basic", "priority": 0}]}}}
+    eng = engine_of(
+        compile_parts(build, _GAIN_ENERGY_STAGE, template_roots=TEST_TEMPLATE_ROOTS),
+        mode=MODE_EXPECTED, initial_energy_ratio=0.0)
+    eng.setup()
+    eng.state.actors["999901"].current_energy = 100.0   # 满能即放
+    eng.decision = _PickTarget(target_id)
+    return eng
+
+
+def test_gain_energy_event_channel_target_max_energy():
     """gain_energy '$event.<字段>' 通道 + $target 命名空间（停云/星期日单充族实例）：
+    对 130 上限队友充 = 26（0.2×130，按目标面板逐目标求值）。
 
-    - 对 130 上限队友充 = 26（0.2×130，按目标面板逐目标求值）；
-    - 对白厄充：能量被 0 上限截断，但回能事件触发 140804 特殊充能 hook → 火种 +1，
-      叠上 140804"成为目标"+1 → 一次充能大 = 2 火种（实战口径）。
+    按事件断言（不吃队友自动作回能的干扰：86=60 自动 + 26 本效果）；
+    on_gain_energy 是 waterfall 事件——必须 subscribe_waterfall 才挂得上（subscribe 只收 emit 类）
     """
-    from hsr_nous.sim.policy_api import ULT_AFTER_ACTION
-
-    class _PickTarget:
-        ult_timing = ULT_AFTER_ACTION
-
-        def __init__(self, target_id):
-            self.target_id = target_id
-
-        def select_action(self, st, legal, eng=None):
-            return legal[0]
-
-        def select_target(self, st, action_type, candidates, eng=None):
-            return next((c for c in candidates if c.actor.actor_id == self.target_id), None)
-
-        def select_ultimate(self, st, ready, eng=None):
-            return next((a for s, a in ready if s.actor.actor_id == "999901"), None)
-
-    stage = {"stage": {"stage_id": "s", "enemies": [
-        # 木桩（无行动表=占位不攻击）——排除"敌方攻击指白厄喂火种"的干扰源
-        {"actor_id": "e1", "name": "假人", "hp": 1e9, "spd": 50,
-         "max_toughness": 9999, "weakness": ["physical"]}],
-        "termination": {"mode": "fixed_av", "max_action_value": 400}}}
-
-    def _make(target_id):
-        build = {"build": {"team": [
-            {"character_template": "1408", "level": 80},
-            {"character_template": "999901", "level": 80},
-            {"actor_id": "ally", "name": "队友A", "inline": True,
-             "base_stats": {"atk": 1000, "spd": 90, "hp": 3000, "max_energy": 130},
-             "actions": [{"action_id": "ally_basic", "name": "普攻", "action_type": "basic",
-                          "target_type": "single", "damage_type": "physical",
-                          "scaling": [{"atk": 1.0}], "toughness_dmg": 10}]},
-        ], "policy": {"name": "p", "action_rules": [
-            {"condition": "true", "action": "basic", "priority": 0}]}}}
-        eng = engine_of(
-            compile_parts(build, stage, template_roots=TEST_TEMPLATE_ROOTS),
-            mode=MODE_EXPECTED, initial_energy_ratio=0.0)
-        eng.setup()
-        eng.state.actors["999901"].current_energy = 100.0   # 满能即放
-        eng.decision = _PickTarget(target_id)
-        return eng
-
-    # —— A：对 130 上限队友充 → 0.2×130 = 26（$target.max_energy 按目标求值）——
-    # 按事件断言（不吃队友自动作回能的干扰：86=60 自动 + 26 本效果）；
-    # on_gain_energy 是 waterfall 事件——必须 subscribe_waterfall 才挂得上（subscribe 只收 emit 类）
-    eng = _make("ally")
+    eng = _gain_energy_engine("ally")
     evts = []
     eng.bus.subscribe_waterfall("on_gain_energy", lambda et, p, ctx: evts.append(p) or None)
     eng.run()
@@ -482,8 +491,11 @@ def test_gain_energy_event_channel_and_target_namespace():
     assert len(hit) == 1 and math.isclose(hit[0]["amount"], 26.0, abs_tol=1e-6), (
         f"应按目标上限 20% 充 26：{hit}")
 
-    # —— B：对白厄充 → 能量截断为 0、火种 +2（目标 1 + 回能 1）——
-    eng = _make("1408")
+
+def test_gain_energy_event_channel_phainon_truncation():
+    """对白厄充：能量被 0 上限截断，但回能事件触发 140804 特殊充能 hook → 火种 +1，
+    叠上 140804"成为目标"+1 → 一次充能大 = 2 火种（实战口径）。"""
+    eng = _gain_energy_engine("1408")
     gains = []
     eng.bus.subscribe("on_resource_gain", lambda et, p, ctx: gains.append(p))
     eng.run()
