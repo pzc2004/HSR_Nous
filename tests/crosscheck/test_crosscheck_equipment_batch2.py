@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import pytest
 
-from tests._crosscheck_kit import (AC_ATK, BREAK_BASE_10, BREAK_BASE_10_PHY, GP_ATK_W, GP_CZ, GP_DEF_W, GP_ICE, HT_ATK, LC_ATK_W, LC_CZ, PH_ATK, PH_CD, PH_CR, PH_SPD, REL_TOL, RT_ATK, RT_CD, RT_CR, Z, Z_PH, _acheron_opt, _break_amounts, _cast, _cast_hits, _compiled, _eff, _eff_spd, _emit, _fragile_toughness, _herta_opt, _hit_amounts, _hits_of, _inject, _kill_enemies, _lc, _low_hp_enemy, _make_logged, _member_build, _member_build2, _opt_gepard, _opt_luocha, _pha_opt, _ratio_opt, _ult, assert_parity, optimizer_driver, run_optimizer)
+from tests._crosscheck_kit import (AC_ATK, BREAK_BASE_10, BREAK_BASE_10_PHY, GP_ATK_W, GP_CZ, GP_DEF_W, GP_ICE, HT_ATK, LC_ATK_W, LC_CZ, PH_ATK, PH_CD, PH_CR, PH_SPD, REL_TOL, RT_ATK, RT_CD, RT_CR, Z, Z_PH, _acheron_opt, _break_amounts, _cast, _cast_hits, _compiled, _eff, _eff_spd, _emit, _fragile_toughness, _herta_opt, _hit_amounts, _hits_of, _inject, _kill_enemies, _lc, _low_hp_enemy, _make_logged, _member_build, _member_build2, _opt_gepard, _opt_luocha, _pha_opt, _ratio_opt, _fire_ult, assert_parity, optimizer_driver, run_optimizer)
 # ---------------------------------------------------------------------------
 # 口径常数（本批新增；载体既有常数从各波文件复用）
 # ---------------------------------------------------------------------------
@@ -37,8 +37,6 @@ LC23005_ATK, LC23005_DEF = 476.28, 595.35
 
 # 击破基准（我方口径：3767.5533×scaling×(0.5+maxToughness/40)×def0.5——
 # 对方 kind=character 不出击破段，击破段一律我方 vs 手算单钉；物理 scaling=2.0）
-BREAK_BASE_10 = 3767.5533 * (0.5 + 10 / 40) * 0.5          # 雷/冰 scaling=1.0，韧性 10
-BREAK_BASE_10_PHY = BREAK_BASE_10 * 2.0                    # 物理 scaling=2.0
 
 
 # ===========================================================================
@@ -637,7 +635,7 @@ class TestLC23031IVentureForthToHunt:
                 "actor": "1305", "action_type": "follow_up", "action_id": "t_fua",
                 "target_type": "single", "target": "e1", "actor_type": "character"}, eng.state)
         assert eng.state.actors["1305"].modifiers["LC_23031_LUMINFLUX"].stacks == 2
-        _ult(eng, "1305", "130503", 140.0)
+        _fire_ult(eng, "1305", "130503", energy=140.0)
         ours = _hit_amounts(log, source="1305")
         white = RT_ATK + LC23031_ATK
         theirs = run_optimizer(optimizer_driver, _ratio_opt(
@@ -699,7 +697,7 @@ class TestLC23018AnInstantBeforeAGaze:
         """黑塔能量上限 110 → 增伤 39.6%（min(110,180)×0.36%——对方读 base_energy
         场景槽同式）."""
         eng, log = _make_logged(_compiled(_member_build("1013", lc="23018"), "ice"))
-        _ult(eng, "1013", "101303", 110.0)
+        _fire_ult(eng, "1013", "101303", energy=110.0)
         ours = _hit_amounts(log, source="1013")
         white = HT_ATK + LC23018_ATK
         sc = _herta_opt(
@@ -845,7 +843,7 @@ class TestLC23032ScentAloneStaysTrue:
         """终结技挂忘忧（after_being_hit 结算后——当次不吃，S15 钉）→ 下一次普攻
         比等（10% 档——BE 0.6<150%，双方同闸）."""
         eng, log = _make_logged(_compiled(_member_build("1203", lc="23032"), "imaginary"))
-        _ult(eng, "1203", "120303", 100.0)
+        _fire_ult(eng, "1203", "120303", energy=100.0)
         assert "LC_23032_WOEFREE" in eng.state.actors["e1"].modifiers
         ours = _cast_hits(eng, log, "1203", "120301")
         white = LC_ATK_W + LC23032_ATK
@@ -872,7 +870,7 @@ class TestLC23032ScentAloneStaysTrue:
         """S15 结构差：对方 VULNERABILITY 恒开（当次大招即吃）；我方 after_being_hit
         结算后挂 → 当次大招 对方/我方 = 1.10."""
         eng, log = _make_logged(_compiled(_member_build("1203", lc="23032"), "imaginary"))
-        _ult(eng, "1203", "120303", 100.0)
+        _fire_ult(eng, "1203", "120303", energy=100.0)
         ours = _hit_amounts(log, source="1203")[0]
         white = LC_ATK_W + LC23032_ATK
         atk = white * 1.28
@@ -892,7 +890,7 @@ class TestLC23032ScentAloneStaysTrue:
         （param_2+param_4）→ 下一次普攻比等（对方 BE≥1.5 追加档同闸）."""
         eng, log = _make_logged(_compiled(_member_build("1203", lc="23032"), "imaginary"))
         _inject(eng, "1203", "XC_BE", {"break_effect": 0.9})
-        _ult(eng, "1203", "120303", 100.0)
+        _fire_ult(eng, "1203", "120303", energy=100.0)
         ours = _cast_hits(eng, log, "1203", "120301")
         white = LC_ATK_W + LC23032_ATK
         atk = white * 1.28

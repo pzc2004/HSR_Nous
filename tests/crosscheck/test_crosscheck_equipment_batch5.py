@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import pytest
 
-from tests._crosscheck_kit import (BREAK_BASE_10_PHY, CA_CD, CA_CR, CA_HP, CA_Q, CY_ATK, CY_WIND, EV_CD, EV_CR, EV_HP, GP_ATK_W, GP_CZ, GP_DEF_W, GP_ICE, HT_ATK, PH_ATK, REL_TOL, RT_ATK, RT_CD, RT_CR, RT_DEF, RT_HP, RT_SPD, SA_ATK_W, SA_CZ, SA_DEF, SA_HP, SA_SPD, SP_CD_P30, SP_CR, SP_EL, Z, Z_PH, _POLICY, _break_amounts, _ca_opt, _cast, _cast_hits, _compiled, _cy_opt, _dummy, _eff, _el, _emit, _fragile_toughness, _gp_opt, _herta_opt, _hit_amounts, _hits_of, _inject, _kill_enemies, _lc, _make_logged, _member_build, _opt, _opt_evernight, _opt_sparxie, _pha_opt, _pin_banger, _pin_pool_gain, _ratio_opt, _relic, _rt_panel, _summon_nw, _ult, assert_parity, optimizer_driver, run_optimizer)
+from tests._crosscheck_kit import (BREAK_BASE_10_PHY, CA_CD, CA_CR, CA_HP, CA_Q, CY_ATK, CY_WIND, EV_CD, EV_CR, EV_HP, GP_ATK_W, GP_CZ, GP_DEF_W, GP_ICE, HT_ATK, PH_ATK, REL_TOL, RT_ATK, RT_CD, RT_CR, RT_DEF, RT_HP, RT_SPD, SA_ATK_W, SA_CZ, SA_DEF, SA_HP, SA_SPD, SP_CD_P30, SP_CR, SP_EL, Z, Z_PH, _POLICY, _break_amounts, _ca_opt, _cast, _cast_hits, _compiled, _cy_opt, _dummy, _eff, _el, _emit, _fragile_toughness, _gp_opt, _herta_opt, _hit_amounts, _hits_of, _inject, _kill_enemies, _lc, _make_logged, _member_build, _opt, _opt_evernight, _opt_sparxie, _pha_opt, _pin_banger, _pin_pool_gain, _ratio_opt, _relic, _rt_panel, _summon_nw, _fire_ult, assert_parity, optimizer_driver, run_optimizer)
 # ---------------------------------------------------------------------------
 # 口径常数（本批新增；载体既有常数从各波文件复用）
 # ---------------------------------------------------------------------------
@@ -199,7 +199,7 @@ class TestLC23019PastSelfInTheMirror:
     def test_post_ult_team_dmg(self, optimizer_driver):
         eng, log = _make_logged(_compiled(
             _team_lc_build("1412", "1313", "23019"), "wind"))
-        _ult(eng, "1313", "131303", 130.0)          # 星期日终结技 → 全队增伤
+        _fire_ult(eng, "1313", "131303", energy=130.0)          # 星期日终结技 → 全队增伤
         _pop(eng, "1412", "BEATIFIED")              # 蒙福者（CD 件）随摘
         assert "LC_23019_TEAM_DMG" in eng.state.actors["1412"].modifiers
         ours = _cast_hits(eng, log, "1412", "141201")
@@ -325,7 +325,7 @@ class TestLC23047WhyDoesTheOceanSing:
         对方旋钮钉 4 层 → 对方/我方 = 1.20/1.05."""
         eng, log = _make_logged(_compiled(
             _team_lc_build("1108", "1106", "23047"), "wind"))
-        _ult(eng, "1106", "110603", 110.0)           # 佩拉终结技挂 Exposed → 魂迷（80% 期望）
+        _fire_ult(eng, "1106", "110603", energy=110.0)           # 佩拉终结技挂 Exposed → 魂迷（80% 期望）
         _pop(eng, "e1", "PELA_EXPOSED")              # 佩拉自身减防件随摘（基线隔离）
         _pop(eng, "1108", "PELA_SECRET_STRATEGY")    # 佩拉行迹全队 EHR+10% 随摘（基线隔离）
         assert "LC_23047_ENTHRALL" in eng.state.actors["e1"].modifiers
@@ -374,7 +374,7 @@ class TestLC23051ThoughWorldsApart:
     def test_redoubt_team_dmg(self, optimizer_driver):
         eng, log = _make_logged(_compiled(
             _team_lc_build("1412", "1104", "23051"), "wind"))
-        _ult(eng, "1104", "110403", 100.0)           # 杰帕德终结技 → 卫戍
+        _fire_ult(eng, "1104", "110403", energy=100.0)           # 杰帕德终结技 → 卫戍
         assert "LC_23051_REDOUBT" in eng.state.actors["1412"].modifiers
         # REDOUBT_SUMMON 挂载但 enable_if has_summon 懒求值灭（刻律无召唤物——
         # 数值零贡献，伤害比对自证）
@@ -635,7 +635,7 @@ class TestOrnament310BrokenKeel:
             _member_build("1013", set_id="310", pieces=2), "ice"))
         _inject(eng, "1013", "XC_RES", {"effect_res": 0.25})   # 0+0.1+0.25=0.35 ≥0.3
         assert "SET_310_TEAM_CRIT_DMG" in eng.state.actors["1013"].modifiers
-        _ult(eng, "1013", "101303", 120.0)
+        _fire_ult(eng, "1013", "101303", energy=120.0)
         ours = _hit_amounts(log, source="1013")
         sc = _herta_opt("ult", atk=HT_ATK, extra_attacker={"effect_res": 0.25},
                         equipment=_relic("310", 2, {}))
@@ -956,7 +956,7 @@ class TestOrnament306InertSalsotto:
             _member_build("1013", set_id="306", pieces=2), "ice"))
         _inject(eng, "1013", "XC_CR", {"crit_rate": 0.50})   # 0.05+0.5+0.08=0.63
         assert "SET_306_ULT_FUA_DMG" in eng.state.actors["1013"].modifiers
-        _ult(eng, "1013", "101303", 120.0)
+        _fire_ult(eng, "1013", "101303", energy=120.0)
         ours = _hit_amounts(log, source="1013")
         theirs = run_optimizer(optimizer_driver, _herta_opt(
             "ult", atk=HT_ATK, extra_attacker={"cr": 0.55},

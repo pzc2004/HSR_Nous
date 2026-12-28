@@ -9,7 +9,7 @@ import math
 import pytest
 
 from hsr_nous.sim.state import Modifier
-from tests._crosscheck_kit import (REL_TOL, RT_ATK, RT_CD, RT_CR, RT_DEF, RT_HP, RT_SPD, _cast, _cast_hits, _dummy, _fire_ult, _hit_amounts, _inject, _make_logged, _solo_compiled, assert_parity, optimizer_driver, run_optimizer)
+from tests._crosscheck_kit import (REL_TOL, _cast, _cast_hits, _dummy, _fire_ult, _hit_amounts, _inject, _make_logged, _solo_compiled, assert_parity, optimizer_driver, run_optimizer)
 
 # ---------------------------------------------------------------------------
 # 我方侧引擎件（elation 波同模——本文件自足，不跨 test 文件 import 波次件）
@@ -64,17 +64,17 @@ def _mb(mult: float, cz: float, *, defz: float = 0.5, vuln: float = 0.0,
 
 # 远坂凛 1508（量子，ATK 倍率；行迹 crit_dmg 0.373/atk_pct 0.18/dmg_quantum 0.08；
 # 秉持优雅 ATK+150%/量子穿抗 0.15 常驻）
-RT_ATK_W, RT_HP, RT_DEF, RT_SPD = 698.544, 1047.816, 460.845, 102
-RT_ATK_PIN = RT_ATK_W * 1.18                     # 824.28192（对方钉值——ATK_P 1.5 换算前）
-RT_ATK = RT_ATK_W * 2.68                         # 1872.09792（双方终值）
-RT_CR, RT_CD, RT_PEN, RT_Q = 0.05, 0.873, 0.15, 0.08
-RT_CZ = 1 + RT_CR * RT_CD                        # 1.04365
-RT_CZ_T = 1 + RT_CR * (RT_CD + 0.7)              # 1.07865（R-RT1 对方天赋暴伤档）
+RIN_ATK_W, RIN_HP, RIN_DEF, RIN_SPD = 698.544, 1047.816, 460.845, 102
+RIN_ATK_PIN = RIN_ATK_W * 1.18                     # 824.28192（对方钉值——ATK_P 1.5 换算前）
+RIN_ATK = RIN_ATK_W * 2.68                         # 1872.09792（双方终值）
+RIN_CR, RIN_CD, RIN_PEN, RIN_Q = 0.05, 0.873, 0.15, 0.08
+RIN_CZ = 1 + RIN_CR * RIN_CD                        # 1.04365
+RIN_CZ_T = 1 + RIN_CR * (RIN_CD + 0.7)              # 1.07865（R-RT1 对方天赋暴伤档）
 
 
-def _rt(mult: float, *, cz: float = RT_CZ, vuln: float = 0.0) -> float:
+def _rin(mult: float, *, cz: float = RIN_CZ, vuln: float = 0.0) -> float:
     """1508 期望伤害：倍率×ATK×防御区 0.5×抗区 1.15×未击破 0.9×期望暴击×易伤区×增伤池 1.08."""
-    return mult * RT_ATK * 0.5 * (1 + RT_PEN) * 0.9 * cz * (1 + vuln) * (1 + RT_Q)
+    return mult * RIN_ATK * 0.5 * (1 + RIN_PEN) * 0.9 * cz * (1 + vuln) * (1 + RIN_Q)
 
 
 # 吉尔伽美什 1509（雷，ATK 倍率；行迹 crit 0.187/atk_pct 0.18/dmg_thunder 0.08；
@@ -153,9 +153,9 @@ def _opt_rin(action: str, *, cond: dict | None = None):
     c.update(cond or {})
     return {"kind": "character", "character_id": "1508", "eidolon": 0,
             "action": action, "element": "quantum", "conditionals": c,
-            "base": {"atk": RT_ATK_W, "hp": RT_HP, "def": RT_DEF, "spd": RT_SPD},
-            "attacker": {"atk": RT_ATK_PIN, "hp": RT_HP, "def": RT_DEF, "spd": RT_SPD,
-                         "cr": RT_CR, "cd": RT_CD, "element_boost": RT_Q},
+            "base": {"atk": RIN_ATK_W, "hp": RIN_HP, "def": RIN_DEF, "spd": RIN_SPD},
+            "attacker": {"atk": RIN_ATK_PIN, "hp": RIN_HP, "def": RIN_DEF, "spd": RIN_SPD,
+                         "cr": RIN_CR, "cd": RIN_CD, "element_boost": RIN_Q},
             "self_path": "Erudition",
             "enemy": {"level": 80, "damage_resistance": 0.0, "weakness_broken": False,
                       "count": 1}}
@@ -555,16 +555,16 @@ class TestRinTohsakaCrosscheck:
         eng, log = _make_logged(_solo_compiled("1508", enemies=_dummy("e1", "quantum")))
         st = eng.state.actors["1508"]
         eff = eng.pipeline.effective_stats(st)
-        assert math.isclose(eff["atk"], RT_ATK, rel_tol=1e-9), "我方 698.544×(1+0.18+1.5)"
+        assert math.isclose(eff["atk"], RIN_ATK, rel_tol=1e-9), "我方 698.544×(1+0.18+1.5)"
         assert math.isclose(eff["res_pen"], 0.15, rel_tol=1e-9)
         log.clear()
         ours = _cast_hits(eng, log, "1508", "150801")
         theirs = run_optimizer(optimizer_driver, _opt_rin("basic"))
 
-        hand = _rt(1.0)
+        hand = _rin(1.0)
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方普攻 vs 手算"
         assert_parity(ours, theirs, hand, msg=(None, '双方互对'))
-        assert theirs["stats"]["atk"] == pytest.approx(RT_ATK, rel=REL_TOL), (
+        assert theirs["stats"]["atk"] == pytest.approx(RIN_ATK, rel=REL_TOL), (
             "对方 ATK_P 1.5×698.544 换算后回显——钉值拆分正确")
         assert theirs["stats"]["res_pen"] == pytest.approx(0.15, rel=REL_TOL)
         assert math.isclose(st.resources["gem_energy"], 21.0), (
@@ -579,7 +579,7 @@ class TestRinTohsakaCrosscheck:
         ours = _cast_hits(eng, log, "1508", "150802")
         theirs = run_optimizer(optimizer_driver, _opt_rin("skill"))
 
-        hand = _rt(1.8)
+        hand = _rin(1.8)
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方战技 vs 手算"
         assert theirs["hits"][0]["atk_scaling"] == pytest.approx(1.8, rel=REL_TOL)
         assert_parity(ours, theirs, hand, msg=(None, '双方互对'))
@@ -594,10 +594,10 @@ class TestRinTohsakaCrosscheck:
         theirs = run_optimizer(optimizer_driver, _opt_rin(
             "skill", cond={"enhancedSkill": True, "skillBounces": 10}))
 
-        hand_ours = _rt(0.9)
+        hand_ours = _rin(0.9)
         assert ours == pytest.approx([hand_ours], rel=REL_TOL), "我方首击全体 vs 手算（未实现）"
         assert theirs["hits"][0]["atk_scaling"] == pytest.approx(9.9, rel=REL_TOL)
-        assert theirs["hits"][0]["damage"] == pytest.approx(_rt(9.9), rel=REL_TOL)
+        assert theirs["hits"][0]["damage"] == pytest.approx(_rin(9.9), rel=REL_TOL)
         assert theirs["hits"][0]["damage"] / ours[0] == pytest.approx(11.0, rel=REL_TOL), (
             "R-RT3 差恰为 (0.9+0.9×10)/0.9 = 11.0")
         assert "LADYLIKE_POISE" in eng.state.actors["1508"].modifiers, (
@@ -615,7 +615,7 @@ class TestRinTohsakaCrosscheck:
         theirs_on = run_optimizer(optimizer_driver, _opt_rin(
             "ult", cond={"ultDmgTakenDebuff": True}))
 
-        hand = _rt(6.0)
+        hand = _rin(6.0)
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方终结技本发（不吃本发易伤）vs 手算"
         assert_parity(ours, theirs_off, hand, msg=('对方 ultDmgTakenDebuff=false 档互对', None))
         assert theirs_on["hits"][0]["damage"] / ours[0] == pytest.approx(1.2, rel=REL_TOL), (
@@ -627,7 +627,7 @@ class TestRinTohsakaCrosscheck:
         ours2 = _cast_hits(eng, log, "1508", "150801")
         theirs2 = run_optimizer(optimizer_driver, _opt_rin(
             "basic", cond={"ultDmgTakenDebuff": True}))
-        hand2 = _rt(1.0, vuln=0.2)
+        hand2 = _rin(1.0, vuln=0.2)
         assert ours2 == pytest.approx([hand2], rel=REL_TOL), "易伤后普攻 vs 手算"
         assert ours2[0] == pytest.approx(theirs2["hits"][0]["damage"], rel=REL_TOL), (
             "易伤链双方互对（时序差只落在终结技本发）")
@@ -641,9 +641,9 @@ class TestRinTohsakaCrosscheck:
         theirs = run_optimizer(optimizer_driver, _opt_rin(
             "basic", cond={"talentCdBuff": True}))
 
-        assert theirs["stats"]["cd"] == pytest.approx(RT_CD + 0.7, rel=REL_TOL)
+        assert theirs["stats"]["cd"] == pytest.approx(RIN_CD + 0.7, rel=REL_TOL)
         assert theirs["hits"][0]["damage"] / ours[0] == pytest.approx(
-            RT_CZ_T / RT_CZ, rel=REL_TOL), "R-RT1 差恰为暴击区比"
+            RIN_CZ_T / RIN_CZ, rel=REL_TOL), "R-RT1 差恰为暴击区比"
         _inject(eng, "1508", "XC_RT1", {"crit_dmg": 0.7})
         log.clear()
         ours2 = _cast_hits(eng, log, "1508", "150801")

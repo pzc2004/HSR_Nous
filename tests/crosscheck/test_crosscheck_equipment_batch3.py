@@ -9,7 +9,7 @@ import pytest
 
 from hsr_nous.sim.state import Modifier, ShieldInstance
 
-from tests._crosscheck_kit import (AC_ATK, BREAK_BASE_10_WIND, CA_ATK, CA_CD, CA_CR, CA_HP, CA_Q, CY_ATK_W, CY_WIND, GP_ATK_W, GP_CZ, GP_DEF_W, GP_HP, GP_ICE, HT_ATK, LC_ATK_W, LC_CZ, PH_ATK, PH_CD, PH_CR, PH_HP, REL_TOL, RT_ATK, RT_CD, RT_CR, Z, ZR, Z_CA_CRIT, Z_CY, Z_PH, _POLICY, _acheron_opt, _break_amounts, _ca_opt, _cast, _cast_hits, _clean_knots, _compiled, _cy_opt, _eff, _emit, _fragile_toughness, _gp_opt, _herta_opt, _hit_amounts, _hits_of, _inject, _inject_debuffs, _lc, _lc55_opt, _make_logged, _member_build, _pha_opt, _ratio_opt, _rt_panel, _summon_nw, _team_build2, _ult, _ult_at, assert_parity, optimizer_driver, run_optimizer)
+from tests._crosscheck_kit import (AC_ATK, BREAK_BASE_10_WIND, CA_ATK, CA_CD, CA_CR, CA_HP, CA_Q, CY_ATK_W, CY_WIND, GP_ATK_W, GP_CZ, GP_DEF_W, GP_HP, GP_ICE, HT_ATK, LC_ATK_W, LC_CZ, PH_ATK, PH_CD, PH_CR, PH_HP, REL_TOL, RT_ATK, RT_CD, RT_CR, Z, ZR, Z_CA_CRIT, Z_CY, Z_PH, _POLICY, _acheron_opt, _break_amounts, _ca_opt, _cast, _cast_hits, _clean_knots, _compiled, _cy_opt, _eff, _emit, _fragile_toughness, _gp_opt, _herta_opt, _hit_amounts, _hits_of, _inject, _inject_debuffs, _lc, _lc55_opt, _make_logged, _member_build, _pha_opt, _ratio_opt, _rt_panel, _summon_nw, _team_build2, _fire_ult, assert_parity, optimizer_driver, run_optimizer)
 # ---------------------------------------------------------------------------
 # 口径常数（本批新增；载体既有常数从各波文件复用）
 # ---------------------------------------------------------------------------
@@ -118,7 +118,7 @@ class TestLC21060WheatDream:
 
     def test_ult_fua_dmg(self, optimizer_driver):
         eng, log = _make_logged(_compiled(_member_build("1013", lc="21060"), "ice"))
-        _ult(eng, "1013", "101303", 120.0)
+        _fire_ult(eng, "1013", "101303", energy=120.0)
         ours = _hit_amounts(log, source="1013")
         white = HT_ATK + LC21060_ATK
         theirs = run_optimizer(optimizer_driver, _herta_opt(
@@ -661,7 +661,7 @@ class TestLC22002ForTomorrowsJourney:
         theirs = run_optimizer(optimizer_driver, _cy_opt(
             "ult", lc_atk=LC22002_ATK, extra_attacker={"atk": white * 1.34},
             equipment=_lc("22002", "Harmony", {"ultDmgBuff": True})))
-        _ult_at(eng, "1412", "141203", 130.0, "1412")
+        _fire_ult(eng, "1412", "141203", energy=130.0, target="1412")
         ours = _hit_amounts(log, source="1412")
         assert ours[0] == pytest.approx(
             2.4 * white * 1.34 * (1 + CY_WIND) * Z_CY, rel=REL_TOL), (

@@ -122,10 +122,10 @@ SP_CR, SP_CD, SP_EL = 0.17, 0.633, 0.28
 
 
 # 银狼LV.999 1506（虚数；行迹 crit 0.147/spd+9/elation 0.1）
-SW_ATK, SW_HP, SW_DEF, SW_SPD = 388.08, 1047.816, 654.885, 119
+SW999_ATK, SW999_HP, SW999_DEF, SW999_SPD = 388.08, 1047.816, 654.885, 119
 
 
-SW_CR, SW_CD, SW_EL = 0.197, 0.5, 0.1
+SW999_CR, SW999_CD, SW999_EL = 0.197, 0.5, 0.1
 
 
 # 开拓者•欢愉 8009/8010（雷；行迹 crit 0.27（含大行迹 0.15）/0.133/atk_pct 0.28）
@@ -231,13 +231,6 @@ def _opt(character_id: str, action: str, element: str, self_path: str, *,
     if equipment:
         sc["equipment"] = equipment
     return sc
-
-
-def _ult(eng, owner: str, action_id: str, energy: float):
-    st = eng.state.actors[owner]
-    st.current_energy = energy
-    ult = next(a for a in eng.actions_by_actor[owner] if a.action_id == action_id)
-    assert eng._fire_ultimate(st, ult) is True
 
 
 def _eff(eng, aid):
@@ -418,17 +411,6 @@ PH_CR, PH_CD = 0.17, 0.873
 Z_CY = 0.5 * 0.9 * 1.5                          # 见者 CR 1.05 封顶 1.0 → 期望 1.5
 
 
-def _ult_at(eng, owner, aid, energy, target):
-    """对友方终结技（131303 族）：钉能量 + select_target 覆写指目标后实打."""
-    st = eng.state.actors[owner]
-    st.current_energy = energy
-    ult = next(a for a in eng.actions_by_actor[owner] if a.action_id == aid)
-    tgt = eng.state.actors[target]
-    eng.decision.select_target = lambda actor_state, action_type, candidates, engine: (
-        tgt if tgt in candidates else (candidates[0] if candidates else None))
-    assert eng._fire_ultimate(st, ult) is True
-
-
 # 遐蝶 1407（量子，生命倍率）
 CA_HP, CA_ATK, CA_DEF, CA_SPD = 1629.936, 523.908, 485.1, 95
 
@@ -492,9 +474,9 @@ def _opt_silver_wolf(action: str, *, cond: dict | None = None):
     c.update(cond or {})
     return {"kind": "character", "character_id": "1506", "eidolon": 0,
             "action": action, "element": "imaginary", "conditionals": c,
-            "base": {"atk": SW_ATK, "hp": SW_HP, "def": SW_DEF, "spd": SW_SPD},
-            "attacker": {"atk": SW_ATK, "hp": SW_HP, "def": SW_DEF, "spd": SW_SPD,
-                         "cr": SW_CR, "cd": SW_CD, "elation": SW_EL},
+            "base": {"atk": SW999_ATK, "hp": SW999_HP, "def": SW999_DEF, "spd": SW999_SPD},
+            "attacker": {"atk": SW999_ATK, "hp": SW999_HP, "def": SW999_DEF, "spd": SW999_SPD,
+                         "cr": SW999_CR, "cd": SW999_CD, "elation": SW999_EL},
             "self_path": "Elation",
             "enemy": {"level": 80, "damage_resistance": 0.0, "weakness_broken": False,
                       "count": 1}}
@@ -548,7 +530,7 @@ def _solo_build(cid, *, eidolon: int = 0, extra_members: list | None = None):
 
 def _sw_cr(mmr: float) -> float:
     """Hidden MMR CR 转模（stat_exprs：min(mmr×0.004, 1−无条件件 CR)——MMR≤200.75 域）."""
-    return SW_CR + min(mmr * 0.004, 1 - SW_CR)
+    return SW999_CR + min(mmr * 0.004, 1 - SW999_CR)
 
 
 ZR = 0.5 * 0.9 * (1 + RT_CR * RT_CD)   # 真理医生基准防御×未击破×期望暴击

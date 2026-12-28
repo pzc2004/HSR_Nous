@@ -8,7 +8,7 @@ import math
 
 import pytest
 
-from tests._crosscheck_kit import (CY_ATK, CY_WIND, PH_ATK, PH_CD, PH_CR, REL_TOL, Z_CY, Z_PH, _POLICY, _cast, _cast_hits, _dummy, _eff, _hit_amounts, _inject, _make_logged, _opt_cerydra, _opt_phainon, _stage, _ult_at, assert_parity, optimizer_driver, run_optimizer)
+from tests._crosscheck_kit import (CY_ATK, CY_WIND, PH_ATK, PH_CD, PH_CR, REL_TOL, Z_CY, Z_PH, _POLICY, _cast, _cast_hits, _dummy, _eff, _hit_amounts, _inject, _make_logged, _opt_cerydra, _opt_phainon, _stage, _fire_ult, assert_parity, optimizer_driver, run_optimizer)
 from tests._kit import compile_build
 
 # ---------------------------------------------------------------------------
@@ -400,7 +400,7 @@ class TestCerydraCrosscheck:
     def test_ult(self, optimizer_driver):
         eng, log = _make_logged(compile_build({"build": {"team": [{"character_template": "1412", "level": 80}],
                        "policy": _POLICY}}, _stage(_dummy("e1", "wind"))))
-        _ult_at(eng, "1412", "141203", 130.0, "1412")
+        _fire_ult(eng, "1412", "141203", energy=130.0, target="1412")
         ours = _hit_amounts(log, source="1412")
         theirs = run_optimizer(optimizer_driver, _opt_cerydra("ult"))
 
@@ -450,7 +450,7 @@ class TestTerraCrosscheck:
         """终结技 3.0 AoE 全等 + 全队盾 0.2×atk+400：我方 PERMANSON_SHIELD 池实例
         vs 对方 ultShield 段（ShieldDamageFunction）——护盾发射点双锚."""
         eng, log = _make_logged(self._terra_compiled())
-        _ult_at(eng, "1414", "141403", 135.0, "1414")
+        _fire_ult(eng, "1414", "141403", energy=135.0, target="1414")
         ours = _hit_amounts(log, source="1414")
         theirs = run_optimizer(optimizer_driver, _opt_terra("ult"))
 
@@ -472,7 +472,7 @@ class TestTerraCrosscheck:
         eng, log = _make_logged(_team_compiled())
         _cast(eng, "1414", "141402", target="1408")   # 同袍=白厄 + 龙灵召唤
         assert "1414_souldragon" in eng.state.actors
-        _ult_at(eng, "1414", "141403", 135.0, "1414")  # 强化计数 2 层
+        _fire_ult(eng, "1414", "141403", energy=135.0, target="1414")  # 强化计数 2 层
         log.clear()
         eng.bus.emit("on_action", {
             "actor": "1414_souldragon", "action_type": "memosprite_skill",
@@ -666,7 +666,7 @@ class TestSundayToPhainon:
         """131303 指白厄：蒙福者暴伤 0.3819（0.3×星期日暴伤+0.12 快照）+ 回能 →
         火种 +2（目标 1 + 回能 1，140804/1408102 双通道）——三方全等."""
         eng, log = _make_logged(_team_compiled())
-        _ult_at(eng, "1313", "131303", 130.0, "1408")
+        _fire_ult(eng, "1313", "131303", energy=130.0, target="1408")
         assert math.isclose(_seeds(eng), 5.0), "目标 1 + 回能 1 = +2（火种指针双通道）"
         assert "BEATIFIED" in eng.state.actors["1408"].modifiers
         assert math.isclose(_eff(eng, "1408")["crit_dmg"], PH_CD + 0.3 + SU_BEATIFIED_CD,

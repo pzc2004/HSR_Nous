@@ -8,7 +8,7 @@ import math
 
 import pytest
 
-from tests._crosscheck_kit import (GP_ATK_W, GP_CZ, GP_DEF, GP_ICE, HK_ATK, HK_CZ, REL_TOL, SA_ATK, SA_CZ, SW_ATK, SW_DEF, SW_HP, SW_SPD, _cast, _cast_hits, _dummy, _fire_ult, _hit_amounts, _inject, _make_logged, _opt_gepard, _opt_hook, _opt_sampo, _solo_compiled, _turn_start, assert_parity, optimizer_driver, run_optimizer)
+from tests._crosscheck_kit import (GP_ATK_W, GP_CZ, GP_DEF, GP_ICE, HK_ATK, HK_CZ, REL_TOL, SA_ATK, SA_CZ, _cast, _cast_hits, _dummy, _fire_ult, _hit_amounts, _inject, _make_logged, _opt_gepard, _opt_hook, _opt_sampo, _solo_compiled, _turn_start, assert_parity, optimizer_driver, run_optimizer)
 
 # ---------------------------------------------------------------------------
 # 口径常数（两侧钉死；fixture base_stats 白值，行迹聚合按官方 character_skill_trees

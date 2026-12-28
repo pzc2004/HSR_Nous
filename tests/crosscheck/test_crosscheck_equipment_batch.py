@@ -8,7 +8,7 @@ import pytest
 
 from hsr_nous.sim.state import Modifier
 
-from tests._crosscheck_kit import (AC_ATK, CA_ATK, CA_CD, CA_CR, CA_DEF, CA_HP, CA_Q, CA_SPD, CY_ATK, CY_WIND, HT_ATK, PH_ATK, PH_CD, PH_CR, REL_TOL, RT_ATK, RT_CD, RT_CR, Z, ZR, Z_CA_CRIT, Z_CY, Z_PH, _acheron_opt, _cast, _cast_hits, _compiled, _dummy, _eff, _eff_spd, _fire_ult, _fragile_toughness, _herta_opt, _hit_amounts, _kill_enemies, _lc, _low_hp_enemy, _make_logged, _member_build, _opt_castorice, _opt_cerydra, _pha_opt, _ratio_opt, _relic, _rt_panel, _ult, assert_parity, optimizer_driver, run_optimizer)
+from tests._crosscheck_kit import (AC_ATK, CA_ATK, CA_CD, CA_CR, CA_DEF, CA_HP, CA_Q, CA_SPD, CY_ATK, CY_WIND, HT_ATK, PH_ATK, PH_CD, PH_CR, REL_TOL, RT_ATK, RT_CD, RT_CR, Z, ZR, Z_CA_CRIT, Z_CY, Z_PH, _acheron_opt, _cast, _cast_hits, _compiled, _dummy, _eff, _eff_spd, _fire_ult, _fragile_toughness, _herta_opt, _hit_amounts, _kill_enemies, _lc, _low_hp_enemy, _make_logged, _member_build, _opt_castorice, _opt_cerydra, _pha_opt, _ratio_opt, _relic, _rt_panel, assert_parity, optimizer_driver, run_optimizer)
 # ---------------------------------------------------------------------------
 # 口径常数（本批新增；载体既有常数从各波文件复用）
 # ---------------------------------------------------------------------------
@@ -173,7 +173,7 @@ class TestLC21013MakeTheWorldClamor:
         eng, log = _make_logged(_compiled(_member_build("1013", lc="21013"), "ice"))
         assert eng.state.actors["1013"].current_energy == pytest.approx(20.0), (
             "我方进战回能 20（状态锚——无伤害读出单钉）")
-        _ult(eng, "1013", "101303", 110.0)
+        _fire_ult(eng, "1013", "101303", energy=110.0)
         ours = _hit_amounts(log, source="1013")
         white = HT_ATK + LC21013_ATK
         theirs = run_optimizer(optimizer_driver, _herta_opt(
@@ -224,7 +224,7 @@ class TestLC20006DataBank:
 
     def test_ult_boost(self, optimizer_driver):
         eng, log = _make_logged(_compiled(_member_build("1013", lc="20006"), "ice"))
-        _ult(eng, "1013", "101303", 110.0)
+        _fire_ult(eng, "1013", "101303", energy=110.0)
         ours = _hit_amounts(log, source="1013")
         white = HT_ATK + LC20006_ATK
         theirs = run_optimizer(optimizer_driver, _herta_opt(
@@ -241,7 +241,7 @@ class TestLC20020Sagacity:
 
     def test_post_ult_basic(self, optimizer_driver):
         eng, log = _make_logged(_compiled(_member_build("1013", lc="20020"), "ice"))
-        _ult(eng, "1013", "101303", 110.0)
+        _fire_ult(eng, "1013", "101303", energy=110.0)
         assert "LC_20020_SAGACITY_ATK" in eng.state.actors["1013"].modifiers
         ours = _cast_hits(eng, log, "1013", "101301")
         white = HT_ATK + LC20020_ATK
@@ -258,7 +258,7 @@ class TestLC20020Sagacity:
         """S3 结构差：对方 postUltAtkBuff 恒开含当次大招（建模近似）；我方
         on_ultimate 结算后挂（当次不吃）→ 当次大招 1.24."""
         eng, log = _make_logged(_compiled(_member_build("1013", lc="20020"), "ice"))
-        _ult(eng, "1013", "101303", 110.0)
+        _fire_ult(eng, "1013", "101303", energy=110.0)
         ours = _hit_amounts(log, source="1013")[0]
         white = HT_ATK + LC20020_ATK
         sc = _herta_opt("ult", atk=white,
@@ -950,7 +950,7 @@ class TestRelic104Hunter:
     def test_post_ult_basic(self, optimizer_driver):
         eng, log = _make_logged(_compiled(
             _member_build("1013", set_id="104", pieces=4), "ice"))
-        _ult(eng, "1013", "101303", 110.0)
+        _fire_ult(eng, "1013", "101303", energy=110.0)
         assert "SET_104_ULT_CRITDMG" in eng.state.actors["1013"].modifiers
         ours = _cast_hits(eng, log, "1013", "101301")
         theirs = run_optimizer(optimizer_driver, _herta_opt(
@@ -965,7 +965,7 @@ class TestRelic104Hunter:
         → 当次大招 对方/我方 = 1.0375/1.025 = 83/82."""
         eng, log = _make_logged(_compiled(
             _member_build("1013", set_id="104", pieces=4), "ice"))
-        _ult(eng, "1013", "101303", 110.0)
+        _fire_ult(eng, "1013", "101303", energy=110.0)
         ours = _hit_amounts(log, source="1013")[0]
         theirs = run_optimizer(optimizer_driver, _herta_opt(
             "ult", equipment=_relic("104", 4, {"enabledHunterOfGlacialForest": True})))
@@ -1173,7 +1173,7 @@ class TestRelic120Valorous:
             "target_type": "single", "target": "e1", "actor_type": "character"},
             eng.state)
         assert "SET_120_ULT_DMG" in eng.state.actors["1013"].modifiers
-        _ult(eng, "1013", "101303", 110.0)
+        _fire_ult(eng, "1013", "101303", energy=110.0)
         ours = _hit_amounts(log, source="1013")
         theirs = run_optimizer(optimizer_driver, _herta_opt(
             "ult", equipment=_relic("120", 4, {"enabledTheWindSoaringValorous": True})))
@@ -1202,7 +1202,7 @@ class TestRelic122Scholar:
         不误吞）≡ 对方 enabled 开关."""
         eng, log = _make_logged(_compiled(
             _member_build("1305", set_id="122", pieces=4), "imaginary"))
-        _ult(eng, "1305", "130503", 140.0)
+        _fire_ult(eng, "1305", "130503", energy=140.0)
         assert "SET_122_NEXT_SKILL_DMG_UP" in eng.state.actors["1305"].modifiers
         ours = _cast_hits(eng, log, "1305", "130502")   # [大招, 战技, 追击]
         theirs = run_optimizer(optimizer_driver, _ratio_opt(

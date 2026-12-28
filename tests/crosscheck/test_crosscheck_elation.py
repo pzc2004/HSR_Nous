@@ -8,7 +8,7 @@ import math
 
 import pytest
 
-from tests._crosscheck_kit import (EV_CD, EV_CR, EV_HP, REL_TOL, SP_ATK, SP_CD, SP_CD_P30, SP_CR, SP_EL, SW_ATK, SW_CD, SW_EL, TB_ATK, TB_CD, TB_CR, YG_ATK, YG_CD, YG_CR, YG_EL, Z_SP, _POLICY, _cast, _cast_hits, _dummy, _el, _fire_ult, _hit_amounts, _inject, _make_logged, _opt_silver_wolf, _opt_sparxie, _opt_tb, _opt_yaoguang, _pin_banger, _pin_pool_gain, _pm, _solo_compiled, _stage, _sw_cr, _tm_yaoguang, assert_parity, optimizer_driver, run_optimizer)
+from tests._crosscheck_kit import (REL_TOL, SP_ATK, SP_CD, SP_CD_P30, SP_CR, SP_EL, SW999_ATK, SW999_CD, SW999_EL, TB_ATK, TB_CD, TB_CR, YG_ATK, YG_CD, YG_CR, YG_EL, Z_SP, _POLICY, _cast, _cast_hits, _dummy, _el, _fire_ult, _hit_amounts, _inject, _make_logged, _opt_silver_wolf, _opt_sparxie, _opt_tb, _opt_yaoguang, _pin_banger, _pin_pool_gain, _pm, _solo_compiled, _stage, _sw_cr, _tm_yaoguang, assert_parity, optimizer_driver, run_optimizer)
 from tests._kit import (compile_build)
 
 # ---------------------------------------------------------------------------
@@ -34,7 +34,7 @@ Z_EV = 0.5 * 0.9 * CZ_EV
 
 
 def _sw_cz(mmr: float) -> float:
-    return 1 + _sw_cr(mmr) * SW_CD
+    return 1 + _sw_cr(mmr) * SW999_CD
 
 
 # ---------------------------------------------------------------------------
@@ -606,8 +606,8 @@ class TestSilverWolfCrosscheck:
         ours = _cast_hits(eng, log, "1506", "150601")
         theirs = run_optimizer(optimizer_driver, _opt_silver_wolf("basic"))
 
-        hand_crit = 1.0 * SW_ATK * 0.5 * 0.9 * _sw_cz(120)
-        hand_el = _el(0.4, 60, _sw_cz(120), el=SW_EL)
+        hand_crit = 1.0 * SW999_ATK * 0.5 * 0.9 * _sw_cz(120)
+        hand_el = _el(0.4, 60, _sw_cz(120), el=SW999_EL)
         assert ours == pytest.approx([hand_crit, hand_el], rel=REL_TOL), (
             "我方普攻+天赋追加（MMR 120 → CR 0.197+0.48）vs 手算")
         assert len(theirs["hits"]) == 2
@@ -633,8 +633,8 @@ class TestSilverWolfCrosscheck:
             "skill", cond={"hiddenMmr": 115}))
         theirs120 = run_optimizer(optimizer_driver, _opt_silver_wolf("skill"))
 
-        hand_crit = 1.6 * SW_ATK * 0.5 * 0.9 * _sw_cz(115)
-        hand_el = _el(0.4, 60, _sw_cz(120), el=SW_EL)
+        hand_crit = 1.6 * SW999_ATK * 0.5 * 0.9 * _sw_cz(115)
+        hand_el = _el(0.4, 60, _sw_cz(120), el=SW999_EL)
         assert ours == pytest.approx([hand_crit, hand_el], rel=REL_TOL), (
             "我方战技（MMR 115 本体）+追加（#2=5 联动后 120——笑点等量联动）vs 手算")
         assert_parity(ours, theirs115, hand_crit, msg=('对方 hiddenMmr=115 场本体段 vs 手算', '本体段双方互对（MMR 115 档）'))
@@ -655,13 +655,13 @@ class TestSilverWolfCrosscheck:
         theirs = run_optimizer(optimizer_driver, _opt_silver_wolf(
             "basic", cond={"godmodePlayer": True}))
 
-        hand_body = _el(3.4, 60, _sw_cz(120), el=SW_EL, fd=0.3)
-        hand_talent = _el(0.4, 60, _sw_cz(120), el=SW_EL)
+        hand_body = _el(3.4, 60, _sw_cz(120), el=SW999_EL, fd=0.3)
+        hand_talent = _el(0.4, 60, _sw_cz(120), el=SW999_EL)
         # 钩注册序：天赋 150604 族在 150608 本体族前 → 追加段先行（同面板数值不受序影响）
         assert ours == pytest.approx(
             [hand_talent,
-             _el(2.4, 60, _sw_cz(120), el=SW_EL, fd=0.3),
-             _el(1.0, 60, _sw_cz(120), el=SW_EL, fd=0.3)], rel=REL_TOL), (
+             _el(2.4, 60, _sw_cz(120), el=SW999_EL, fd=0.3),
+             _el(1.0, 60, _sw_cz(120), el=SW999_EL, fd=0.3)], rel=REL_TOL), (
             "我方天赋追加（不吃档——行动域隔离）+弹射+Final（'basic' 命中吃 fdb 0.3）vs 手算")
         assert len(theirs["hits"]) == 2, "对方强化普攻+天赋追加双段（godmode 档）"
         assert theirs["hits"][0]["elation_scaling"] == pytest.approx(3.4 * 1.3, rel=REL_TOL), (
@@ -685,7 +685,7 @@ class TestSilverWolfCrosscheck:
             "elation_skill", cond={"godmodePlayer": True}))
 
         assert len(ours) == 6, "我方随机 6 段（expected 取首全落）"
-        hand_theirs = _el(5.4, 30, _sw_cz(120), el=SW_EL)
+        hand_theirs = _el(5.4, 30, _sw_cz(120), el=SW999_EL)
         assert sum(ours) == pytest.approx(hand_theirs, rel=REL_TOL), (
             "我方（出域不吃 fdb——行动域隔离）vs 手算")
         assert theirs["hits"][0]["elation_scaling"] == pytest.approx(5.4, rel=REL_TOL)
@@ -703,7 +703,7 @@ class TestSilverWolfCrosscheck:
         ours2 = _cast_hits(eng2, log2, "1506", "150621")
         theirs2 = run_optimizer(optimizer_driver, _opt_silver_wolf(
             "elation_skill", cond={"godmodePlayer": True, "hiddenMmr": 20}))
-        hand2 = _el(5.4, 30, _sw_cz(20), el=SW_EL)
+        hand2 = _el(5.4, 30, _sw_cz(20), el=SW999_EL)
         assert sum(ours2) == pytest.approx(hand2, rel=REL_TOL), "对照场我方 vs 手算"
         assert sum(ours2) == pytest.approx(theirs2["hits"][0]["damage"], rel=REL_TOL), (
             "对照场双方互对（档 0——B-EL③ //1 与 floor 同值域）")
@@ -732,7 +732,7 @@ class TestSilverWolfCrosscheck:
         theirs = run_optimizer(optimizer_driver, _opt_silver_wolf(
             "unique", cond={"godmodePlayer": True, "hiddenMmr": 20}))
 
-        hand = _el(0.9, 60, _sw_cz(20), el=SW_EL)
+        hand = _el(0.9, 60, _sw_cz(20), el=SW999_EL)
         assert ours == pytest.approx([hand], rel=REL_TOL), (
             "我方盲盒（耗点判定 before>after + 首档必中）vs 手算")
         assert theirs["hits"][0]["elation_scaling"] == pytest.approx(0.9, rel=REL_TOL)

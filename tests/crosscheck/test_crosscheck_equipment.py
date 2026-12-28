@@ -9,7 +9,7 @@ import math
 import pytest
 
 
-from tests._crosscheck_kit import (AC_ATK, HT_ATK, LC21001_ATK, LC23007_ATK, REL_TOL, RT_CD, RT_CR, RT_SPD, Z, ZR, _acheron_opt, _cast, _cast_hits, _clean_knots, _compiled, _dummy, _herta_opt, _hit_amounts, _inject, _inject_debuffs, _make_logged, _member_build, _ratio_opt, _rt_panel, _ult, assert_parity, optimizer_driver, run_optimizer)
+from tests._crosscheck_kit import (AC_ATK, HT_ATK, LC21001_ATK, LC23007_ATK, REL_TOL, RT_CD, RT_CR, RT_SPD, Z, ZR, _acheron_opt, _cast, _cast_hits, _clean_knots, _compiled, _dummy, _herta_opt, _hit_amounts, _inject, _inject_debuffs, _make_logged, _member_build, _ratio_opt, _rt_panel, _fire_ult, assert_parity, optimizer_driver, run_optimizer)
 # ---------------------------------------------------------------------------
 # 口径常数（两侧钉死）
 # ---------------------------------------------------------------------------
@@ -73,7 +73,7 @@ class TestRatioBaseline:
     def test_ult(self, optimizer_driver):
         """大招 2.4：短见挂目标（自身伤害无贡献；单人队愚行不出）."""
         eng, log = _make_logged(_compiled(_member_build("1305"), "imaginary"))
-        _ult(eng, "1305", "130503", 140.0)
+        _fire_ult(eng, "1305", "130503", energy=140.0)
         ours = _hit_amounts(log, source="1305")
         theirs = run_optimizer(optimizer_driver, _ratio_opt("ult"))
 
@@ -324,7 +324,7 @@ class TestLC23020Baptism:
         短见=目标 1 件负面 → 两侧各钉 1 层 scoped CD（我方 debuff_count 实数 vs 对方钉 1）."""
         eng, log = _make_logged(_compiled(
             _member_build("1305", lc="23020"), "imaginary"))
-        _ult(eng, "1305", "130503", 140.0)
+        _fire_ult(eng, "1305", "130503", energy=140.0)
         assert "LC_23020_DISPUTATION" in eng.state.actors["1305"].modifiers
         ours = _cast_hits(eng, log, "1305", "130502")   # [大招, 战技, 追击]
         theirs = run_optimizer(optimizer_driver, _ratio_opt(
@@ -345,7 +345,7 @@ class TestLC23020Baptism:
         我方 on_ultimate 钩在伤害结算后（当次不吃）→ 对方恰为 ×1.36."""
         eng, log = _make_logged(_compiled(
             _member_build("1305", lc="23020"), "imaginary"))
-        _ult(eng, "1305", "130503", 140.0)
+        _fire_ult(eng, "1305", "130503", energy=140.0)
         ours = _hit_amounts(log, source="1305")[0]
         theirs = run_optimizer(optimizer_driver, _ratio_opt(
             "ult", lc_atk=LC23020_ATK, cd=RT_CD + 0.2,
@@ -364,7 +364,7 @@ class TestLC23020Baptism:
         scoped CD），对方防御区 100/176 vs 我方 0.5 → 恰为 25/22."""
         eng, log = _make_logged(_compiled(
             _member_build("1305", lc="23020"), "imaginary"))
-        _ult(eng, "1305", "130503", 140.0)
+        _fire_ult(eng, "1305", "130503", energy=140.0)
         ours_fua = _cast_hits(eng, log, "1305", "130502")[2]   # [大招, 战技, 追击]
         theirs = run_optimizer(optimizer_driver, _ratio_opt(
             "fua", lc_atk=LC23020_ATK, cd=RT_CD + 0.2,
@@ -441,7 +441,7 @@ class TestLC23001InTheNight:
         eng, log = _make_logged(_compiled(
             _member_build("1305", lc="23001"), "imaginary"))
         _inject(eng, "1305", "XC_SPD", {"spd": 160.0 - RT_SPD})
-        _ult(eng, "1305", "130503", 140.0)
+        _fire_ult(eng, "1305", "130503", energy=140.0)
         ours = _hit_amounts(log, source="1305")[0]
         theirs = run_optimizer(optimizer_driver, _ratio_opt(
             "ult", lc_atk=LC23001_ATK, cr=RT_CR + 0.18, spd=160.0,

@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import pytest
 
-from tests._crosscheck_kit import (CA_CR, CA_HP, CA_Q, CY_ATK, REL_TOL, RT_ATK, RT_CD, RT_CR, RT_DEF, RT_HP, RT_SPD, RT_TRACE_ATK_PCT, _cast, _cast_hits, _compiled, _fire_ult, _hit_amounts, _make_logged, _member_build, _opt, assert_parity, optimizer_driver, run_optimizer)
+from tests._crosscheck_kit import (CA_Q, REL_TOL, RT_DEF, RT_HP, RT_SPD, RT_TRACE_ATK_PCT, _cast, _cast_hits, _compiled, _fire_ult, _hit_amounts, _make_logged, _member_build, _opt, assert_parity, optimizer_driver, run_optimizer)
 
 # ---------------------------------------------------------------------------
 # 词条值（rulebook relic_affixes——driver RELIC_AFFIX_MAIN/SUB 同值镜像；对拍数值闸看守）
@@ -60,7 +60,7 @@ CY_CR = CY_CR0 + 2 * A_SUB_CR                              # 0.1148
 CY_CD = CY_CD0 + 2 * A_SUB_CD                              # 1.0026
 CY_CR_RIP = CY_CR + 0.5                                    # 涟漪 CR+50%
 CY_SPD = CY_W_SPD + A_MAIN_SPD                             # 135.032（302 spd≥120 档过线）
-CY_ATK = CY_W_ATK * 1.08 + A_MAIN_ATK                      # 302 档 0.08×白值 + hands flat
+CY_ATK_RELIC = CY_W_ATK * 1.08 + A_MAIN_ATK                      # 302 档 0.08×白值 + hands flat
 
 
 def _opt_cyrene(action: str, *, cond: dict | None = None, relics: dict | None = None):
@@ -93,7 +93,7 @@ class TestCyreneHpBuild:
         eng, log = _make_logged(_compiled(_member_build("1415", relics=CY_RELICS), "ice"))
         eff = eng.pipeline.effective_stats(eng.state.actors["1415"])
         assert eff["hp"] == pytest.approx(CY_HP_PRE, rel=REL_TOL)
-        assert eff["atk"] == pytest.approx(CY_ATK, rel=REL_TOL)
+        assert eff["atk"] == pytest.approx(CY_ATK_RELIC, rel=REL_TOL)
         assert eff["spd"] == pytest.approx(CY_SPD, rel=REL_TOL)
         assert eff["crit_rate"] == pytest.approx(CY_CR, rel=REL_TOL)
         assert eff["crit_dmg"] == pytest.approx(CY_CD, rel=REL_TOL)
@@ -101,7 +101,7 @@ class TestCyreneHpBuild:
         theirs = run_optimizer(optimizer_driver, _opt_cyrene("basic"))
         st = theirs["stats"]
         assert st["hp"] == pytest.approx(CY_HP_PRE, rel=REL_TOL), "对方 c.a HP_P×白值通道"
-        assert st["atk"] == pytest.approx(CY_ATK, rel=REL_TOL), "对方 flat+302 dyn 档"
+        assert st["atk"] == pytest.approx(CY_ATK_RELIC, rel=REL_TOL), "对方 flat+302 dyn 档"
         assert st["spd"] == pytest.approx(CY_SPD, rel=REL_TOL)
         assert st["cr"] == pytest.approx(CY_CR, rel=REL_TOL)
         assert st["cd"] == pytest.approx(CY_CD, rel=REL_TOL)
@@ -184,7 +184,7 @@ class TestRelicFlatHpDivergence:
 # ===========================================================================
 
 CA_W_HP, CA_W_ATK, CA_W_DEF, CA_W_SPD = 1629.936, 523.908, 485.1, 95.0
-CA_CR0, CA_CD0, CA_Q = 0.237, 0.633, 0.144
+CA_CR0, CA_CD0 = 0.237, 0.633
 CA_RELICS = {
     "slot1": {"set_id": "113", "main": "atk", "subs": {"hp_pct": 2}},
     "slot2": {"set_id": "113", "main": "hp_pct", "subs": {"crit_rate": 2}},
@@ -195,8 +195,8 @@ CA_RELICS = {
 CA_SETS = [{"id": "113", "pieces": 2, "conditionals": {"valueLongevousDisciple": 0}}]
 CA_RELIC_PCT = 3 * A_MAIN_HP_PCT + 2 * A_SUB_HP_PCT           # 1.3824
 CA_POOL = 0.12 + CA_RELIC_PCT                                 # 1.5024（113 2pc 唯一套效）
-CA_HP = CA_W_HP * (1 + CA_POOL)
-CA_CR = CA_CR0 + 2 * A_SUB_CR                                 # 0.3018
+CA_HP_RELIC = CA_W_HP * (1 + CA_POOL)
+CA_CR_RELIC = CA_CR0 + 2 * A_SUB_CR                                 # 0.3018
 CA_ATK = CA_W_ATK + A_MAIN_ATK                                # 876.708
 
 
@@ -222,12 +222,12 @@ class TestCastoriceHpBuild:
         ours = _cast_hits(eng, log, "1407", "140701")
         theirs = run_optimizer(optimizer_driver, _opt_castorice_relic("basic"))
 
-        hand = 0.5 * CA_HP * 0.5 * 0.9 * (1 + CA_CR * CA_CD0) * (1 + CA_Q)
+        hand = 0.5 * CA_HP_RELIC * 0.5 * 0.9 * (1 + CA_CR_RELIC * CA_CD0) * (1 + CA_Q)
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方普攻（遗器 HP% 进倍率）vs 手算"
         assert_parity(ours, theirs, hand, msg=(None, '双方互对'))
-        assert theirs["stats"]["hp"] == pytest.approx(CA_HP, rel=REL_TOL), (
+        assert theirs["stats"]["hp"] == pytest.approx(CA_HP_RELIC, rel=REL_TOL), (
             "对方面板回显（c.a HP_P×白值通道）")
-        assert theirs["stats"]["cr"] == pytest.approx(CA_CR, rel=REL_TOL)
+        assert theirs["stats"]["cr"] == pytest.approx(CA_CR_RELIC, rel=REL_TOL)
 
     def test_dragon_hp_control(self, optimizer_driver):
         """死龙 34000 常量（memoBaseHpFlat）——遗器 HP% 不动死龙（对照组，双方同）."""
@@ -247,9 +247,8 @@ class TestCastoriceHpBuild:
 # ② 标准输出 build——真理医生 1305（双暴/攻击遗器：面板+伤害双方一致）
 # ===========================================================================
 
-RT_W_ATK, RT_HP, RT_DEF, RT_SPD = 776.16, 1047.816, 460.845, 103.0
+RT_W_ATK = 776.16
 RT_CR0, RT_CD0 = 0.17, 0.5
-RT_TRACE_ATK_PCT = 0.28
 RT_RELICS = {
     "slot0": {"set_id": "116", "main": "hp"},
     "slot1": {"set_id": "116", "main": "atk", "subs": {"crit_dmg": 2, "atk_pct": 2}},
@@ -263,10 +262,10 @@ RT_SETS = [{"id": "116", "pieces": 2, "conditionals": {"valuePrisonerInDeepConfi
            {"id": "301", "pieces": 2}]
 RT_RELIC_ATK_PCT = 2 * 0.432 + 4 * 0.0432                          # 1.0368（双主四副）
 RT_ATK_PCT = RT_TRACE_ATK_PCT + 0.12 * 3 + RT_RELIC_ATK_PCT         # 1.6768（行迹+三 2pc+词条）
-RT_ATK = RT_W_ATK * (1 + RT_ATK_PCT) + A_MAIN_ATK                   # 面板（pct×白值+flat）
+RT_ATK_RELIC = RT_W_ATK * (1 + RT_ATK_PCT) + A_MAIN_ATK                   # 面板（pct×白值+flat）
 RT_HP_PANEL = RT_HP + A_MAIN_HP
-RT_CR = RT_CR0 + 5 * A_SUB_CR                                       # 0.332
-RT_CD = RT_CD0 + A_MAIN_CD + 2 * A_SUB_CD                           # 1.2776
+RT_CR_RELIC = RT_CR0 + 5 * A_SUB_CR                                       # 0.332
+RT_CD_RELIC = RT_CD0 + A_MAIN_CD + 2 * A_SUB_CD                           # 1.2776
 RT_ELE = A_MAIN_ELE
 
 
@@ -286,18 +285,18 @@ class TestRatioCritBuild:
     def test_panel_echo(self, optimizer_driver):
         eng, log = _make_logged(_compiled(_member_build("1305", relics=RT_RELICS), "imaginary"))
         eff = eng.pipeline.effective_stats(eng.state.actors["1305"])
-        assert eff["atk"] == pytest.approx(RT_ATK, rel=REL_TOL)
+        assert eff["atk"] == pytest.approx(RT_ATK_RELIC, rel=REL_TOL)
         assert eff["hp"] == pytest.approx(RT_HP_PANEL, rel=REL_TOL)
-        assert eff["crit_rate"] == pytest.approx(RT_CR, rel=REL_TOL)
-        assert eff["crit_dmg"] == pytest.approx(RT_CD, rel=REL_TOL)
+        assert eff["crit_rate"] == pytest.approx(RT_CR_RELIC, rel=REL_TOL)
+        assert eff["crit_dmg"] == pytest.approx(RT_CD_RELIC, rel=REL_TOL)
         assert eff["dmg_bonus"]["imaginary"] == pytest.approx(RT_ELE, rel=REL_TOL)
 
         theirs = run_optimizer(optimizer_driver, _opt_ratio("basic"))
         st = theirs["stats"]
-        assert st["atk"] == pytest.approx(RT_ATK, rel=REL_TOL), "对方 ATK_P×白值+flat 通道"
+        assert st["atk"] == pytest.approx(RT_ATK_RELIC, rel=REL_TOL), "对方 ATK_P×白值+flat 通道"
         assert st["hp"] == pytest.approx(RT_HP_PANEL, rel=REL_TOL)
-        assert st["cr"] == pytest.approx(RT_CR, rel=REL_TOL)
-        assert st["cd"] == pytest.approx(RT_CD, rel=REL_TOL)
+        assert st["cr"] == pytest.approx(RT_CR_RELIC, rel=REL_TOL)
+        assert st["cd"] == pytest.approx(RT_CD_RELIC, rel=REL_TOL)
         assert st["element_boost"] == pytest.approx(RT_ELE, rel=REL_TOL)
 
     def test_basic(self, optimizer_driver):
@@ -305,7 +304,7 @@ class TestRatioCritBuild:
         ours = _cast_hits(eng, log, "1305", "130501")
         theirs = run_optimizer(optimizer_driver, _opt_ratio("basic"))
 
-        hand = 1.0 * RT_ATK * 0.5 * 0.9 * (1 + RT_CR * RT_CD) * (1 + RT_ELE)
+        hand = 1.0 * RT_ATK_RELIC * 0.5 * 0.9 * (1 + RT_CR_RELIC * RT_CD_RELIC) * (1 + RT_ELE)
         assert ours == pytest.approx([hand], rel=REL_TOL), "我方普攻 vs 手算"
         assert_parity(ours, theirs, hand, msg=(None, '双方互对'))
 
@@ -317,9 +316,9 @@ class TestRatioCritBuild:
         theirs_fua = run_optimizer(optimizer_driver, _opt_ratio(
             "fua", cond={"summationStacks": 1}))
 
-        hand_skill = 1.5 * RT_ATK * 0.5 * 0.9 * (1 + RT_CR * RT_CD) * (1 + RT_ELE)
-        crit1 = 1 + (RT_CR + 0.025) * (RT_CD + 0.05)   # 归纳 1 层现场面板
-        hand_fua = 2.7 * RT_ATK * 0.5 * 0.9 * crit1 * (1 + RT_ELE)
+        hand_skill = 1.5 * RT_ATK_RELIC * 0.5 * 0.9 * (1 + RT_CR_RELIC * RT_CD_RELIC) * (1 + RT_ELE)
+        crit1 = 1 + (RT_CR_RELIC + 0.025) * (RT_CD_RELIC + 0.05)   # 归纳 1 层现场面板
+        hand_fua = 2.7 * RT_ATK_RELIC * 0.5 * 0.9 * crit1 * (1 + RT_ELE)
         assert ours == pytest.approx([hand_skill, hand_fua], rel=REL_TOL)
         assert ours[0] == pytest.approx(theirs_skill["hits"][0]["damage"], rel=REL_TOL)
         assert ours[1] == pytest.approx(theirs_fua["hits"][0]["damage"], rel=REL_TOL), (
@@ -331,7 +330,7 @@ class TestRatioCritBuild:
         ours = _hit_amounts(log, source="1305")
         theirs = run_optimizer(optimizer_driver, _opt_ratio("ult"))
 
-        hand = 2.4 * RT_ATK * 0.5 * 0.9 * (1 + RT_CR * RT_CD) * (1 + RT_ELE)
+        hand = 2.4 * RT_ATK_RELIC * 0.5 * 0.9 * (1 + RT_CR_RELIC * RT_CD_RELIC) * (1 + RT_ELE)
         assert ours == pytest.approx([hand], rel=REL_TOL)
         assert ours[0] == pytest.approx(theirs["hits"][0]["damage"], rel=REL_TOL)
 

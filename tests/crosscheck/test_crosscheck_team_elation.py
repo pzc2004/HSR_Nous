@@ -8,7 +8,7 @@ import math
 
 import pytest
 
-from tests._crosscheck_kit import (REL_TOL, SP_ATK, SP_CD, SP_CR, SP_EL, SW_ATK, SW_CD, SW_EL, TB_ATK, TB_CD, TB_CR, YG_CD, YG_CR, YG_EL, _POLICY, _cast, _cast_hits, _el, _fire_ult, _make_logged, _opt_silver_wolf, _opt_sparxie, _opt_tb, _opt_yaoguang, _pin_banger, _pin_pool_gain, _stage, _sw_cr, _tm_yaoguang, assert_parity, optimizer_driver, run_optimizer)
+from tests._crosscheck_kit import (REL_TOL, SP_ATK, SP_CD, SP_CR, SP_EL, SW999_ATK, SW999_CD, SW999_EL, TB_ATK, TB_CD, TB_CR, YG_CD, YG_CR, YG_EL, _POLICY, _cast, _cast_hits, _el, _fire_ult, _make_logged, _opt_silver_wolf, _opt_sparxie, _opt_tb, _opt_yaoguang, _pin_banger, _pin_pool_gain, _stage, _sw_cr, _tm_yaoguang, assert_parity, optimizer_driver, run_optimizer)
 from tests._kit import (compile_build)
 
 # ---------------------------------------------------------------------------
@@ -33,7 +33,7 @@ def _cz_yg(pool: float, *, extra_cd: float = 0.0) -> float:
 
 def _cz_sw(pool: float, mmr: float) -> float:
     """银狼999 期望暴击区（Hidden MMR CR 转模 + 调色盘）."""
-    return 1 + _sw_cr(mmr) * (SW_CD + _palette(pool))
+    return 1 + _sw_cr(mmr) * (SW999_CD + _palette(pool))
 
 
 def _cz_tb(pool: float, *, extra_cd: float = 0.0) -> float:
@@ -287,8 +287,8 @@ class TestYaoguangToSilverWolf:
         theirs = run_optimizer(optimizer_driver, _opt_sw_team(
             "basic", cond={"hiddenMmr": 120, "punchlineStacks": 3}))
 
-        hand_crit = _crit(1.0, SW_ATK, _cz_sw(3, 120))
-        hand_talent = _el(0.4, 60, _cz_sw(3, 120), el=SW_EL)
+        hand_crit = _crit(1.0, SW999_ATK, _cz_sw(3, 120))
+        hand_talent = _el(0.4, 60, _cz_sw(3, 120), el=SW999_EL)
         assert ours_sw == pytest.approx([hand_crit, hand_talent], rel=REL_TOL), (
             "我方普攻+天赋追加（MMR 120 → CR 0.677；palette 0.24）vs 手算")
         assert len(theirs["hits"]) == 3, "对方 [普攻, 天赋, 大吉大利]"
@@ -301,7 +301,7 @@ class TestYaoguangToSilverWolf:
         hand_boon_mine = _el(0.2, 60, _cz_yg(3), el=YG_EL)
         assert boon == pytest.approx([hand_boon_mine], rel=REL_TOL), (
             "我方大吉大利（源恒爻光——择优 0.1 双方同值，纯面板差）vs 手算")
-        hand_boon_theirs = _el(0.2, 60, _cz_sw(3, 120), el=SW_EL)
+        hand_boon_theirs = _el(0.2, 60, _cz_sw(3, 120), el=SW999_EL)
         assert theirs["hits"][2]["damage"] == pytest.approx(hand_boon_theirs, rel=REL_TOL)
         assert theirs["hits"][2]["damage"] / boon[0] == pytest.approx(
             _cz_sw(3, 120) / _cz_yg(3), rel=REL_TOL), (
@@ -330,8 +330,8 @@ class TestYaoguangToSilverWolf:
             "skill", cond={"hiddenMmr": 120, "punchlineStacks": 8},
             third=_tm_sparxie(punchlineStacks=8)))
 
-        hand_main = _crit(1.6, SW_ATK, _cz_sw(3, 115))
-        hand_talent = _el(0.4, 60, _cz_sw(8, 120), el=SW_EL)
+        hand_main = _crit(1.6, SW999_ATK, _cz_sw(3, 115))
+        hand_talent = _el(0.4, 60, _cz_sw(8, 120), el=SW999_EL)
         assert ours_sw == pytest.approx([hand_main, hand_talent], rel=REL_TOL), (
             "我方战技（MMR 115 本体/池 3 palette 0.24）+追加（#2=5 联动后 120/池 8 "
             "palette 0.64——发放钩在先）vs 手算")
@@ -341,7 +341,7 @@ class TestYaoguangToSilverWolf:
         hand_boon_mine = _el(0.2, 60, _cz_yg(8), el=YG_EL)
         assert boon == pytest.approx([hand_boon_mine, hand_boon_mine], rel=REL_TOL), (
             "我方双触两段（sp_consumed=1 第二钩触发——R-YG3 已收官；palette 0.64 场）vs 手算")
-        hand_boon_theirs = _el(0.4, 60, _cz_sw(8, 120), el=SW_EL)
+        hand_boon_theirs = _el(0.4, 60, _cz_sw(8, 120), el=SW999_EL)
         assert theirs120["hits"][2]["damage"] == pytest.approx(
             hand_boon_theirs, rel=REL_TOL), "对方大吉大利 ×2（0.2×2 聚合）vs 手算"
         assert theirs120["hits"][2]["damage"] / sum(boon) == pytest.approx(
@@ -366,9 +366,9 @@ class TestYaoguangToSilverWolf:
             "basic", cond={"godmodePlayer": True, "hiddenMmr": 120,
                            "punchlineStacks": 3}))
 
-        hand_talent = _el(0.4, 60, _cz_sw(3, 120), el=SW_EL)
-        hand_bounce = _el(2.4, 60, _cz_sw(3, 120), el=SW_EL, fd=0.3)
-        hand_final = _el(1.0, 60, _cz_sw(3, 120), el=SW_EL, fd=0.3)
+        hand_talent = _el(0.4, 60, _cz_sw(3, 120), el=SW999_EL)
+        hand_bounce = _el(2.4, 60, _cz_sw(3, 120), el=SW999_EL, fd=0.3)
+        hand_final = _el(1.0, 60, _cz_sw(3, 120), el=SW999_EL, fd=0.3)
         # 钩注册序：天赋 150604 族在 150608 本体族前 → 追加段先行（单人波先例）
         assert ours_sw == pytest.approx(
             [hand_talent, hand_bounce, hand_final], rel=REL_TOL), (
@@ -382,7 +382,7 @@ class TestYaoguangToSilverWolf:
         hand_boon_mine = _el(0.2, 60, _cz_yg(3), el=YG_EL)
         assert boon == pytest.approx([hand_boon_mine], rel=REL_TOL), (
             "我方大吉大利（源恒爻光——palette 0.24；无 fdb 0.3）vs 手算")
-        hand_boon_theirs = _el(0.2, 60, _cz_sw(3, 120), el=SW_EL)
+        hand_boon_theirs = _el(0.2, 60, _cz_sw(3, 120), el=SW999_EL)
         assert theirs["hits"][2]["damage"] == pytest.approx(
             hand_boon_theirs, rel=REL_TOL), "对方大吉大利（银狼容器）vs 手算"
         assert theirs["hits"][2]["damage"] / boon[0] == pytest.approx(
@@ -408,7 +408,7 @@ class TestYaoguangToSilverWolf:
             third=_tm_sparxie(punchlineStacks=30)))
 
         assert len(ours) == 6, "我方随机 6 段（expected 取首全落）"
-        hand_theirs = _el(5.4, 30, _cz_sw(30, 120), el=SW_EL)
+        hand_theirs = _el(5.4, 30, _cz_sw(30, 120), el=SW999_EL)
         assert sum(ours) == pytest.approx(hand_theirs, rel=REL_TOL), (
             "我方 6 段合计（出域不吃 fdb——palette 0.8）vs 手算")
         assert len(theirs["hits"]) == 2, "对方 [聚合单发, 大吉大利]"
@@ -419,7 +419,7 @@ class TestYaoguangToSilverWolf:
         hand_boon_mine = _el(0.2, 60, _cz_yg(30), el=YG_EL)
         assert boon == pytest.approx([hand_boon_mine], rel=REL_TOL), (
             "我方大吉大利（源恒爻光——palette 0.8；无 fdb）vs 手算")
-        hand_boon_theirs = _el(0.2, 60, _cz_sw(30, 120), el=SW_EL)
+        hand_boon_theirs = _el(0.2, 60, _cz_sw(30, 120), el=SW999_EL)
         assert theirs["hits"][1]["damage"] == pytest.approx(
             hand_boon_theirs, rel=REL_TOL), "对方大吉大利（银狼容器）vs 手算"
         assert theirs["hits"][1]["damage"] / boon[0] == pytest.approx(
@@ -651,7 +651,7 @@ class TestAhaExtraChain:
             third=_tm_sparxie(punchlineStacks=8)))
 
         assert len(ours_sw) == 6, "银狼代放 150621（Godmode 内形态——available_if 闸实证）"
-        hand_theirs = _el(5.4, 20, _cz_sw(8, 125), el=SW_EL, vuln=0.16, res=1.2)
+        hand_theirs = _el(5.4, 20, _cz_sw(8, 125), el=SW999_EL, vuln=0.16, res=1.2)
         assert sum(ours_sw) == pytest.approx(hand_theirs, rel=REL_TOL), (
             "银狼代放 6 段（覆写 20×抗穿×凶星×MMR 125 暴击区——出域不吃 fdb）vs 手算")
         assert len(theirs_sw["hits"]) == 2, "对方 [聚合单发, 大吉大利]"
@@ -667,7 +667,7 @@ class TestAhaExtraChain:
             "大吉大利 3 段（爻光/火花/银狼代放各触 1 次——R-YG2 翻案链上场：触发双方"
             "同构；爻光自触读 CB 90、火花/银狼读进战 CB 20；火花触发择优取 0.28（R-YG1 "
             "收官）、银狼 0.1 同值；源恒爻光无 fdb）vs 手算")
-        hand_boon_sw_theirs = _el(0.2, 20, _cz_sw(8, 125), el=SW_EL,
+        hand_boon_sw_theirs = _el(0.2, 20, _cz_sw(8, 125), el=SW999_EL,
                                   vuln=0.16, res=1.2)
         assert theirs_sw["hits"][1]["damage"] == pytest.approx(
             hand_boon_sw_theirs, rel=REL_TOL), "对方银狼大吉大利（银狼容器）vs 手算"

@@ -9,7 +9,7 @@ import pytest
 
 from hsr_nous.sim.state import Modifier
 
-from tests._crosscheck_kit import (AC_ATK, BL_ATK_W, BL_HP_W, BREAK_BASE_10, BREAK_BASE_10_PHY, BREAK_BASE_10_WIND, CA_CD, CA_CR, CA_HP, CA_Q, CY_ATK_W, CY_WIND, GP_ATK_W, GP_CZ, GP_DEF_W, GP_ICE, HK_ATK, HK_CZ, HT_ATK, LC_ATK_W, LC_CZ, PH_ATK, REL_TOL, RT_CD, RT_CR, RT_SPD, SA_ATK_W, SA_CZ, SP_ATK, SP_CD, SP_CD_P30, SP_CR, SP_EL, YL_ATK_W, YL_CR, Z, ZR, Z_CA_CRIT, Z_CY, Z_PH, _POLICY, _acheron_opt, _arm_enemy, _bl, _break_amounts, _ca_opt, _cast, _cast_hits, _clean_knots, _compiled, _cy_opt, _dummy_atk, _eff, _el, _emit, _fire_ult, _fire_ult_yunli, _fragile_toughness, _gp_opt, _herta_opt, _hit_amounts, _hits_of, _lc, _lc55_opt, _make_logged, _member_build, _opt_blade, _opt_hook, _opt_sampo, _opt_sparxie, _opt_yunli, _pha_opt, _pin_elation, _pin_pool_gain, _ratio_opt, _relic, _rt_panel, _summon_nw, _sunday_skill, _turn_start, _ult, _ult_at, assert_parity, optimizer_driver, run_optimizer)
+from tests._crosscheck_kit import (AC_ATK, BL_ATK_W, BL_HP_W, BREAK_BASE_10, BREAK_BASE_10_PHY, BREAK_BASE_10_WIND, CA_CD, CA_CR, CA_HP, CA_Q, CY_ATK_W, CY_WIND, GP_ATK_W, GP_CZ, GP_DEF_W, GP_ICE, HK_ATK, HK_CZ, HT_ATK, LC_ATK_W, LC_CZ, PH_ATK, REL_TOL, RT_CD, RT_CR, RT_SPD, SA_ATK_W, SA_CZ, SP_ATK, SP_CD, SP_CD_P30, SP_CR, SP_EL, YL_ATK_W, YL_CR, Z, ZR, Z_CA_CRIT, Z_CY, Z_PH, _POLICY, _acheron_opt, _arm_enemy, _bl, _break_amounts, _ca_opt, _cast, _cast_hits, _clean_knots, _compiled, _cy_opt, _dummy_atk, _eff, _el, _emit, _fire_ult, _fire_ult_yunli, _fragile_toughness, _gp_opt, _herta_opt, _hit_amounts, _hits_of, _lc, _lc55_opt, _make_logged, _member_build, _opt_blade, _opt_hook, _opt_sampo, _opt_sparxie, _opt_yunli, _pha_opt, _pin_elation, _pin_pool_gain, _ratio_opt, _relic, _rt_panel, _summon_nw, _sunday_skill, _turn_start, assert_parity, optimizer_driver, run_optimizer)
 # ---------------------------------------------------------------------------
 # 口径常数（本批新增；载体既有常数从各波文件复用）
 # ---------------------------------------------------------------------------
@@ -188,7 +188,7 @@ class TestLC23037UnreachableVeil:
             eng.state.actors["e1"])["hp"]   # 打残隔离黑塔 HP≥50% 增伤件（大招后战技段）
         white = HT_ATK + LC23037_ATK
         cz = 1 + 0.17 * 0.5
-        _ult(eng, "1013", "101303", 120.0)
+        _fire_ult(eng, "1013", "101303", energy=120.0)
         ours_ult = _hit_amounts(log, source="1013")
         theirs_ult = run_optimizer(optimizer_driver, _herta_opt(
             "ult", atk=white, extra_attacker={"cr": 0.17},
@@ -291,7 +291,7 @@ class TestLC21045AfterCharmonyFall:
     def test_spd_after_ult(self, optimizer_driver):
         """大招后 spd 面板互对（对方 SPD_P 8% 同值——速度无伤害消费）."""
         eng, log = _make_logged(_compiled(_member_build("1013", lc="21045"), "ice"))
-        _ult(eng, "1013", "101303", 120.0)
+        _fire_ult(eng, "1013", "101303", energy=120.0)
         assert "LC_21045_SPD_UP_AFTER_ULT" in eng.state.actors["1013"].modifiers
         theirs = run_optimizer(optimizer_driver, _herta_opt(
             "basic", atk=HT_ATK + LC21045_ATK,
@@ -717,7 +717,7 @@ class TestLC23026FlowingNightglow:
         当次大招对方另吃 atk 48%（我方结算后挂=当次不吃）→ 1.66/1.18."""
         eng, log = _make_logged(_compiled(_member_build("1412", lc="23026"), "wind"))
         white = CY_ATK_W + LC23026_ATK
-        _ult_at(eng, "1412", "141203", 130.0, "1412")
+        _fire_ult(eng, "1412", "141203", energy=130.0, target="1412")
         ours_ult = _hit_amounts(log, source="1412")
         assert "LC_23026_CADENZA_ATK" in eng.state.actors["1412"].modifiers
         theirs_ult = run_optimizer(optimizer_driver, _cy_opt(
@@ -765,7 +765,7 @@ class TestLC22007TomorrowTogether:
     def test_cd_panel_and_elation_echo(self, optimizer_driver):
         eng, log = _make_logged(_compiled(_member_build("1412", lc="22007"), "wind"))
         white = CY_ATK_W + LC22007_ATK
-        _ult_at(eng, "1412", "141203", 130.0, "1412")
+        _fire_ult(eng, "1412", "141203", energy=130.0, target="1412")
         assert "LC_22007_TEAM_ELATION" in eng.state.actors["1412"].modifiers
         ours = _cast_hits(eng, log, "1412", "141201")[1]
         theirs = run_optimizer(optimizer_driver, _cy_opt(
@@ -1487,7 +1487,7 @@ class TestRelic126Wavestrider:
         _sunday_skill(eng, "1305")                 # 星期日战技②
         assert eng.state.actors["1305"].modifiers["SET_126_HELP_STACK"].stacks == 2
         log.clear()
-        _ult(eng, "1305", "130503", 140.0)
+        _fire_ult(eng, "1305", "130503", energy=140.0)
         ours_ult = _hit_amounts(log, source="1305")
         assert "SET_126_ATK_BOOST" in eng.state.actors["1305"].modifiers
         theirs = run_optimizer(optimizer_driver, _ratio_opt(
