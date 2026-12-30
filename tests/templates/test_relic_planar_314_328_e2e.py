@@ -19,7 +19,6 @@ from hsr_nous.sim.state import Modifier
 from tests._kit import (action, cast, dummy, emit, hero, make_engine, mods,
                         relic_engine, relic_slots, stage, stats, team, wearer)
 
-JY_ATK = 698.544
 JY_SPD = 99.0
 JY_HP = 1164.24
 

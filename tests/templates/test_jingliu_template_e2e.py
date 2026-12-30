@@ -28,7 +28,6 @@ Z_TRANS = 0.5 * 0.9 * (1 + 0.55 * CD)        # 转魄期望区（月色 0 层）
 # legacy 汲血转攻 tally 实额制（lv10：min(5.4×drain 实额累计, 1.8×基础攻)）：
 # 单队友 drain=0.04×3000=120 → 首段 648；第二段累计 240 → 1296 越 cap → 1222.452
 LEGACY_BOOST_1 = min(5.4 * (0.04 * 3000), 1.8 * ATK)        # 648.0
-LEGACY_BOOST_2 = min(5.4 * (0.04 * 3000) * 2, 1.8 * ATK)    # 1222.452（cap）
 
 
 def _build(*, eidolon: int = 0, version: str | None = None, pre_battle: bool = False):

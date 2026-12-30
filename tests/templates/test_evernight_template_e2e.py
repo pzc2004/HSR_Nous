@@ -28,7 +28,6 @@ EVEY_HP = EVN_HP * 0.5               # 778.48848（141304 #5 max_hp_ratio）
 DEF_RES = 0.5                        # 假人 def 0 口径
 UNBROKEN = 0.9
 CRIT_RATE = 0.587
-CRIT_BASE = 1 + CRIT_RATE * 0.633    # 1.371571（无 buff 期望暴击区）
 CRIT_FULL = 1 + CRIT_RATE * (0.633 + 0.6 + 0.15)    # 1.812751（天赋 0.6 lv10 + 天黑黑 0.15——修正：旧取 lv14 行 0.72）
 SOLITUDE = 0.5                       # 1141303 双方增伤 lv6（忆灵在场——忆灵槽 E0 上限 lv6 修正后）
 DR_DMG = 0.6                         # 至暗之谜双方增伤（lv10 修正——旧取 lv11 行 0.63）

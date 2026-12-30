@@ -39,7 +39,6 @@ from tests._kit import cast, compile_build, dummy, engine_from, stage
 ATK = 388.08
 LV_COEF = 7535.107                     # 欢愉伤害等级系数 Lv.80（rulebook elation_level_multiplier）
 CR0 = 0.05 + 0.147                     # 暴击率面板（基础 + 行迹节点折入）= 0.197
-ZONE = 0.5 * 1.0 * 0.9                 # 直伤链：防御区 × 抗性区 × 未击破
 
 
 def _cz(mmr: float, *, cr_per: float = 0.004) -> float:

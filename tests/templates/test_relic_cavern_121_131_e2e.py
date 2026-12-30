@@ -26,7 +26,6 @@ _ULT_ALLY = {"action_id": "t_ult_a", "name": "终结技·辅", "action_type": "u
              "target_type": "ally_single", "energy_cost": 100, "energy_gain": 0}
 
 #: 直伤链：防御区×未击破×期望暴击区
-Z = 0.5 * 0.9 * 1.025
 #: 122 专用：2pc 暴击率 +8% → 期望暴击区 0.13×1.5+0.87=1.065
 Z122 = 0.5 * 0.9 * 1.065
 

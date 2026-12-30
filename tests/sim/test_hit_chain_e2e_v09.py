@@ -17,8 +17,6 @@ from hsr_nous.sim_schema.actor import Actor, StatBlock
 from hsr_nous.sim_schema.encounter import Encounter, TerminationConfig
 from tests._builders import engine_of_parts
 
-# 期望模式单段伤害：4000 ×0.5防 ×0.8抗 ×0.9未击破 ×1.025期望暴击 = 1476
-SEG = 1476.0
 
 
 def _ally():

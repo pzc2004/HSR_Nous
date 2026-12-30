@@ -17,11 +17,7 @@ from hsr_nous.sim.state import Modifier
 from tests._kit import cast, compile_build, dummy, engine_from, stage
 
 ATK = 529.2
-DEF_ZONE = 0.5
-UNBROKEN = 0.9
-CRIT_EXP = 1.025
 HEAL_BONUS_E0 = min(0.5 * 0.133, 0.75)   # 0.0665（行迹击破 13.3% 喂 A2 转化）
-HEAL_MULTI_E0 = 1 + HEAL_BONUS_E0         # 1.0665
 
 
 def _build(*, eidolon: int = 0, pre_battle: bool = False):

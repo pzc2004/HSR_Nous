@@ -17,9 +17,7 @@ import pytest
 from hsr_nous.sim.state import Modifier
 from tests._kit import compile_build, dummy, engine_from, stage
 
-LX_ATK = 493.92
 LX_HP = 1058.4
-Z = 0.5 * 0.9 * (1 + 0.05 * 0.5)
 SKILL_HEAL = 0.12 * LX_HP + 320.0
 SR_HP = 0.075 * LX_HP + 200.0        # 求生反应 Max HP 提升（玲可快照）
 HOT = 0.036 * LX_HP + 96.0           # 天赋 HoT lv10

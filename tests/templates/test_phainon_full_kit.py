@@ -16,11 +16,9 @@ import pytest
 from hsr_nous.sim_schema.action import Action
 from tests._kit import compile_build, engine_from, stage
 
-ATK = 582.12 * 1.5            # 常态（照见英雄本色 1 层 atk_pct 0.5）
 K_ATK = 582.12 * 2.3          # 倒计时（形态 0.8 + 行迹 1 层 0.5）
 CRIT_EXP, DEF_RES, UNBROKEN = 1 + 0.17 * 0.873, 0.5, 0.9  # 含行迹面板
-MAX_HP = 1435.896 * 2.35            # 形态内生命上限（+135%）
-SEED, BANK, RUIN = "fire_seed", "fire_seed_bank", "ruin"
+SEED, BANK = "fire_seed", "fire_seed_bank"
 
 
 def _monster_atk(eid):

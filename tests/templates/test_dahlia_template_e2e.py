@@ -15,7 +15,6 @@ import pytest
 from tests._kit import cast, compile_build, dummy, engine_from, stage
 ATK = 679.14
 CRIT = 1.025            # 期望暴击区 1 + 0.05×0.5
-DEF_HALF = 0.5          # 假人 def 1000、攻击方 lv80 → 1000/(1000+1000)
 WILT_DEF = 1000 / 1820  # Wilt -18% 后 def 820 → 1000/(820+1000)
 SB_BASE3 = 376.75533 * 3  # FUA 逐段削韧 3 → 超击破基数
 

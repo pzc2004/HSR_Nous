@@ -18,7 +18,7 @@ from hsr_nous.sim.state import Modifier
 from tests._kit import compile_build, dummy, engine_from, stage
 
 ATK = 640.332
-DEF_Z, RES, UNB, CRIT, QDMG = 0.5, 1.0, 0.9, 1.025, 1.144
+DEF_Z, UNB, CRIT, QDMG = 0.5, 0.9, 1.025, 1.144
 V0, V2 = 1.4, 1.7          # 承伤区：A6 常驻 / +E2 命中后
 
 # 手算全等式（白值×倍率×防御区×抗性区×未击破×期望暴击×增伤区×承伤区）：

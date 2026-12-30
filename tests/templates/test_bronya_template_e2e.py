@@ -17,7 +17,6 @@ import pytest
 from hsr_nous.sim.state import Modifier
 from tests._kit import cast, compile_build, dummy, engine_from, stage
 
-BR_ATK = 582.12
 Z = 0.5 * 0.9 * (1 + 0.05 * 0.5)
 
 

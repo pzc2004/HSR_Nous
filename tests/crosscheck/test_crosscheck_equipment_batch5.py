@@ -13,16 +13,6 @@ from tests._crosscheck_kit import (BREAK_BASE_10_PHY, CA_CD, CA_CR, CA_HP, CA_Q,
 # ---------------------------------------------------------------------------
 
 # 光锥白值（fixture base_stats 终审值；仅 atk/hp/def 进手算锚的才列）
-LC23003_ATK = 529.2
-LC23019_ATK = 529.2
-LC23021_ATK = 529.2
-LC23034_ATK = 476.28
-LC23038_ATK = 529.2
-LC23042_ATK = 476.28
-LC23047_ATK = 635.04
-LC23048_ATK = 635.04
-LC23051_ATK = 582.1199999999999
-LC23052_ATK = 476.28
 LC23023_ATK = 423.36
 LC23023_DEF = 661.5
 

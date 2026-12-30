@@ -21,7 +21,6 @@ from tests._kit import cast, compile_build, dummy, engine_from, stage
 BL_HP = 1358.28 * 1.28                      # 1738.5984（行迹生命+28%——B-TR③ 回填）
 Z = 0.5 * 0.9 * (1 + 0.17 * 0.5)
 BOOST = 1.4          # HELLSCAPE 增伤区
-TALLY_CAP = 0.9 * BL_HP
 DRAIN_SKILL = 0.3 * BL_HP                   # 521.57952
 DRAIN_EBASIC = 0.1 * BL_HP                  # 173.85984
 

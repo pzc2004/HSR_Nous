@@ -21,9 +21,7 @@ from tests._kit import compile_build, dummy, engine_from, stage
 
 BASE_HP = 1358.28
 DEF_RES, UNBROKEN = 0.5, 0.9
-CRIT_EXP = 1 + 0.05 * 0.5             # 1.025
 CRIT_FURY = 1 + 0.25 * 1.1            # 1.275（Fury：crit 0.25/crit_dmg 1.1）
-ZONES = DEF_RES * UNBROKEN * CRIT_EXP
 ZONES_FURY = DEF_RES * UNBROKEN * CRIT_FURY
 SKILL_DMG = BASE_HP * 0.72 * ZONES_FURY     # 战技 lv10 全体本体段 0.72×Max HP（lv15=0.9）
 RANDOM_SEG = BASE_HP * 0.24 * ZONES_FURY    # 随机段 lv10 #3=0.24×4 段（lv15=0.3）

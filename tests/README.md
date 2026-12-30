@@ -44,10 +44,11 @@ bash scripts/setup_test_env.sh
 |----|------|
 | construct | 对局构造（`CombatEngine` / `compile_encounter`）只许在共享件里调 |
 | cross_import | 测试文件不得 import 别的测试文件 |
+| shadow | 不得重定义从共享件 `tests/_*.py` import 的名字（本地定义会遮蔽 import） |
 | jargon | 注释 / docstring / 断言消息不许内部黑话（过堂 / 收编 / 在案 / 勘正 / draft 误判） |
 | docstring | docstring 里不许有表格、日期日志、过程清单 |
 | dup_body | 不许复制粘贴测试体（跨文件、字面量归一化后同形） |
-| dead | 无 `print(` / `# noqa` / 未用 import |
+| dead | 无 `print(` / `# noqa` / 未用 import / 未用的模块级常数、辅助函数与类 |
 | file_path | 不许用 `__file__` 推路径，走 `common.paths.repo_root()` |
 
 尺寸（文件行数、测试长度）不出闸，只出软报告：`.venv/bin/python -m tests.docs.test_suite_lint`。

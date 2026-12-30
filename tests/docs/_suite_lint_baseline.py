@@ -8,6 +8,8 @@ EXEMPT = {
     ],
     "cross_import": [
     ],
+    "shadow": [
+    ],
     "jargon": [
         "test_enemy_ability.py",
         "test_enemy_ai.py",
@@ -20,6 +22,7 @@ EXEMPT = {
     "dup_body": [
     ],
     "dead": [
+        "test_enemy_source_parity.py",
     ],
     "file_path": [
         "test_enemy_template.py",

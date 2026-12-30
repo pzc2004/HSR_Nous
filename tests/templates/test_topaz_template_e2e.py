@@ -26,7 +26,6 @@ ZONES = DEF_RES * UNBROKEN * CRIT_EXP * 1.224   # 1.224=B-TR② 行迹火伤+22.
 SKILL_DMG = NUMBY_ATK * 1.5 * ZONES * 1.5   # 战技 lv10 #1=1.5×账账 ATK ×1.5=PoD 易伤
                                             # （结算段官方「视为追加攻击」吃 scoped 承伤——
                                             #  B-TP① 死键→vulnerability 复活后正当收益）
-NUMBY_DMG = NUMBY_ATK * 1.5 * ZONES   # 账账 lv10 #2=1.5（天赋表同值——无 PoD 场景口径）
 
 
 def _build(*, eidolon: int = 0, pre_battle=None):

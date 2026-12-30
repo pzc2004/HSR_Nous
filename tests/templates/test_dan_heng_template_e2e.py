@@ -24,7 +24,6 @@ WIND = 1.224                          # 行迹风伤节点
 DEF_RES, UNBROKEN = 0.5, 0.9
 CRIT_EXP = 1 + 0.05 * 0.5             # 1.025
 ZONES = DEF_RES * UNBROKEN * CRIT_EXP * WIND
-SKILL_DMG = ATK_EFF * 2.6 * ZONES     # 战技 lv10 主倍率 2.6
 ULT_DMG = ATK_EFF * 4.0 * ZONES       # 终结技 lv10 基础倍率 4.0
 BASIC_DMG = ATK_EFF * 1.0 * ZONES     # 普攻 lv6 倍率 1.0
 ULT_TRUE = ULT_DMG * (1.2 / 4.0)      # 终结技追加 = #2/#1×原伤害（lv10 0.3）

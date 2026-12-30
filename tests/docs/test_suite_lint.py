@@ -4,10 +4,11 @@
 
 - construct    对局构造（`CombatEngine` / `compile_encounter`）只许在共享件 `tests/_*.py` 里调
 - cross_import 测试文件不得 import 别的测试文件（共享件一律 `tests/_*.py`）
+- shadow       不得重定义从共享件 `tests/_*.py` import 的名字（本地定义会遮蔽 import）
 - jargon       注释 / docstring / 断言消息不许内部黑话（过堂 / 收编 / 在案 / 勘正 / draft 误判）
 - docstring    docstring 里不许有表格、日期日志、过程清单（映射表 / 修改记录 / skip 清单）
 - dup_body     不许复制粘贴测试体——跨文件、字面量归一化后同形（太短的不算抄）
-- dead         `print(` / `# noqa` / 未用 import
+- dead         `print(` / `# noqa` / 未用 import / 未用的模块级常数、辅助函数与类
 - file_path    不许用 `__file__` 推路径（走 `hsr_nous.common.paths.repo_root()`）
 
 直接运行本文件出软报告（违反统计 / 最大的文件 / 最长的测试）。
@@ -19,7 +20,7 @@ import copy
 import io
 import re
 import tokenize
-from collections import defaultdict
+from collections import Counter, defaultdict
 
 import pytest
 
@@ -29,11 +30,12 @@ from tests.docs._suite_lint_baseline import EXEMPT
 
 TESTS = repo_root() / "tests"
 SELF = "docs/test_suite_lint.py"
-RULES = ("construct", "cross_import", "jargon", "docstring", "dup_body", "dead", "file_path")
+RULES = ("construct", "cross_import", "shadow", "jargon", "docstring", "dup_body", "dead", "file_path")
 
 _JARGON = re.compile(r"过堂|收编|在案|勘正|draft 误判")
 _DOCSTRING_BANNED = re.compile(r"^\s*\|.*\|?\s*$|^\s*-?\s*20\d\d-\d\d-\d\d|修改记录|映射表|skip 清单|结构差清单|待收")
 _TEST_MODULE = re.compile(r"^tests(\.\w+)*\.test_\w+$")
+_SHARED_MODULE = re.compile(r"^tests\._\w+$")
 #: 复制粘贴判定下限：归一化后不足这么多语法节点的测试体不参与比对（短断言撞形不算抄）
 _MIN_NODES = 12
 
@@ -74,6 +76,46 @@ def _unused_imports(src: str, tree: ast.Module):
                 yield node.lineno, name
 
 
+def _module_level_hits(src: str, tree: ast.Module):
+    """模块级定义的两类问题 → (shadow, dead)。
+
+    shadow：从共享件 `tests/_*.py` import 的名字，又在模块级被重定义（本地定义遮蔽 import）。
+    dead  ：模块级常数（全大写）/ 辅助函数 / 非测试类，整个文件里再没人提到（按词计）。
+    """
+    words = Counter(re.findall(r"\w+", src))
+    shared = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.module and _SHARED_MODULE.match(node.module):
+            shared |= {a.asname or a.name for a in node.names if a.name != "*"}
+    shadow, dead = [], []
+    for node in tree.body:
+        kind = None
+        if isinstance(node, ast.Assign):
+            defined = [e.id for t in node.targets
+                       for e in (t.elts if isinstance(t, ast.Tuple) else [t]) if isinstance(e, ast.Name)]
+        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+            defined = [node.target.id]
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            if node.name.startswith("test_") or any("fixture" in ast.unparse(d) for d in node.decorator_list):
+                continue
+            defined, kind = [node.name], "辅助函数"
+        elif isinstance(node, ast.ClassDef):
+            if node.name.startswith("Test"):
+                continue
+            defined, kind = [node.name], "类"
+        else:
+            continue
+        for name in defined:
+            if name in shared:
+                shadow.append(f"{node.lineno}: 重定义共享件 import {name}")
+            elif words[name] <= 1:                   # 只在定义处出现
+                if kind:
+                    dead.append(f"{node.lineno}: 未用模块级{kind} {name}")
+                elif name.isupper():
+                    dead.append(f"{node.lineno}: 未用模块级常数 {name}")
+    return shadow, dead
+
+
 class _Literals(ast.NodeTransformer):
     """字面量归一化：字符串 → S、数字 → 0（"同一函数换 ID/数值"即同形）。"""
 
@@ -107,6 +149,9 @@ def scan():
         src = p.read_text(encoding="utf-8")
         tree = ast.parse(src)
         sizes.append((len(src.splitlines()), rel))
+        shadow_hits, dead_hits = _module_level_hits(src, tree)
+        hits["shadow"][rel] += shadow_hits
+        hits["dead"][rel] += dead_hits
 
         for node in ast.walk(tree):
             if isinstance(node, ast.Call):
@@ -176,6 +221,29 @@ def test_shape_keeps_assert_messages():
     tree = ast.parse("def test_x():\n    assert 1 == 1, '在案'\n")
     _shape(tree.body[0])
     assert tree.body[0].body[0].msg is not None
+
+
+def test_module_level_shadow_and_dead():
+    """模块级定义：遮蔽共享件 import / 定义了没人用，各报一条；fixture 与测试类不算死代码。"""
+    src = (
+        "from tests._kit import Z, cast\n"
+        "Z = 0.5\n"
+        "ATK = 2000\n"
+        "def _helper():\n"
+        "    return 1\n"
+        "def _used():\n"
+        "    return ATK2\n"
+        "ATK2 = 1\n"
+        "_ = _used()\n"
+        "@pytest.fixture(autouse=True)\n"
+        "def _auto():\n"
+        "    yield\n"
+        "class TestX:\n"
+        "    pass\n"
+    )
+    shadow, dead = _module_level_hits(src, ast.parse(src))
+    assert shadow == ["2: 重定义共享件 import Z"]
+    assert dead == ["3: 未用模块级常数 ATK", "4: 未用模块级辅助函数 _helper"]
 
 
 def _report():

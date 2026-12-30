@@ -13,7 +13,7 @@ from tests._crosscheck_kit import (CA_Q, REL_TOL, RT_DEF, RT_HP, RT_SPD, RT_TRAC
 # ---------------------------------------------------------------------------
 
 A_MAIN_HP, A_MAIN_ATK, A_MAIN_HP_PCT = 705.6, 352.8, 0.432
-A_MAIN_CR, A_MAIN_CD, A_MAIN_BE = 0.324, 0.648, 0.648
+A_MAIN_CD, A_MAIN_BE = 0.648, 0.648
 A_MAIN_SPD, A_MAIN_ELE = 25.032, 0.388803
 A_SUB_CR, A_SUB_CD, A_SUB_BE = 0.0324, 0.0648, 0.0648
 A_SUB_HP_PCT = 0.0432
@@ -197,7 +197,6 @@ CA_RELIC_PCT = 3 * A_MAIN_HP_PCT + 2 * A_SUB_HP_PCT           # 1.3824
 CA_POOL = 0.12 + CA_RELIC_PCT                                 # 1.5024（113 2pc 唯一套效）
 CA_HP_RELIC = CA_W_HP * (1 + CA_POOL)
 CA_CR_RELIC = CA_CR0 + 2 * A_SUB_CR                                 # 0.3018
-CA_ATK = CA_W_ATK + A_MAIN_ATK                                # 876.708
 
 
 def _opt_castorice_relic(action: str, *, cond: dict | None = None):
