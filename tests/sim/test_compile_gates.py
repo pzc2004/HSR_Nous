@@ -934,7 +934,7 @@ class TestEventNsGate:
     实证——错拼=运行期 B8 静默死钩；正解 is_critical 在表）."""
 
     def test_condition_typo_rejected(self):
-        with pytest.raises(ValueError, match="\$event.crit"):
+        with pytest.raises(ValueError, match=r"\$event.crit"):
             BuildCompiler()._compile_hooks(
                 [{"event": "on_hp_decrease",
                   "condition": "$event.reason == 'hit' && $event.crit",
@@ -958,20 +958,20 @@ class TestEventNsGate:
         assert len(out) == 1
 
     def test_effect_slot_and_selector_gated(self):
-        with pytest.raises(ValueError, match="\$event.crit"):
+        with pytest.raises(ValueError, match=r"\$event.crit"):
             BuildCompiler()._compile_hooks(
                 [{"event": "on_hp_decrease",
                   "effects": [{"effect_type": "deal_damage", "target": "$event.target",
                                "damage_type": "fire", "amount": "0.4 * $event.crit"}]}],
                 "模板 X", "hero", [])
-        with pytest.raises(ValueError, match="\$event.crit"):
+        with pytest.raises(ValueError, match=r"\$event.crit"):
             BuildCompiler()._compile_hooks(
                 [{"event": "on_hp_decrease",
                   "effects": [{"effect_type": "gain_energy", "target": "$event.crit",
                                "amount": 5}]}], "模板 X", "hero", [])
 
     def test_target_filter_gated(self):
-        with pytest.raises(ValueError, match="\$event.crit"):
+        with pytest.raises(ValueError, match=r"\$event.crit"):
             BuildCompiler()._compile_hooks(
                 [{"event": "on_hp_decrease", "accumulated": True,
                   "flush_triggers": ["on_turn_end"],
@@ -983,7 +983,7 @@ class TestMisplacedModifierKeyHint:
     """apply_modifier 子块键写在 effect 层 → 指路报错（1001 打标实证：enable_if 三轮修不回）."""
 
     def test_enable_if_misplaced_gets_hint(self):
-        with pytest.raises(ValueError, match="modifier: \{"):
+        with pytest.raises(ValueError, match=r"modifier: \{"):
             BuildCompiler()._compile_hooks(
                 [{"event": "on_action",
                   "effects": [{"effect_type": "apply_modifier", "target": "self",
