@@ -1,7 +1,7 @@
 name: data-mirror
 
-# 数据快照 CD:每两周全量生产数据快照(hsr-data update 产物,构造恒等)→
-# 发布 release → 开 PR 前移 pins.py 钉值(auto-merge:CI 绿即合)→ 留存清理(只留 2 个)。
+# 数据快照 CD:每两周构建数据快照（钉版快照作底 + hsr-data update 刷新，失败源沿用底包旧文件）→
+# 发布 release → 推送 pins 前移分支供人工开 PR、审核后普通 merge → 留存清理(只留 2 个，钉版豁免)。
 # buh 死源以冻结快照覆盖层应急(FROZEN_BUH_TAG),上游 v4.0 落地后删覆盖层即揭封。
 
 on:
@@ -16,7 +16,6 @@ on:
 
 permissions:
   contents: write
-  pull-requests: write
 
 jobs:
   snapshot:
@@ -29,7 +28,7 @@ jobs:
           pip install uv
           uv venv && uv pip install -e ".[dev]"
 
-      - name: 全量构建(hsr-data update + buh 覆盖层 + 数据闸 + 打包)
+      - name: 构建快照(钉版底包 + hsr-data update + buh 覆盖层 + 数据闸 + 打包)
         id: pack
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -50,12 +49,20 @@ jobs:
             --file "$RUNNER_TEMP/data-snapshot.tar.gz" \
             --out-dir "$RUNNER_TEMP"
 
-      - name: 开 PR 前移 pins.py 钉值(auto-merge:CI 绿即合)
+      - name: 推送 pins 前移分支（人工开 PR，审核后普通 merge）
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           PYTHONPATH="$GITHUB_WORKSPACE" .venv/bin/python scripts/buh_mirror.py bump \
             --tag "${{ steps.pack.outputs.tag }}"
+
+      - name: 记录人工前移钉值提示
+        if: success()
+        run: |
+          branch="data/snapshot-pin-${{ steps.pack.outputs.tag }}"
+          echo "### 数据快照已发布，pins 钉值需人工前移" >> "$GITHUB_STEP_SUMMARY"
+          echo "- 开 PR 链接：https://github.com/${{ github.repository }}/pull/new/${branch}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- 请审核后普通 merge，不要 squash 或挂 auto-merge。" >> "$GITHUB_STEP_SUMMARY"
 
       - name: 留存清理(只保留最新 2 个 data-full-* 快照)
         if: always()

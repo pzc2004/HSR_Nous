@@ -1,21 +1,24 @@
 #!/usr/bin/env python3
 """数据快照镜像工具（CD `.github/workflows/data-cron.yml` + 本地人工通道共用）.
 
-模型（owner 2026-10-16 定稿）：
-- **hsr-data update 是唯一数据生产者**（内容不变）——快照 = 其产物原样打包，
-  构造恒等，无第二套取数实现
+模型：
+- **hsr-data update 是活数据唯一更新通道**：从当前钉版快照解包作底，成功源刷新，
+  失败源保留底包旧文件；活源全失败则拒绝换日期重发旧快照
 - release 只是产物缓存：CD 每两周生产（cron）、本地人工随时可推（publish-local）
 - buh 死源：以冻结快照（FROZEN_BUH_TAG）作覆盖层应急，上游 v4.0 落地后删除覆盖层即揭封
-- pins.py 钉值唯一事实源；挪钉走 PR + auto-merge（CI 绿即合）；快照只留最新 2 个
+- pins.py 钉值唯一事实源；挪钉默认只推分支并给出人工 PR 链接，不自动建 PR、不自动合并；
+  显式 --create-pr 也只建普通 PR（复用已有开放 PR），CI 绿后人工普通 merge；快照只留最新 2 个
 
-子命令：build（CD 全量构建）/ publish-local（本地人工推送）/ publish（上传 release）/
-bump（pins 挪钉开 PR）/ prune（留存清理）。
+子命令：build（CD 构建）/ publish-local（本地人工推送）/ publish（上传 release）/
+bump（推 pins 挪钉分支）/ prune（留存清理）。
 """
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import os
+import re
 import runpy
 import subprocess
 import sys
@@ -23,7 +26,8 @@ import tarfile
 import tempfile
 import time
 import urllib.request
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+from urllib.parse import urlencode
 
 MIRROR_REPO = "pzc2004/HSR_Nous"
 PINS_PATH = Path("src/hsr_nous/pipeline/pins.py")
@@ -82,6 +86,56 @@ def _pinned_tag() -> str:
     仍读工作目录那份，不依赖包是怎么装的（editable/非 editable 都读同一文件）。
     """
     return runpy.run_path(str(PINS_PATH))["SNAPSHOT_TAG"]
+
+
+def _restore_pinned_snapshot(work: Path) -> None:
+    pins = runpy.run_path(str(PINS_PATH))
+    repo = pins.get("SNAPSHOT_REPO", MIRROR_REPO)
+    tag = pins["SNAPSHOT_TAG"]
+    asset = pins.get("SNAPSHOT_ASSET", "data-snapshot.tar.gz")
+    url = _release_url(tag, asset) if repo == MIRROR_REPO else \
+        f"https://github.com/{repo}/releases/download/{tag}/{asset}"
+    payload = _download(url)
+    allowed_roots = set(SNAPSHOT_PATHS)
+    with tarfile.open(fileobj=io.BytesIO(payload), mode="r:gz") as tf:
+        members = []
+        for member in tf.getmembers():
+            rel = PurePosixPath(member.name)
+            if (not rel.parts or rel.is_absolute() or ".." in rel.parts
+                    or rel.parts[0] not in allowed_roots):
+                raise ValueError(f"快照含越界路径：{member.name!r}")
+            if not (member.isfile() or member.isdir()):
+                raise ValueError(f"快照含不支持的特殊文件：{member.name!r}")
+            members.append(member)
+        work.mkdir(parents=True, exist_ok=True)
+        tf.extractall(work, members=members)
+    print(f"[seed] 已用钉版快照 {tag} 解包作回退底包", file=sys.stderr)
+
+
+def _source_statuses(output: str) -> list[tuple[str, str]]:
+    current_domain = ""
+    statuses = []
+    for line in output.splitlines():
+        section = re.match(r"^\s*===\s*\[(build|enemies|stages)\]\s*===\s*$", line)
+        if section:
+            current_domain = section.group(1)
+            continue
+        match = re.match(r"^\s*\[(ok|failed)\]\s+(.+?)\s*$", line)
+        if match:
+            status, name = match.group(1), match.group(2)
+            label = f"{current_domain}/{name}" if current_domain else name
+            statuses.append((label, status))
+    return statuses
+
+
+def _remote_branch_exists(branch: str) -> bool:
+    return subprocess.run(
+        ["git", "ls-remote", "--exit-code", "--heads", "origin", branch],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False).returncode == 0
+
+
+def _has_staged_changes() -> bool:
+    return subprocess.run(["git", "diff", "--cached", "--quiet"], check=False).returncode != 0
 
 
 def _pack(data_dir: Path, out_file: Path) -> None:
@@ -153,15 +207,27 @@ def _validate_gates(work: Path) -> None:
 
 
 def cmd_build(args) -> None:
-    """CD 全量构建：hsr-data update（唯一生产者）→ buh 冻结覆盖层 → 闸 → 打包."""
+    """CD 构建：钉版快照作底 → hsr-data update 刷新 → buh 覆盖层 → 闸 → 打包."""
     work = Path(tempfile.mkdtemp(prefix="snap_")) / "data"
-    work.mkdir(parents=True)
+    work.mkdir(parents=True, exist_ok=True)
+    _restore_pinned_snapshot(work)
     env = dict(os.environ, HSR_NOUS_DATA_DIR=str(work))
     update_cmd = ["uv", "run", "hsr-data", "update"]
     if args.with_fandom:
         update_cmd.append("--with-fandom")
-    # buh 死源失败容忍（"失败保旧版不半写"，此处全新目录即缺席，由覆盖层补）
-    subprocess.run(update_cmd, env=env, check=False)
+    proc = subprocess.run(update_cmd, env=env, check=False, capture_output=True, text=True)
+    if proc.stdout:
+        print(proc.stdout, end="" if proc.stdout.endswith("\n") else "\n")
+    if proc.stderr:
+        print(proc.stderr, file=sys.stderr, end="" if proc.stderr.endswith("\n") else "\n")
+    statuses = _source_statuses(proc.stdout or "")
+    ok_names = {label.rsplit("/", 1)[-1] for label, status in statuses if status == "ok"}
+    if not ({"starrailres", "tbgd_skill", "tbgd"} & ok_names):
+        raise RuntimeError("活源未成功更新，拒绝把纯旧底包换日期重发")
+    failed_sources = sorted({label for label, status in statuses if status == "failed"})
+    if proc.returncode != 0:
+        print(f"[warn] hsr-data update 部分源失败，保留底包旧文件：{', '.join(failed_sources)}",
+              file=sys.stderr)
 
     _overlay_frozen_buh(work)
     _validate_gates(work)
@@ -172,7 +238,8 @@ def cmd_build(args) -> None:
     print(f"tag={tag}")
     print(f"[build] {out_file}（{out_file.stat().st_size}B）", file=sys.stderr)
     (Path(args.out_dir) / ".mirror_outputs.json").write_text(
-        json.dumps({"tag": tag, "size": out_file.stat().st_size}))
+        json.dumps({"tag": tag, "size": out_file.stat().st_size,
+                    "failed_sources": failed_sources}, ensure_ascii=False))
 
 
 # ----------------------------------------------------------------- publish-local（本地人工推送）
@@ -205,11 +272,14 @@ def cmd_publish_local(args) -> None:
 
 def cmd_publish(args) -> None:
     meta_path = Path(args.out_dir) / ".mirror_outputs.json"
-    meta = json.loads(meta_path.read_text()) if meta_path.exists() else {}
+    meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.exists() else {}
+    failed_sources = meta.get("failed_sources") or []
+    fallback_note = (f"\n失败源沿用钉版旧文件: {', '.join(failed_sources)}"
+                     if failed_sources else "")
     notes = (f"source: cron（CD 定期构建）\n"
              f"构建时间: {time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}\n"
-             f"内容: hsr-data update 产物（构造恒等）+ buh 冻结覆盖层（{FROZEN_BUH_TAG}）\n"
-             f"大小: {meta.get('size', '?')}B")
+             f"内容: 钉版快照作底 + hsr-data update 刷新 + buh 冻结覆盖层（{FROZEN_BUH_TAG}）\n"
+             f"大小: {meta.get('size', '?')}B{fallback_note}")
     exists = subprocess.run(["gh", "release", "view", args.tag, "--repo", MIRROR_REPO],
                             capture_output=True).returncode == 0
     if exists:
@@ -220,39 +290,62 @@ def cmd_publish(args) -> None:
     print(f"[publish] https://github.com/{MIRROR_REPO}/releases/tag/{args.tag}", file=sys.stderr)
 
 
-def _bump_pins(tag: str) -> None:
+def _bump_pins(tag: str) -> bool:
     text = PINS_PATH.read_text(encoding="utf-8")
     marker = 'SNAPSHOT_TAG = "'
     old = _pinned_tag()
     if old == tag:
         print(f"[bump] pins 已是 {tag}，无需挪动", file=sys.stderr)
-        return
+        return False
     PINS_PATH.write_text(text.replace(f'{marker}{old}"', f'{marker}{tag}"'), encoding="utf-8")
     print(f"[bump] pins.py: {old} → {tag}", file=sys.stderr)
+    return True
+
+
+def _open_pr_url(branch: str) -> str:
+    owner = MIRROR_REPO.split("/", 1)[0]
+    query = urlencode({"state": "open", "head": f"{owner}:{branch}"})
+    items = _gh_api(f"repos/{MIRROR_REPO}/pulls?{query}")
+    if isinstance(items, list):
+        for item in items:
+            if isinstance(item, dict) and item.get("html_url"):
+                return item["html_url"]
+    return ""
 
 
 def cmd_bump(args) -> None:
-    old = _pinned_tag()
-    if old == args.tag:
-        print(f"[bump] pins 已是 {args.tag}，无需挪动", file=sys.stderr)
-        return
     branch = f"data/snapshot-pin-{args.tag}"
     _run(["git", "config", "user.name", "hsr-nous-bot"])
     _run(["git", "config", "user.email", "hsr-nous-bot@users.noreply.github.com"])
-    _run(["git", "checkout", "-b", branch, "origin/main"])
+    if _remote_branch_exists(branch):
+        _run(["git", "fetch", "origin", branch])
+        _run(["git", "checkout", "-B", branch, "FETCH_HEAD"])
+    else:
+        _run(["git", "checkout", "-B", branch, "origin/main"])
+    old = _pinned_tag()
     _bump_pins(args.tag)
     _run(["git", "add", str(PINS_PATH)])
-    _run(["git", "commit", "-m", f"chore(data): 快照 pin {old} → {args.tag}（CD 定期前移）"])
+    if _has_staged_changes():
+        _run(["git", "commit", "-m", f"chore(data): 快照 pin {old} → {args.tag}（CD 定期前移）"])
     _run(["git", "push", "-u", "origin", branch])
+
+    manual_url = f"https://github.com/{MIRROR_REPO}/pull/new/{branch}"
+    if not getattr(args, "create_pr", False):
+        print(f"[bump] pin 分支已推送，请人工开 PR 审核后普通 merge（不 squash）: {manual_url}",
+              file=sys.stderr)
+        return
+    existing = _open_pr_url(branch)
+    if existing:
+        print(f"[bump] 复用已有开放 PR（CI 绿后人工普通 merge）: {existing}", file=sys.stderr)
+        return
     out = _run(["gh", "pr", "create", "--repo", MIRROR_REPO, "--base", "main", "--head", branch,
                 "--title", f"chore(data): 快照 pin {old} → {args.tag}",
-                "--body", f"CD data-mirror 前移数据快照镜像：{old} → {args.tag}\n\n"
+                "--body", f"data-mirror 前移数据快照：{old} → {args.tag}\n\n"
                           f"发布记录：https://github.com/{MIRROR_REPO}/releases/tag/{args.tag}\n\n"
-                          f"auto-merge 已开启——CI 全绿后自动合并（想人工把关可点掉）"],
+                          "请审核后普通 merge，不 squash、不自动合并。"],
                capture_output=True, text=True)
     pr_url = out.stdout.strip()
-    _run(["gh", "pr", "merge", pr_url, "--auto", "--squash"])
-    print(f"[bump] PR 已创建并挂 auto-merge: {pr_url}", file=sys.stderr)
+    print(f"[bump] PR 已创建（未挂 auto-merge，请 CI 绿后人工普通 merge）: {pr_url}", file=sys.stderr)
 
 
 def cmd_prune(args) -> None:
@@ -285,7 +378,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="cmd", required=True)
 
-    p_build = sub.add_parser("build", help="CD 全量构建（hsr-data update + buh 覆盖层 + 闸 + 打包）")
+    p_build = sub.add_parser("build", help="CD 构建（钉版底包 + hsr-data update + buh 覆盖层 + 闸 + 打包）")
     p_build.add_argument("--tag", default="")
     p_build.add_argument("--out-dir", required=True)
     p_build.add_argument("--with-fandom", action="store_true")
@@ -302,8 +395,10 @@ def main() -> int:
     p_pub.add_argument("--out-dir", required=True)
     p_pub.set_defaults(fn=cmd_publish)
 
-    p_bump = sub.add_parser("bump", help="pins 挪钉开 PR（auto-merge）")
+    p_bump = sub.add_parser("bump", help="推 pins 挪钉分支（默认不建 PR、不自动合并）")
     p_bump.add_argument("--tag", required=True)
+    p_bump.add_argument("--create-pr", action="store_true",
+                        help="显式创建或复用普通 PR（仍不挂 auto-merge、不 squash）")
     p_bump.set_defaults(fn=cmd_bump)
 
     p_prune = sub.add_parser("prune", help="留存清理（只留最新 keep 个快照）")
