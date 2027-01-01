@@ -58,6 +58,7 @@ bash scripts/setup_test_env.sh
 - 放哪个目录看最上面的表；跨模块的横向族（模板 e2e、对拍）进对应目录。
 - 构造对局用共享件（引擎直测 `tests/_builders.py`；模板 e2e `tests/_kit.py`），不要在测试文件里重新造构造器。
 - 同一个断言体只换 ID 或数值，就改成一张表加参数化——复制粘贴会被 dup_body 闸拦。
+- 「编译后直读产物」「纯面板」类断言进全族事实表（角色 `tests/templates/test_char_compile_facts.py`、遗器 `tests/templates/test_relic_set_stats.py`），不在各角色 / 遗器文件里重复写；带行为的断言留在各族文件。
 - 断言消息写「期望 vs 实际 + 机制名」，不写内部流程编号。
 
 ## 文档 lint（tests/docs/test_doc_lint.py）
