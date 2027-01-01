@@ -153,6 +153,24 @@ _MODIFIER_SPEC_KEYS = frozenset({
     "dot_element", "dot_ratio", "dot_ratio_expr", "dot_base_chance",  # DoT 运行时载体（modifier_type=="dot"——dot_source_atk/dot_snapshot_ctx 由引擎施加时结算，不经声明；dot_ratio/dot_base_chance 字符串值走 param() 取档，hook 侧现场求值烘焙）
 })
 
+_EFFECT_REQUIRED_FIELDS = {
+    "gain_resource": ("resource_id",),
+    "set_resource": ("resource_id",),
+    "refund_bank": ("resource_id",),
+    "emit_phase_custom_event": ("phase_event",),
+    "emit_modifier_custom_event": ("event_type",),
+    "set_dynamic_target": ("dynamic_key",),
+    "modify_special_sp": ("amount",),
+    "set_energy": ("amount",),
+    "dismiss_summon": ("summon_id",),
+    "clear_protected_weakness": ("weak_list",),
+    "clear_attached_weakness": ("weak_list",),
+    "clear_secret_weakness": ("weak_list",),
+    "adjust_duration": ("modifier_id",),
+    "reduce_toughness": ("amount",),
+    "set_team_location": ("position",),
+}
+
 #: hook 合法键（模板 hooks 块 / 秘技 hooks 共用）
 _HOOK_KEYS = frozenset({"event", "condition", "effects",
                         "accumulated", "flush_triggers", "target_filter",
@@ -325,6 +343,7 @@ _EFFECT_PARAM_KEYS: Dict[str, frozenset] = {
     "trigger_break": frozenset({"damage_type", "ignore_mute_break"}),
     "trigger_stance_countdown": frozenset({"ignore_mute_break"}),
     "grant_extra_turn": frozenset({"queue_mode"}),
+    "end_current_turn": frozenset(),
     "immediate_action": frozenset(),
     "set_action_delay": frozenset({"amount", "near_target"}),
     "delay_action": frozenset({"amount", "apply_chance"}),
@@ -2056,6 +2075,10 @@ class BuildCompiler:
                     f"子块键（enable_if/stat_exprs/stat_effects/duration/grants_immune 等）一律"
                     f"写进 modifier: {{...}} 内，写在 effect 层必被键闸打回（1001 打标实证）")
             _check_keys(eff, _eff_allowed, where=e_desc)
+            for field in _EFFECT_REQUIRED_FIELDS.get(t, ()):
+                value = eff.get(field)
+                if value is None or (isinstance(value, str) and not value.strip()):
+                    raise ValueError(f"{e_desc} {t} 的 {field} 不能为空")
             if t == "grant_extra_turn":
                 mode = eff.get("queue_mode", "insert")
                 if mode not in EXTRA_TURN_QUEUE_MODES:
@@ -2215,6 +2238,12 @@ class BuildCompiler:
                     f"（合法集合：['all_allies', 'self'] + '$event.<字段>' + 代数 dict，"
                     f"见 05_effects §回复能量）"
                 )
+            if t == "bind_roll" and not str(eff.get("roll_key", "")).strip():
+                raise ValueError(f"{e_desc} bind_roll 的 roll_key 不能为空")
+            if t == "lock_action_delay" and not str(eff.get("lock_id", "")).strip():
+                raise ValueError(f"{e_desc} lock_action_delay 的 lock_id 不能为空")
+            if t == "create_battle_event" and not str(eff.get("event_id", "")).strip():
+                raise ValueError(f"{e_desc} create_battle_event 的 event_id 不能为空")
             if t == "set_dynamic_value":
                 if not str(eff.get("dynamic_key", "")).strip():
                     raise ValueError(f"{e_desc} set_dynamic_value 的 dynamic_key 不能为空")
@@ -2354,6 +2383,22 @@ class BuildCompiler:
                 )
             effects = [dict(x) for x in h.get("effects") or []]
             cond_src = h.get("condition")
+            if event == "after_apply_modifier" and any(
+                    e.get("effect_type") == "apply_modifier" for e in effects):
+                self_only = str(cond_src or "").replace(" ", "") in {
+                    "$event.target==$self.actor_id", "$event.actor==$self.actor_id"}
+                if not cond_src or self_only:
+                    raise ValueError(
+                        f"{source_desc} hook(after_apply_modifier) 的 apply_modifier 会递归触发自身，"
+                        "必须给出防递归 condition，不能只限定目标")
+            if event == "on_turn_start" and any(
+                    e.get("effect_type") == "grant_extra_turn" for e in effects):
+                self_only = str(cond_src or "").replace(" ", "") in {
+                    "$event.target==$self.actor_id", "$event.actor==$self.actor_id"}
+                if not cond_src or self_only:
+                    raise ValueError(
+                        f"{source_desc} hook(on_turn_start) 每回合无上限授予自身额外回合会形成永动，"
+                        "必须提供额外回合额度条件")
             if cond_src:
                 cond_src = sub(str(cond_src),
                                where=f"{source_desc} hook({event}) condition")

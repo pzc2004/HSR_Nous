@@ -73,6 +73,7 @@ ENGINE_EFFECT_TYPES = frozenset({
     "leave_battle",      # 非击杀离场/逃跑（actor_exit reason=flee，不发 on_kill）
     "grant_extra_turn",  # 授予额外回合
     "immediate_action",  # 立即行动（剩余距离置 0 到顶，无视推条；普通回合口径）
+    "end_current_turn",  # 结束目标当前回合（复用 engine.end_current_turn 的时长补偿与末结算）
     "set_action_delay",  # 剩余行动条设指定百分数；可选 near_target 排近目标后（After）
     "delay_action",      # 行动延后（amount 百分数）
     "advance_action",    # 行动提前（amount 百分数；remaining ≤ 0 时无效——小伊卡消失拉忆师族）

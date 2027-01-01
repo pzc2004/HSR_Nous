@@ -183,7 +183,7 @@ def test_policy_rejects_wrong_shapes_and_duplicate_actions(tmp_path):
         ]})
     with pytest.raises(ValueError, match="非法阶段号"):
         StageCompiler().compile({"enemies": [
-            {"actor_id": "e", "policy": {"sequence": ["a"], "skill_phases": {"a": [0]}}},
+            {"actor_id": "e", "policy": {"sequence": ["a"], "skill_phases": {"a": [-1]}}},
         ]})
     with pytest.raises(ValueError, match="action_id.*重复"):
         _compiled(tmp_path, [_action("a"), _action("a")])
@@ -10744,7 +10744,7 @@ def test_soulglad_party_summons_two_bubble_hounds(tmp_path):
 
 
 def test_rapid_gambit_immediately_acts_all_friendlies(tmp_path):
-    """Rapid Gambit：SetActionDelay(AllTeammate, 0) 拉齐两名怪物，不误拉角色."""
+    """Rapid Gambit：除施放者外立即行动，不误拉施放者或角色."""
     from hsr_nous.adapters.template_generator import generate_enemy_template
 
     template = generate_enemy_template("2024020")
@@ -10780,7 +10780,7 @@ def test_rapid_gambit_immediately_acts_all_friendlies(tmp_path):
     engine._enemy_turn(engine.state.actors["cirrus_a"])
 
     assert engine.scheduler._remaining[engine.scheduler._handles["cirrus_b"]] == 0.0
-    assert engine.scheduler._remaining[engine.scheduler._handles["cirrus_a"]] == 0.0
+    assert engine.scheduler._remaining[engine.scheduler._handles["cirrus_a"]] > 0.0
     assert engine.scheduler._remaining[engine.scheduler._handles["hero"]] > 0.0
 
 
@@ -10833,7 +10833,8 @@ def test_rapid_gambit_urge_stacks_damage_before_immediate_action(tmp_path):
         target = engine.state.actors[actor_id]
         assert target.modifiers["Monster_Fuyan_00_RL_DamageUp"].stacks == 1
         assert engine.pipeline.effective_stats(target)["dmg_bonus"]["all"] == base[actor_id] + 0.06
-        assert engine.scheduler._remaining[engine.scheduler._handles[actor_id]] == 0.0
+        remaining = engine.scheduler._remaining[engine.scheduler._handles[actor_id]]
+        assert remaining > 0.0 if actor_id == "urge_a" else remaining == 0.0
 
     engine._enemy_turn(engine.state.actors["urge_a"])
 
@@ -10905,7 +10906,8 @@ def test_rapid_gambit_slay_phase_gate_and_dual_buffs(tmp_path):
         stats = engine.pipeline.effective_stats(target)
         assert stats["dmg_bonus"]["all"] == base[actor_id] + 0.06
         assert stats["spd_pct"] == base_spd[actor_id] + 0.06
-        assert engine.scheduler._remaining[engine.scheduler._handles[actor_id]] == 0.0
+        remaining = engine.scheduler._remaining[engine.scheduler._handles[actor_id]]
+        assert remaining > 0.0 if actor_id == "slay_a" else remaining == 0.0
 
 
 def test_enrage_order_forces_hero_to_attack_caster(tmp_path):
@@ -12534,7 +12536,7 @@ def test_rapid_gambit_adapt_phase_two_speed_and_immediate_action(tmp_path):
     assert "Monster_Fuyan_00_RL_SpeedUp" in enemy.modifiers
     assert "Monster_Fuyan_00_RL_DamageUp" not in enemy.modifiers
     assert engine.pipeline.effective_stats(enemy)["spd"] == pytest.approx(base_spd * 1.06)
-    assert engine.scheduler._remaining[engine.scheduler.handle_of("enemy")] == 0.0
+    assert engine.scheduler._remaining[engine.scheduler.handle_of("enemy")] > 0.0
 
 
 def test_can_trials_instance_ratio_and_sequence(tmp_path):

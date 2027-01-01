@@ -171,7 +171,6 @@ IGNORED_TASK_TYPES = frozenset({
     # —— 任务节点长尾族（14_policy.md 任务节点长尾节）：数据形态核证为纯表现 ——
     "RPG.GameCore.TriggerCustomString",       # 客户端自定义串（Level_SpecialWin 等 UI/表现触发）
     "RPG.GameCore.ModifyDefaultTeamFormation",  # 站位编排参数（LocalZOffset/CentralXOffset 显示位）
-    "RPG.GameCore.RemoveEntityFromTeamFormation",
     "RPG.GameCore.MappingAttachPoint",        # 模型挂点映射
     "RPG.GameCore.SetEntityArtRotation",      # 模型朝向
     "RPG.GameCore.ClearActionBarHighlightEntity",
@@ -255,6 +254,7 @@ TASK_HANDLERS = {
     "RPG.GameCore.LoopExecuteTaskListWithInterval": "_compile_loop_execute",
     "RPG.GameCore.LoopTargetList": "_compile_loop_target_list",
     "RPG.GameCore.AddEntityToTeamFormation": "_compile_add_to_formation",
+    "RPG.GameCore.RemoveEntityFromTeamFormation": "_compile_remove_from_formation",
     "RPG.GameCore.AttachEntityUnselectable": "_compile_attach_unselectable",
     "RPG.GameCore.SetDynamicEntityParam": "_compile_set_entity_param",
     "RPG.GameCore.SetTargetUniqueName": "_compile_set_unique_name",
@@ -401,9 +401,12 @@ _PASSIVE_EVENT_MAP = {
     "OnAfterBeingHitAll": ("hook", "after_being_hit", "$event.target == $self.actor_id"),
     "OnListenAfterBeingHitAll": ("hook", "after_being_hit", "true"),
     "OnAfterHit": ("hook", "after_being_hit", "$event.source == $self.actor_id"),
-    "OnAfterHitAll": ("hook", "after_being_hit", "$event.target == $self.actor_id"),
-    "OnBeforeHit": ("hook", "before_take_damage", "$event.target == $self.actor_id"),
-    "OnBeforeHitAll": ("hook", "before_take_damage", "$event.source == $self.actor_id"),
+    # F04/#547：OnAfterHitAll 攻击者侧（PolluxPart ParamEntity=TeamLight 受害者×3）
+    "OnAfterHitAll": ("hook", "after_being_hit", "$event.source == $self.actor_id"),
+    # F04/#547：OnBeforeHit 攻击者侧（Huanlong AttackData_SPHitRatio + AML ListenPoison）
+    "OnBeforeHit": ("hook", "before_take_damage", "$event.source == $self.actor_id"),
+    # F04/#547：OnBeforeHitAll 受击侧（Pollux/Claymore Defender_AllDamageReduce×7）
+    "OnBeforeHitAll": ("hook", "before_take_damage", "$event.target == $self.actor_id"),
     "OnAfterBeingAttacked": ("hook", "after_being_hit", "$event.target == $self.actor_id"),
     "OnAfterBeingAttackedEnd": ("hook", "after_being_hit", "$event.target == $self.actor_id"),
     "OnAfterBeingAttackedAdv": ("hook", "after_being_hit", "$event.target == $self.actor_id"),
@@ -440,7 +443,7 @@ _PASSIVE_EVENT_MAP = {
     "OnPhase1": ("definition", "", ""),
     "OnPhase2": ("definition", "", ""),
     "OnStage": ("definition", "", ""),
-    # —— 无载体事件：显式 unsupported（理由逐条写明） ——
+    # —— 事件映射与显式 unsupported（None = 无载体，理由逐条写明） ——
     "OnHPOverflow": ("hook", "on_hp_increase", "$event.excess > 0"),
     "OnBeforeBeingLoseHP": ("hook", "before_drain", "$event.target == $self.actor_id"),
     "OnListenRevive": ("hook", "on_revive", "true"),
@@ -488,6 +491,16 @@ _PASSIVE_EVENT_MAP = {
     "OnBeforeEscape": ("hook", "before_actor_exit",
                        "$event.actor == $self.actor_id and $event.reason == 'flee'"),
 }
+
+# F04a/#547：命中族事件持有者视角——受击侧（ParamEntity=攻击者 $event.source）
+# vs 攻击侧（ParamEntity=受害者 $event.target）。全语料施定点取证（ModifyDamageData
+# AttackData/Defender 前缀 + 回调 ParamEntity 角色），非单样本泛化。
+_HIT_VICTIM_EVENTS = frozenset({
+    "OnBeforeBeingHit", "OnAfterBeingHit", "OnBeforeBeingHitAll", "OnAfterBeingHitAll",
+    "OnBeforeBeingAttacked", "OnAfterBeingAttacked", "OnAfterBeingAttackedEnd",
+    "OnAfterBeingAttackedAdv", "OnBeforeHitAll", "OnListenAfterBeingHitAll",
+})
+_HIT_ATTACKER_EVENTS = frozenset({"OnBeforeHit", "OnAfterHit", "OnAfterHitAll"})
 
 _ELEMENT = {"Thunder": "thunder", "Lightning": "thunder"}
 _SUMMON_ID_HASH_BASE = 1509106746   # 上游保留的 SummonIDList[0..5] 哈希段
@@ -787,6 +800,9 @@ class _Context:
     passive_owner: bool = False   # 被动挂载通道标记（compile_passive 置位）
     passive_deathrattle_names: frozenset = frozenset()  # 已由专用亡语通道消费的 ability.Modifiers
     in_dynamic_loop: bool = False
+    # F04a/#547：命中族事件 ParamEntity 视角（受击事件=攻击者 $event.source，
+    # 攻击事件=受害者 $event.target）；hook 编译按上游事件置位，覆盖引擎事件默认映射。
+    param_entity_ref: Optional[str] = None
 
 
 class AbilityCompiler:
@@ -925,10 +941,17 @@ class AbilityCompiler:
             # 帧感知分支（写后读/概率）的 effect 级活读守卫：执行时求值，读得到帧
             # 覆盖层（#26 期 2/3）；与 hook 级快照条件（ctx.condition → _condition）
             # 正交互——两层都求值。
-            effect = {**effect, "condition": AbilityCompiler._and_condition(
-                str(effect.get("condition") or "true"), ctx.live_condition)}
+            if effect.get("effect_type") == "loop_effects" and "count" in effect:
+                # count 驱动循环：condition 槽保留给 while 循环（#544 count/condition
+                # 互斥闸），活读守卫落 _condition 避免 count+condition 冲突被闸拒。
+                effect = {**effect, "_condition": AbilityCompiler._and_condition(
+                    str(effect.get("_condition") or "true"), ctx.live_condition)}
+            else:
+                effect = {**effect, "condition": AbilityCompiler._and_condition(
+                    str(effect.get("condition") or "true"), ctx.live_condition)}
         if ctx.condition != "true":
-            effect = {**effect, "_condition": ctx.condition}
+            effect = {**effect, "_condition": AbilityCompiler._and_condition(
+                str(effect.get("_condition") or "true"), ctx.condition)}
             target = effect.get("target")
             if "count_selected" in ctx.condition and isinstance(target, dict) and target.get("take") == 1:
                 # 单目标计数门控改在效果执行期过滤，避免读到本事件前序效果前的旧快照。
@@ -3068,7 +3091,9 @@ class AbilityCompiler:
             added = list(ctx.damages[before:])
             del ctx.damages[before:]
             for record in added:
-                target = self._hook_target(record["alias"], ctx)
+                # 审查转交 #8：结构化 TargetType 随 record 携带，概率分支不得丢
+                # （与 5615 事件主伤同口径：target_spec 优先，别名回落）。
+                target = record.get("target_spec") or self._hook_target(record["alias"], ctx)
                 if target is None:
                     self._issue(ctx, path, "ConditionalDamage",
                                 f"条件附加段目标未注册：{record['alias']}")
@@ -4412,15 +4437,8 @@ class AbilityCompiler:
             battle_target_id = int(task.get("BattleTargetID"))
         except (TypeError, ValueError):
             battle_target_id = -1
-        params = self.sources.get("battle_target_params")
-        if params is None:
-            from hsr_nous.pipeline.enemies.loader import get_battle_target_param
-            try:
-                value = get_battle_target_param(battle_target_id)
-            except (FileNotFoundError, TypeError, ValueError):
-                value = None
-        else:
-            value = params.get(battle_target_id, params.get(str(battle_target_id)))
+        params = self.sources.get("battle_target_params") or {}
+        value = params.get(battle_target_id, params.get(str(battle_target_id)))
         if not key or battle_target_id < 0 or not _is_number(value):
             self._issue(ctx, path, str(task.get("$type")),
                         "BattleTargetConfig 缺失或 BattleTargetID/TargetParam/DynamicKey 未注册")
@@ -4985,20 +5003,8 @@ class AbilityCompiler:
                 self._issue(ctx, f"{path}/{index}", "SummonMonster",
                             "非零召唤 DelayRatio 尚未接入行动时序")
                 continue
-            summon_id = ""
-            variants = {}
-            for candidate in candidates or [int(monster_value)]:
-                candidate_id = f"{candidate}__{self.enemy_id}_s{len(ctx.summons) + 1}"
-                ctx.summons.append({
-                    "summon_id": candidate_id, "enemy_template": str(candidate),
-                    "level": self.level,
-                })
-                if dynamic_id:
-                    variants[str(candidate)] = candidate_id
-                else:
-                    summon_id = candidate_id
-            # LocationType（First/KeepOnFirst=队首，Last/KeepOnLast=队尾；LastDie = on_kill 死亡目标原位）为布场方向唯一事实源；
-            # RefreshTeamLocation=true（重排站位）未收编显式拒；其余值待实测。
+            # F10/#548：布场校验前置——原 summon def 先 append 后校验，校验失败 continue
+            # 留孤儿 def（4013010 7 产 2 用）。先验 LocationType 再 append。
             location = str(row.get("LocationType") or "")
             refresh = row.get("RefreshTeamLocation")
             if refresh:
@@ -5021,6 +5027,18 @@ class AbilityCompiler:
                 self._issue(ctx, f"{path}/{index}", "SummonMonster",
                             f"召唤布场 LocationType={location} 语义待实测")
                 continue
+            summon_id = ""
+            variants = {}
+            for candidate in candidates or [int(monster_value)]:
+                candidate_id = f"{candidate}__{self.enemy_id}_s{len(ctx.summons) + 1}"
+                ctx.summons.append({
+                    "summon_id": candidate_id, "enemy_template": str(candidate),
+                    "level": self.level,
+                })
+                if dynamic_id:
+                    variants[str(candidate)] = candidate_id
+                else:
+                    summon_id = candidate_id
             effect = {"effect_type": "summon", "summon_group": f"{self.enemy_id}:{path}"}
             if dynamic_id:
                 effect["summon_id_source"] = monster_value
@@ -5410,6 +5428,8 @@ class AbilityCompiler:
             if alias in {"ParamEntityList", "TemplateParamEntityList"} and ctx.retarget is None:
                 return "$event.targets"
             if alias == "ParamEntity" and ctx is not None:
+                if ctx.param_entity_ref is not None:
+                    return ctx.param_entity_ref
                 return {
                     "actor_enter": "$event.actor",
                     "actor_exit": "$event.actor",
@@ -5436,8 +5456,6 @@ class AbilityCompiler:
                     "battle_event_create": "$event.actor",
                 }.get(ctx.event)
             return None
-        if alias in {"CasterSummoner", "ModifierOwnerSummoner"}:
-            return "summoner_of($self.actor_id)"
         if alias == "ParamEntitySummoner":
             return "summoner_of($it)"
         if alias in _INCLUSIVE_TEAM_TARGETS:
@@ -5838,7 +5856,10 @@ class AbilityCompiler:
                 condition = str(effect.get("_condition") or "true")
                 clean = {key: value for key, value in effect.items() if key != "_condition"}
                 if condition != "true":
-                    clean["condition"] = condition
+                    # F4/#548：AND 合并而非覆盖——effect 可能已带 live_condition
+                    # （概率/写后读守卫），覆盖会丢守卫致概率分支变确定性（4012050）。
+                    clean["condition"] = self._and_condition(
+                        str(clean.get("condition") or "true"), condition)
                 if clean.get("effect_type") == "apply_modifier":
                     clean.setdefault("source", "$event.source")
                 effects.append(clean)
@@ -5936,10 +5957,18 @@ class AbilityCompiler:
             condition = (
                 f"$event.target == $self.actor_id and hp_of($event.target) <= 0 "
                 f"and has_modifier($self.actor_id, '{modifier_id}')")
+        # F04a/#547：命中族 ParamEntity 视角——受击事件 ParamEntity=攻击者($event.source)，
+        # 攻击事件 ParamEntity=受害者($event.target)；覆盖引擎事件默认映射（修 3002050 死钩）。
+        param_ref = None
+        if event in _HIT_VICTIM_EVENTS:
+            param_ref = "$event.source"
+        elif event in _HIT_ATTACKER_EVENTS:
+            param_ref = "$event.target"
         sub = _Context(mode="event", skill=ctx.skill, event=engine_event,
                        current_modifier=name, current_ability=ctx.current_ability,
                        value_symbols=dict(ctx.value_symbols),
-                       modifier_stack=ctx.modifier_stack + (name,))
+                       modifier_stack=ctx.modifier_stack + (name,),
+                       param_entity_ref=param_ref)
         self._compile_tasks(tasks, sub, callback_path, ())
         ctx.handled.extend([event, *sub.handled])
         ctx.lifecycle_hooks.extend(sub.lifecycle_hooks)
@@ -6034,13 +6063,55 @@ class AbilityCompiler:
         for i in range(int(count)):
             self._compile_tasks(task.get("TaskList") or [], ctx, f"{path}/Loop{i}", stack)
 
+    def _formation_target(self, task: Dict[str, Any], ctx: _Context, path: str) -> Any:
+        target_type = task.get("TargetType")
+        if isinstance(target_type, dict):
+            return self._target_spec(target_type, ctx, path)
+        return self._hook_target(self._alias(task), ctx)
+
+    def _formation_has_restore(self, ctx: _Context) -> bool:
+        """同 modifier 定义内是否存在 AddEntityToTeamFormation 上场侧（自包含恢复对）。"""
+        definition = self.modifiers.get(ctx.current_modifier) or {}
+
+        def _has_add(node: Any) -> bool:
+            if isinstance(node, dict):
+                if str(node.get("$type") or "").endswith("AddEntityToTeamFormation"):
+                    return True
+                return any(_has_add(value) for value in node.values())
+            if isinstance(node, list):
+                return any(_has_add(value) for value in node)
+            return False
+
+        return _has_add(definition.get("_CallbackList") or [])
+
     def _compile_add_to_formation(self, task: Dict[str, Any], ctx: _Context,
                                   path: str, stack: Tuple[str, ...]) -> None:
-        """AddEntityToTeamFormation（编队加装）：按本敌召唤规格召唤上场（与 summon 同义）。"""
-        if not ctx.summons:
-            return   # 无召唤规格 = 空操作
-        for spec in ctx.summons:
-            self._add_effect(ctx, {"effect_type": "summon", "summon_id": spec["summon_id"]})
+        """AddEntityToTeamFormation（编队加装）：目标恢复可选中（Remove 的上场侧）。
+
+        审查转交 #7：原忽略 TargetType 且按 ctx.summons 重复召唤全部规格。实为编队
+        成员资格恢复——ModifierOwnerEntity/Caster 走 set_targetable 复原；LastSummonMonsters
+        走 last_summons 池（引擎 summon 已布场即可选中，此处幂等恢复，不重复召唤）。"""
+        target = self._formation_target(task, ctx, path)
+        if target is None:
+            return
+        self._add_effect(ctx, {"effect_type": "set_targetable", "target": target,
+                               "enemy_targetable": True, "ally_targetable": True})
+
+    def _compile_remove_from_formation(self, task: Dict[str, Any], ctx: _Context,
+                                       path: str, stack: Tuple[str, ...]) -> None:
+        """RemoveEntityFromTeamFormation（编队摘除）：目标不可选中。
+
+        仅自包含恢复对（同 modifier 生命周期内含 Add 上场侧，如 Feixiao/Aventurine
+        Unselectable、DawnsEye PartBlock）才建模为 set_targetable 关闭。跨能力/无恢复的
+        摘除（相位转换 Caster、Yanqing 剑阵重召、Hearse LeaveTeam 等）恢复路径未实测，
+        保持忽略并登记 B58，避免永久不可选中泄漏（审查转交 #7 语义核证）。"""
+        if not self._formation_has_restore(ctx):
+            return
+        target = self._formation_target(task, ctx, path)
+        if target is None:
+            return
+        self._add_effect(ctx, {"effect_type": "set_targetable", "target": target,
+                               "enemy_targetable": False, "ally_targetable": False})
 
     def _compile_attach_unselectable(self, task: Dict[str, Any], ctx: _Context,
                                      path: str, stack: Tuple[str, ...]) -> None:
@@ -6328,6 +6399,14 @@ class AbilityCompiler:
 
     @staticmethod
     def _modifier_id(name: str, definition: Dict[str, Any], skill_id: str) -> str:
+        # F13/#548：内建控制件 apply 改名（_compile_builtin_modifier），摘除/谓词须同 id，
+        # 否则 RemoveModifier 摘不存在 id 致嘲讽/暴走/禁锢解除残留。
+        if name == "MCommon_CTRL_Taunt":
+            return f"ENEMY_{skill_id}_TAUNT"
+        if name == "MCommon_CTRL_Crazy":
+            return "ENEMY_OUTRAGE"
+        if name == "MCommon_Confine":
+            return f"ENEMY_{skill_id}_IMPRISON"
         kind = next((str(flag).split("STAT_DOT_", 1)[1] for flag in
                      definition.get("BehaviorFlagList") or []
                      if str(flag).startswith("STAT_DOT_")), "")
@@ -6412,13 +6491,16 @@ class AbilityCompiler:
                                     f"未注册 DoT 属性/读取目标：{alias} / {item.get('Value')}")
                         continue
                     symbols[dynamic_value_hash(str(item.get("DynamicKey")))] = dot_property
-                elif node_type == "RPG.GameCore.SetDynamicValue":
+                elif node_type in {"RPG.GameCore.SetDynamicValue",
+                                   "RPG.GameCore.DefineDynamicValue"}:
+                    # F11/#548：DefineDynamicValue 同路由动态写（原列消费集但无分支→假消费静默丢）。
                     raw_key = item.get("DynamicKey") or {}
                     key = raw_key.get("Value") if isinstance(raw_key, dict) else raw_key
                     if not key or self._alias(item) not in {"", "ModifierOwnerEntity"}:
                         self._issue(ctx, path, node_type, "DoT 动态赋值的键/目标未注册")
                         continue
-                    value = self._value(item.get("Value"), ctx, f"{path}/SetDynamicValue/{key}", symbols)
+                    raw_value = item.get("Value") if "Value" in item else item.get("ResetValue")
+                    value = self._value(raw_value, ctx, f"{path}/{node_type.rsplit('.', 1)[-1]}/{key}", symbols)
                     if value is not None:
                         symbols[dynamic_value_hash(str(key))] = value
                 elif node_type == "RPG.GameCore.PredicateTaskList":
@@ -6629,7 +6711,11 @@ class AbilityCompiler:
                             value = self._value(raw_value, ctx, f"{path}/StackProperty/{stat}", symbols)
                             if value is not None:
                                 branch_values[branch_name][stat] = value
-                    for stat, success_value in branch_values["SuccessTaskList"].items():
+                    # 审查转交 #6：并集遍历——仅 FailedTaskList 出现的属性同样生效
+                    # （原只迭代 Success 键，失败支独有属性静默丢；缺省 0=无加成，口径同原失败缺省）。
+                    for stat in dict.fromkeys([*branch_values["SuccessTaskList"],
+                                               *branch_values["FailedTaskList"]]):
+                        success_value = branch_values["SuccessTaskList"].get(stat, 0)
                         failed_value = branch_values["FailedTaskList"].get(stat, 0)
                         # 双分支合一条件表达式：cond ? 成功值 : 失败值（缺省 0）
                         stats[stat] = f"(({predicate}) ? ({success_value}) : ({failed_value}))"
@@ -6960,7 +7046,11 @@ class AbilityCompiler:
             if percentage is None:
                 self._issue(ctx, path, str(task.get("$type")), "ShieldPercentage 未注册")
                 return
-            shield["scaling"] = {"hp": percentage}
+            if _is_number(percentage):
+                shield["scaling"] = {"hp": percentage}
+            else:
+                base = shield.get("flat", 0)
+                shield["flat"] = f"({base}) + max_hp_of($self.actor_id) * ({percentage})"
         if target is None or not shield:
             self._issue(ctx, path, str(task.get("$type")), "护盾目标或数值未注册")
             return
@@ -7522,7 +7612,8 @@ class AbilityCompiler:
             value = self._value(task[field], ctx, f"{path}/{field}")
             target = self._hook_target(self._alias(task), ctx)
             valid_target = (target == "self" or target == "all_allies"
-                            or target == "$event.target" or isinstance(target, dict))
+                            or target == "$event.target" or target == "$event.source"
+                            or isinstance(target, dict))
             if value is None or not valid_target or (_is_number(value) and value < 0):
                 self._issue(ctx, path, str(task.get("$type")), "SetValue 的能量值或目标未注册")
                 return
@@ -7536,7 +7627,7 @@ class AbilityCompiler:
             target = dict(_INCLUSIVE_TEAM_TARGETS[alias])
         else:
             target = self._hook_target(alias, ctx)
-        valid_target = ((isinstance(target, str) and target in {"self", "all_allies", "$event.target"})
+        valid_target = ((isinstance(target, str) and target in {"self", "all_allies", "$event.target", "$event.source"})
                         or (ctx.event == "battle_event_create" and target == "$event.actor")
                         or (isinstance(target, dict) and (
                             target.get("pool") in {"allies", "enemy_targets", "unselectable"}
@@ -7634,13 +7725,17 @@ class AbilityCompiler:
         alias = self._alias(task)
         target = self._task_target(task, ctx, path)
         semantic = self.semantics.get(str(ctx.skill.get("trigger_key")), {})
-        if alias == "AllTeammate" and "apart from this unit" in str(semantic.get("desc") or ""):
+        if alias == "AllTeammate" and (
+                value == 0 or "apart from this unit" in str(semantic.get("desc") or "")):
             target = {"pool": "enemies", "where": "$it.actor_id != $self.actor_id"}
         if value is None or target is None:
             self._issue(ctx, path, str(task.get("$type")), "行动条设值或目标未注册")
             return
         if value == 0:
-            self._add_effect(ctx, {"effect_type": "immediate_action", "target": target})
+            effect = {"effect_type": "immediate_action", "target": target}
+            if alias == "AbilityTargetEntity":
+                effect["condition"] = "$event.target != $self.actor_id"
+            self._add_effect(ctx, effect)
             return
         if _is_number(value) and value < 0:
             self._issue(ctx, path, str(task.get("$type")), "行动条设值必须是非负比例")

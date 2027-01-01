@@ -137,7 +137,7 @@ hooks:
 | `trigger_stance_countdown` | **已实现**（hook 通道——逐目标发射 `on_stance_countdown`，载荷 `source` / `target` / `ignore_mute_break`；只发事件，不直接改韧性或击破状态） |
 | `trigger_break` | **已实现**（hook 通道——复用引擎 `_trigger_break`，逐目标执行完整击破链；已条尽目标跳过以防重入；`damage_type` 可用事件元素表达式；`ignore_mute_break=false` 时尊重目标 MuteBreak 行为旗标） |
 | `remove_shield` | **已实现**（hook 通道——清空目标全部护盾，`target` 选择器，`shields.clear()`；RemoveShield 节点收编） |
-| `leave_battle` | **已实现**（hook 通道——非击杀离场/逃跑，`actor_exit` 默认 `reason: "flee"`，不走死亡检查、不发 `on_kill`） |
+| `leave_battle` / `end_current_turn` | **已实现**（hook 通道——非击杀离场/逃跑，`actor_exit` 默认 `reason: "flee"`，不走死亡检查、不发 `on_kill`；结束当前回合复用 `engine.end_current_turn` 的时长补偿与回合末结算） |
 | `clear_protected_weakness` | **已实现**（hook 通道——按 `weak_list` 清除 Protected 元素保护，保留承载其他效果的 modifier；全七保护同时解除原全韧性锁件） |
 | `clear_attached_weakness` | **已实现**（hook 通道——按 `weak_list` 从各 modifier 的 `weakness_add` 撤销附加弱点，不动 Protected、Secret 或基底弱点） |
 | `clear_secret_weakness` | **已实现**（hook 通道——解除对应元素的弱点显示隐藏，不改有效弱点或削韧规则） |
@@ -151,7 +151,7 @@ hooks:
 | `modify_amount` | **已实现**（hook 通道——2026-09-10 收编：waterfall 事件 `amount` 改写（抵扣/减免族，0=全额免扣；遐蝶 E2「炽意」抵扣焰息耗血首实例），见 §`modify_amount`） |
 | `aha_instant` | **已实现**（hook 通道——2026-09-15 收编：额外阿哈时刻（结算档=模板 `amount` 槽声明（必填，表达式通道——2026-10-11 起引擎零游戏数值，原固定 20 字面量退役；缺槽编译期炸），不耗当前池，爻光终结技族，见 §额外阿哈时刻）；常规阿哈时刻由引擎调度主体自动结算） |
 | `exit_state` | **已实现**（hook 通道——2026-09-23 收编：退出目标当前形态，走 `engine.exit_state` 单漏斗（摘标记/境界清理/`on_state_change` 同口径），无形态安全空转；非倒计时退出条件族（致命/锁血即收、玩家选择完毕）的模板驱动通道，1510 姬子•启行「拓星者」首实例，见 `17_actor_state.md` §17.6） |
-| `joint_attack` / `transfer_modifier` / `add_stat` / `remove_stat` / `none` / `banish_actor` / `end_current_turn` / `random_pick` / `summon_action` / `override_action_param` / `append_action_param` / `consume_resource` / `enter_state` / `transform_action` / `deploy_zone` / `dismiss_zone` / `modify_event` | 待收编（前瞻定义，引擎未实现） |
+| `joint_attack` / `transfer_modifier` / `add_stat` / `remove_stat` / `none` / `banish_actor` / `random_pick` / `summon_action` / `override_action_param` / `append_action_param` / `consume_resource` / `enter_state` / `transform_action` / `deploy_zone` / `dismiss_zone` / `modify_event` | 待收编（前瞻定义，引擎未实现） |
 
 #### 造成伤害
 

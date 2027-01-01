@@ -91,6 +91,92 @@ class TestEffectTypeWhitelist:
                 "effect_type": "set_dynamic_value", "dynamic_key": "Phase_Flag",
             }], "模板 X")
 
+    def test_bind_roll_requires_roll_key(self):
+        compiler = BuildCompiler()
+        compiler._validate_effects([{
+            "effect_type": "bind_roll", "roll_key": "damage_50",
+        }], "模板 X")
+        with pytest.raises(ValueError, match="roll_key 不能为空"):
+            compiler._validate_effects([{"effect_type": "bind_roll"}], "模板 X")
+
+    def test_lock_action_delay_requires_lock_id(self):
+        compiler = BuildCompiler()
+        compiler._validate_effects([{
+            "effect_type": "lock_action_delay", "lock_id": "enemy:s1",
+        }], "模板 X")
+        with pytest.raises(ValueError, match="lock_id 不能为空"):
+            compiler._validate_effects([{"effect_type": "lock_action_delay"}], "模板 X")
+
+    def test_create_battle_event_requires_event_id(self):
+        compiler = BuildCompiler()
+        compiler._validate_effects([{
+            "effect_type": "create_battle_event", "event_id": 20034,
+        }], "模板 X")
+        with pytest.raises(ValueError, match="event_id 不能为空"):
+            compiler._validate_effects([{"effect_type": "create_battle_event"}], "模板 X")
+
+    @pytest.mark.parametrize(("effect_type", "field", "valid"), [
+        ("gain_resource", "resource_id", "counter"),
+        ("set_resource", "resource_id", "counter"),
+        ("refund_bank", "resource_id", "counter"),
+        ("emit_phase_custom_event", "phase_event", "monster_phase_change_begin"),
+        ("emit_modifier_custom_event", "event_type", 1),
+        ("set_dynamic_target", "dynamic_key", "target"),
+        ("modify_special_sp", "amount", 1),
+        ("set_energy", "amount", 100),
+        ("dismiss_summon", "summon_id", "summon"),
+        ("clear_protected_weakness", "weak_list", ["fire"]),
+        ("clear_attached_weakness", "weak_list", ["fire"]),
+        ("clear_secret_weakness", "weak_list", ["fire"]),
+        ("adjust_duration", "modifier_id", "buff"),
+        ("reduce_toughness", "amount", 10),
+        ("set_team_location", "position", "first"),
+    ])
+    def test_effect_required_runtime_fields(self, effect_type, field, valid):
+        compiler = BuildCompiler()
+        compiler._validate_effects([{"effect_type": effect_type, field: valid}], "模板 X")
+        with pytest.raises(ValueError, match=f"{field} 不能为空"):
+            compiler._validate_effects([{"effect_type": effect_type}], "模板 X")
+
+    def test_after_apply_modifier_rejects_unconditional_apply(self):
+        compiler = BuildCompiler()
+        bad_hook = {
+            "event": "after_apply_modifier",
+            "effects": [{
+                "effect_type": "apply_modifier",
+                "modifier": {"modifier_id": "LOOP", "modifier_type": "buff"},
+            }],
+        }
+        with pytest.raises(ValueError, match="递归触发自身"):
+            compiler._compile_hooks([bad_hook], "模板 X", "x", [])
+        with pytest.raises(ValueError, match="递归触发自身"):
+            compiler._compile_hooks([{
+                **bad_hook,
+                "condition": "$event.target == $self.actor_id",
+            }], "模板 X", "x", [])
+        compiler._compile_hooks([{
+            **bad_hook,
+            "condition": "$event.modifier_id == 'SOURCE'",
+        }], "模板 X", "x", [])
+        compiler._compile_hooks([{
+            **bad_hook,
+            "condition": "$event.target == $self.actor_id && res__talent_guard < 1",
+        }], "模板 X", "x", [])
+
+    def test_turn_start_rejects_unbounded_self_extra_turn(self):
+        compiler = BuildCompiler()
+        bad_hook = {
+            "event": "on_turn_start",
+            "condition": "$event.actor == $self.actor_id",
+            "effects": [{"effect_type": "grant_extra_turn", "target": "self"}],
+        }
+        with pytest.raises(ValueError, match="每回合无上限"):
+            compiler._compile_hooks([bad_hook], "模板 X", "x", [])
+        compiler._compile_hooks([{
+            **bad_hook,
+            "condition": "$event.actor == $self.actor_id && resource_of($self, 'one_more_count') > 0",
+        }], "模板 X", "x", [])
+
     def test_modify_shield_required_amount(self):
         """modify_shield 缺 amount 编译期拒（缺省 0+set 会误破盾摘件）."""
         compiler = BuildCompiler()

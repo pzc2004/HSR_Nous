@@ -152,6 +152,40 @@ def test_battle_target_param_loader(tmp_path):
     assert get_battle_target_param(9999999, tbgd_dir=str(tmp_path)) is None
 
 
+def test_battle_target_param_compiler_uses_injected_data_root(tmp_path):
+    import json
+    from hsr_nous.pipeline.enemies.loader import get_enemy_ability_sources
+
+    def write(relative, value):
+        path = tmp_path / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(value), encoding="utf-8")
+
+    write("MonsterTemplateConfig.json", [{
+        "MonsterTemplateID": 1, "JsonConfig": "Config/ConfigCharacter/Fake.json",
+    }])
+    write("MonsterConfig.json", [{"MonsterID": 1, "MonsterTemplateID": 1}])
+    write("BattleTargetConfig.json", [{"ID": 9999998, "TargetParam": 12}])
+    write("Config/ConfigCharacter/Fake.json", {"SkillList": [{
+        "Name": "Skill01", "SkillType": "Skill",
+        "TargetInfo": {"TargetType": "Caster"}, "EntryAbility": "A",
+    }]})
+    write("Config/ConfigAbility/Fake.json", {"AbilityList": [{
+        "Name": "A", "OnStart": [{
+            "$type": "RPG.GameCore.SetDynamicValueByBattleTargetParam",
+            "BattleTargetID": 9999998, "DynamicKey": "InjectedTargetParam",
+        }],
+    }]})
+    skills = [{"skill_id": "s1", "trigger_key": "Skill01", "param_list": []}]
+    sources = get_enemy_ability_sources("1", tbgd_dir=str(tmp_path))
+    out = AbilityCompiler("1", skills, sources).compile_skill("Skill01")
+    assert out["ok"] and not out["unsupported"]
+    assert out["hooks"][0]["effects"][0] == {
+        "effect_type": "set_dynamic_value", "target": "self",
+        "dynamic_key": "InjectedTargetParam", "amount": 12,
+    }
+
+
 def test_battle_target_param_compiles_static_threshold():
     from tests._builders import engine_vs_dummy, make_dummy
 
@@ -3913,6 +3947,20 @@ def test_reset_action_delay_with_skip_turn_uses_end_current_turn():
     assert out["hooks"][0]["effects"] == [{
         "effect_type": "end_current_turn", "target": "self"}]
 
+    from hsr_nous.sim.compile.build_compiler import BuildCompiler
+    from hsr_nous.sim.modifiers import Modifier
+    from tests._builders import engine_vs_dummy, make_dummy
+    compiled_hooks = []
+    BuildCompiler()._compile_hooks(out["hooks"], "test end turn", "source", compiled_hooks)
+    assert len(compiled_hooks) == 1
+    eng = engine_vs_dummy(enemies=[make_dummy("source")])
+    source = eng.state.actors["source"]
+    source.modifiers["Buff"] = Modifier(
+        modifier_id="Buff", name="Buff", modifier_type="buff", duration=2)
+    eng._hooks._run_hook_effect(source, out["hooks"][0]["effects"][0], {})
+    assert source.modifiers["Buff"].duration == 2
+    assert any("回合被结束" in line for line in eng.state.log)
+
     rejected = _task_skill({
         "$type": "RPG.GameCore.ResetActionDelay",
         "TargetType": {"$type": "RPG.GameCore.TargetAlias", "Alias": "Caster"},
@@ -4760,7 +4808,7 @@ def test_dynamic_loop_binds_random_independently_per_iteration():
                    for item in real["unsupported"])
 
 
-def test_dynamic_loop_add_to_formation_without_summon_spec_is_noop():
+def test_dynamic_loop_add_to_formation_restores_targetable():
     from hsr_nous.sim_schema.config_ai import dynamic_value_hash
     from tests._builders import engine_vs_dummy, make_dummy
 
@@ -4775,17 +4823,208 @@ def test_dynamic_loop_add_to_formation_without_summon_spec_is_noop():
     assert out["ok"] and not out["unsupported"], out["unsupported"]
     loop = next(effect for hook in out["hooks"] for effect in hook["effects"]
                 if effect["effect_type"] == "loop_effects")
-    assert loop["effects"] == []
+    # 审查转交 #7：编队加装=恢复可选中（set_targetable），不再按召唤规格重复 summon。
+    assert loop["effects"] == [{"effect_type": "set_targetable", "target": {"pool": "self"},
+                                "enemy_targetable": True, "ally_targetable": True}]
     eng = engine_vs_dummy(enemies=[make_dummy("source")])
     source = eng.state.actors["source"]
     eng._enemy_policy_state["source"] = {"dynamic_values": {"LoopCount": 2}}
     before = source.current_hp
     eng._hooks._run_hook_effect(source, loop, {})
     assert source.current_hp == before
+    assert source.actor.summon_flags.get("enemy_targetable", True)
 
     real = _real_compiler("2024021").compile_enemy()
     assert not any(item["node_type"] == "RPG.GameCore.LoopExecuteTaskList"
                    for item in real["unsupported"])
+
+
+def test_onstack_failed_branch_only_property_applies():
+    # 审查转交 #6：运行时谓词分支的属性并集——仅 FailedTaskList 出现的 StackProperty
+    # 同样生效（原合并只迭代 Success 键，失败支独有属性静默丢；StoneShield 族实证）。
+    skills, sources = _predicate_skill({})
+    sources["abilities"]["A"]["OnStart"] = [{
+        "$type": "RPG.GameCore.AddModifier",
+        "TargetType": {"$type": "RPG.GameCore.TargetAlias", "Alias": "Caster"},
+        "ModifierName": {"Value": "ShieldBuff"},
+    }]
+    sources["modifiers"] = {"ShieldBuff": {
+        "MaxLayer": 3, "Stacking": "Replace",
+        "_CallbackList": [{"Event": "OnStack", "CallbackConfig": [{
+            "$type": "RPG.GameCore.PredicateTaskList",
+            "Predicate": {"$type": "RPG.GameCore.ByCompareModifierValue",
+                          "TargetType": {"$type": "RPG.GameCore.TargetAlias",
+                                         "Alias": "ModifierOwnerEntity"},
+                          "ModifierName": "ShieldBuff", "ValueType": "Layer",
+                          "CompareType": "Equal",
+                          "CompareValue": {"IsDynamic": False, "FixedValue": {"Value": 0}}},
+            "SuccessTaskList": [],
+            "FailedTaskList": [{
+                "$type": "RPG.GameCore.StackProperty", "Property": "AllDamageReduce",
+                "TargetType": {"$type": "RPG.GameCore.TargetAlias", "Alias": "ModifierOwnerEntity"},
+                "PropertyValue": {"IsDynamic": False, "FixedValue": {"Value": 0.1}},
+            }],
+        }]}],
+    }}
+    out = AbilityCompiler("fake", skills, sources).compile_skill("Skill01")
+    assert out["ok"] and not out["unsupported"], out["unsupported"]
+    modifier = out["hooks"][0]["effects"][0]["modifier"]
+    expr = modifier["stat_exprs"]["dmg_dmg_reduction"]
+    assert "? (0)" in expr and ": (0.1)" in expr
+
+    real = _real_compiler("4012010").compile_enemy()
+    assert real["ok"]
+    shield = next(effect["modifier"] for hook in real["hooks"] for effect in hook["effects"]
+                  if effect.get("effect_type") == "apply_modifier"
+                  and effect["modifier"].get("name") == "MMonster_Heaven_StoneShield")
+    assert "dmg_dmg_reduction" in shield["stat_exprs"]
+
+
+def test_formation_pair_compiles_unselectable_lifecycle():
+    # 审查转交 #7：自包含恢复对（OnCreate 摘除 + OnDestroy 加装）建模为 set_targetable
+    # 关/开（Feixiao/Aventurine Unselectable 族实证）；不再忽略 TargetType/重复 summon。
+    skills, sources = _predicate_skill({})
+    sources["abilities"]["A"]["OnStart"] = [{
+        "$type": "RPG.GameCore.AddModifier",
+        "TargetType": {"$type": "RPG.GameCore.TargetAlias", "Alias": "Caster"},
+        "ModifierName": {"Value": "UnselectablePair"},
+    }]
+    owner = {"$type": "RPG.GameCore.TargetAlias", "Alias": "ModifierOwnerEntity"}
+    sources["modifiers"] = {"UnselectablePair": {"_CallbackList": [
+        {"Event": "OnCreate", "CallbackConfig": [{
+            "$type": "RPG.GameCore.RemoveEntityFromTeamFormation", "TargetType": owner}]},
+        {"Event": "OnDestroy", "CallbackConfig": [{
+            "$type": "RPG.GameCore.AddEntityToTeamFormation", "TargetType": owner}]},
+    ]}}
+    out = AbilityCompiler("fake", skills, sources).compile_skill("Skill01")
+    assert out["ok"] and not out["unsupported"], out["unsupported"]
+    modifier = out["hooks"][0]["effects"][0]["modifier"]
+    assert modifier["on_apply"] == [{"effect_type": "set_targetable", "target": {"pool": "self"},
+                                     "enemy_targetable": False, "ally_targetable": False}]
+    assert modifier["on_remove"] == [{"effect_type": "set_targetable", "target": {"pool": "self"},
+                                      "enemy_targetable": True, "ally_targetable": True}]
+
+    real = _real_compiler("2005010").compile_enemy()
+    pair = next(effect["modifier"] for hook in real["hooks"] for effect in hook["effects"]
+                if effect.get("effect_type") == "apply_modifier"
+                and effect["modifier"].get("name") == "Monster_W2_Feixiao_00_Unselectable")
+    assert pair["on_apply"][0]["enemy_targetable"] is False
+    assert pair["on_remove"][0]["enemy_targetable"] is True
+
+
+def test_formation_remove_without_restore_stays_ignored():
+    # 审查转交 #7 边界：无同件恢复侧的摘除（相位转换/重召/LeaveTeam）恢复路径未实测，
+    # 保持忽略避免永久不可选中泄漏（DollElite Initiate 族 OnStack 单摘除实证）。
+    skills, sources = _predicate_skill({})
+    sources["abilities"]["A"]["OnStart"] = [{
+        "$type": "RPG.GameCore.AddModifier",
+        "TargetType": {"$type": "RPG.GameCore.TargetAlias", "Alias": "Caster"},
+        "ModifierName": {"Value": "RemoveOnly"},
+    }]
+    sources["modifiers"] = {"RemoveOnly": {"_CallbackList": [
+        {"Event": "OnCreate", "CallbackConfig": [{
+            "$type": "RPG.GameCore.RemoveEntityFromTeamFormation",
+            "TargetType": {"$type": "RPG.GameCore.TargetAlias", "Alias": "ModifierOwnerEntity"},
+        }]},
+    ]}}
+    out = AbilityCompiler("fake", skills, sources).compile_skill("Skill01")
+    assert out["ok"] and not out["unsupported"], out["unsupported"]
+    modifier = out["hooks"][0]["effects"][0]["modifier"]
+    assert not any(effect.get("effect_type") == "set_targetable"
+                   for effect in modifier.get("on_apply") or [])
+
+
+_PROBE_LOOP_ENEMIES = ["1002021", "2024020", "2024021"]
+
+
+def test_enemy_vocabulary_requires_roll_key():
+    from hsr_nous.ops.annotator.enemy_nodes import _enemy_vocabulary_cheatsheet
+
+    prompt = _enemy_vocabulary_cheatsheet()
+    assert "bind_roll 必须同时提供非空 roll_key" in prompt
+    assert "lock_action_delay 必须提供非空 lock_id" in prompt
+    assert "create_battle_event 必须提供整数 event_id" in prompt
+    assert "emit_phase_custom_event.phase_event" in prompt
+    assert "after_apply_modifier 内 apply_modifier 必须有防递归 condition" in prompt
+    assert "on_turn_start 内 grant_extra_turn 必须有额度条件" in prompt
+    assert "禁止留空或省略" in prompt
+
+
+def test_enemy_prompt_rejects_common_malformed_patterns():
+    from hsr_nous.ops.annotator.enemy_nodes import _enemy_draft_prompt
+
+    prompt = _enemy_draft_prompt("1002011", [])
+    assert "loop_effects 的 effects 必须是数组" in prompt
+    assert "count 与 condition 只能二选一" in prompt
+    assert "stack_mode 仅允许 refresh/replace/replace_keep_duration/set/multiple/independent" in prompt
+    assert "禁止待收/待核/unknown/TBD 等占位 ID" in prompt
+    assert "不许用 0 冒充未知数值" in prompt
+    assert "数值字段写 amount 而不是 value" in prompt
+    assert "顶层 summons" in prompt
+
+
+def test_enemy_required_mechanics_includes_structured_effect_parameters():
+    from hsr_nous.adapters.enemy_ability import AbilityCompiler
+    from hsr_nous.ops.annotator.enemy_nodes import _enemy_draft_prompt, _enemy_required_mechanics
+    from hsr_nous.pipeline.enemies.loader import get_enemy_ability_sources, get_enemy_skills
+
+    prompt = _enemy_required_mechanics("1004024")
+    for expected in ("UsedShieldFlag", "MDF_CurrentShield", "ReturnAttackCounter"):
+        assert expected in prompt
+
+    skills = get_enemy_skills("8024010")
+    result = AbilityCompiler("8024010", skills, get_enemy_ability_sources("8024010")).compile_enemy()
+    roll_keys = [effect["roll_key"] for hook in result["hooks"] for effect in hook["effects"]
+                 if effect.get("effect_type") == "bind_roll"]
+    assert roll_keys
+    roll_prompt = _enemy_required_mechanics("8024010")
+    for roll_key in roll_keys:
+        assert roll_key in roll_prompt
+
+    prompt = _enemy_draft_prompt("1002021", [])
+    assert "必建行动清单" in prompt
+    assert '"action_id": "100202102"' in prompt
+    assert '"target_type": "ally_single"' in prompt
+    assert "$event.target != $self.actor_id" in prompt
+    assert "当前变体结构化参数优先" in prompt
+    assert "不跨变体覆盖" in prompt
+
+    summon_prompt = _enemy_required_mechanics("1004032")
+    assert "必建召唤物定义" in summon_prompt
+    assert '"enemy_template": "100203012"' in summon_prompt
+
+
+def test_smoke_gate_rejects_truncated_battle(monkeypatch):
+    """冒烟闸拒绝截断局；截断状态独立构造，不依赖特定敌人的暂时缺陷."""
+    import json
+    import subprocess
+    from hsr_nous.ops.annotator.enemy_nodes import smoke_enemy_node
+
+    def fake_run(*args, **kwargs):
+        return subprocess.CompletedProcess(args[0], 0, stdout=json.dumps({
+            "turns": 200, "truncated": True,
+        }), stderr="")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    node = smoke_enemy_node("synthetic")
+    result = node.fn({"compile": {"path": "/tmp/x/staging/e.yaml", "tpl": {}, "tpl_text": ""}})
+    assert not result["ok"]
+    assert "截断" in result["err"]
+
+
+@pytest.mark.skipif(not (enemy_data_available() and enemy_ability_available()),
+                    reason="敌人模板数据缺失")
+@pytest.mark.parametrize("eid", _PROBE_LOOP_ENEMIES)
+def test_enemy_does_not_infinite_loop(eid):
+    """当前施放者不被立即行动重复拉条，浮烟与流浪者的战斗时钟正常推进."""
+    from pathlib import Path
+    from hsr_nous.sim import CombatEngine, MODE_EXPECTED
+    from hsr_nous.sim.compile import compile_encounter
+    from hsr_nous.ops.annotator.enemy_nodes import _probe_build, _probe_stage, _roots
+    compiled = compile_encounter(_probe_build(), _probe_stage(eid), template_roots=_roots(Path("/tmp/x")))
+    state = CombatEngine.from_compiled(compiled, mode=MODE_EXPECTED, seed=1,
+                                       initial_energy_ratio=0.0).run()
+    assert not state.truncated
 
 
 def test_dynamic_loop_preserves_predicate_conditions():
@@ -7979,7 +8218,8 @@ def test_dot_onstack_modifier_layers_feed_damage_value():
 
 @pytest.mark.parametrize(("alias", "expected"), [
     ("LevelEntity", "$level"),
-    ("CasterSummoner", "summoner_of($self.actor_id)"),
+    ("CasterSummoner", {
+        "pool": "all", "where": "$it.actor_id == summoner_of($self.actor_id)"}),
     ("CasterSummonedMinions", {
         "pool": "enemies", "where": "$it.summoner_id == $self.actor_id"}),
 ])
@@ -8930,6 +9170,49 @@ def test_init_shield_flat_and_hp_ratio_in_engine():
     assert hero.shields[0].remaining == pytest.approx(1000.0)
 
 
+def test_init_shield_dynamic_hp_ratio_uses_flat_expression():
+    from hsr_nous.sim.compile.build_compiler import BuildCompiler
+    from hsr_nous.sim_schema.config_ai import dynamic_value_hash
+    from tests._builders import engine_vs_dummy, make_dummy
+
+    skills, sources = _predicate_skill({})
+    sources["abilities"]["A"]["OnStart"] = [{
+        "$type": "RPG.GameCore.AddModifier",
+        "TargetType": {"$type": "RPG.GameCore.TargetAlias", "Alias": "Caster"},
+        "ModifierName": {"Value": "Buff"},
+        "DynamicValues": {
+            "MDF_Count": _dynamic(
+                "AQAR", hashes=[dynamic_value_hash("CasterBaseAttack")]),
+        },
+    }]
+    sources["modifiers"] = {"Buff": {"_CallbackList": [{
+        "Event": "OnCreate", "CallbackConfig": [{
+            "$type": "RPG.GameCore.InitShield",
+            "TargetType": {"$type": "RPG.GameCore.TargetAlias", "Alias": "ModifierOwnerEntity"},
+            "ShieldValue": {"IsDynamic": False, "FixedValue": {"Value": 0}},
+            "FormulaType": "ShieldByCasterMaxHP",
+            "ShieldPercentage": _dynamic(
+                "AQAR", hashes=[dynamic_value_hash("MDF_Count")]),
+        }],
+    }]}}
+    out = AbilityCompiler("fake", skills, sources).compile_skill("Skill01")
+    assert out["ok"] and not out["unsupported"]
+    effect = out["hooks"][0]["effects"][0]["modifier"]["on_apply"][0]
+    shield = effect["modifier"]["shield"]
+    assert "scaling" not in shield
+    assert "max_hp_of($self.actor_id)" in shield["flat"]
+    assert "dynamic_of($self.actor_id, 'CasterBaseAttack')" in shield["flat"]
+    BuildCompiler()._validate_modifier_spec(effect["modifier"], "test dynamic shield")
+
+    eng = engine_vs_dummy(enemies=[make_dummy("source")])
+    source = eng.state.actors["source"]
+    eng._enemy_policy_state.setdefault("source", {}).setdefault(
+        "dynamic_values", {})["CasterBaseAttack"] = 0.1
+    max_hp = eng.pipeline.effective_stats(source)["hp"]
+    eng._hooks._run_hook_effect(source, effect, {"source": "source", "target": "source"})
+    assert source.shields[0].remaining == pytest.approx(max_hp * 0.1)
+
+
 def test_on_create_init_shield_uses_inline_dynamic_value():
     from hsr_nous.sim_schema.config_ai import dynamic_value_hash
 
@@ -9284,6 +9567,30 @@ def test_real_custom_values_resolve_dynamic_symbols():
         and effect["modifier"].get("name") == "MMonster_Heaven_StoneShield"
     )
     assert shield["stacks"] == shield["max_stack"] == 7
+
+
+@_need_ability
+def test_stone_shield_hit_reapply_consumes_one_layer():
+    """天谴斗士受击重挂 StoneShield：3→2→1→0，不再把 -1 当初始层数."""
+    from hsr_nous.sim.state import Modifier
+    from tests._builders import engine_vs_dummy, make_dummy
+
+    out = _real_compiler("4012010").compile_enemy()
+    effect = next(
+        effect for hook in out["hooks"] if hook.get("event") == "after_being_hit"
+        for effect in hook.get("effects") or []
+        if (effect.get("modifier") or {}).get("modifier_id") == "MMonster_Heaven_StoneShield")
+    assert effect["modifier"]["stacks"] == -1
+    assert effect["modifier"]["stack_mode"] == "replace"
+
+    eng = engine_vs_dummy(enemies=[make_dummy("4012010")])
+    target = eng.state.actors["4012010"]
+    eng._apply_modifier(target, Modifier(
+        modifier_id="MMonster_Heaven_StoneShield", name="战甲", modifier_type="debuff",
+        duration=0, stacks=3, max_stack=3))
+    for expected in (2, 1, 0):
+        eng._hooks._run_hook_effect(target, effect, {"target": "4012010", "source": "hero"})
+        assert target.modifiers["MMonster_Heaven_StoneShield"].stacks == expected
 
 
 @_need_ability
@@ -12696,7 +13003,7 @@ def test_real_aml_break_passive_on_break_mapping():
     ("OnListenElationTimeStart", "aha_instant_start", "true"),
     ("OnListenBattleEventCreate", "battle_event_create", "true"),
     ("OnMonsterPhaseChanged", "monster_phase_changed", "$event.actor == $self.actor_id"),
-    ("OnAfterHitAll", "after_being_hit", "$event.target == $self.actor_id"),
+    ("OnAfterHitAll", "after_being_hit", "$event.source == $self.actor_id"),
     ("OnListenAfterBeingHitAll", "after_being_hit", "true"),
     ("OnAfterBeingAttackedAdv", "after_being_hit", "$event.target == $self.actor_id"),
     ("OnAfterHit", "after_being_hit", "$event.source == $self.actor_id"),
@@ -12722,7 +13029,7 @@ def test_real_aml_break_passive_on_break_mapping():
     ("OnBeforeSkillUse", "before_action",
      "$event.actor == $self.actor_id and $event.action_type == 'skill'"),
     ("OnListenBeforeSkillUse", "before_action", "$event.action_type == 'skill'"),
-    ("OnBeforeHit", "before_take_damage", "$event.target == $self.actor_id"),
+    ("OnBeforeHit", "before_take_damage", "$event.source == $self.actor_id"),
     ("OnTriggerBreak", "on_break", "$event.target == $self.actor_id"),
     ("OnBeforeBeingBreak", "on_break", "$event.target == $self.actor_id"),
     ("OnStanceReset", "toughness_recovered", "$event.target == $self.actor_id"),
@@ -15111,6 +15418,38 @@ def test_set_monster_phase_inc_updates_each_selected_target_once():
     eng._hooks._run_hook_effect(source, group_effect, {})
     assert eng._enemy_policy_state["source"]["current_phase"] == 2
     assert eng._enemy_policy_state["partner"]["current_phase"] == 5
+
+
+def test_immediate_action_excludes_caster_from_friendly_targets():
+    from tests._builders import engine_vs_dummy, make_dummy
+
+    all_team = _task_skill({
+        "$type": "RPG.GameCore.SetActionDelay",
+        "TargetType": {"$type": "RPG.GameCore.TargetAlias", "Alias": "AllTeammate"},
+        "Value": {"IsDynamic": False, "FixedValue": {"Value": 0}},
+    })
+    single = _task_skill({
+        "$type": "RPG.GameCore.SetActionDelay",
+        "TargetType": {"$type": "RPG.GameCore.TargetAlias", "Alias": "AbilityTargetEntity"},
+        "Value": {"IsDynamic": False, "FixedValue": {"Value": 0}},
+    })
+    assert all_team["ok"] and single["ok"]
+    team_effect = all_team["hooks"][0]["effects"][0]
+    single_effect = single["hooks"][0]["effects"][0]
+    assert team_effect["target"] == {
+        "pool": "enemies", "where": "$it.actor_id != $self.actor_id"}
+    assert single_effect["condition"] == "$event.target != $self.actor_id"
+
+    eng = engine_vs_dummy(enemies=[make_dummy("source"), make_dummy("partner")])
+    source = eng.state.actors["source"]
+    eng._hooks._run_hook_effect(source, team_effect, {})
+    assert eng.scheduler._remaining[eng.scheduler.handle_of("source")] == 10000.0
+    assert eng.scheduler._remaining[eng.scheduler.handle_of("partner")] == 0.0
+
+    eng._hooks._run_hook_effect(source, single_effect, {"target": "source"})
+    assert eng.scheduler._remaining[eng.scheduler.handle_of("source")] == 10000.0
+    eng._hooks._run_hook_effect(source, single_effect, {"target": "partner"})
+    assert eng.scheduler._remaining[eng.scheduler.handle_of("partner")] == 0.0
 
 
 def test_set_action_delay_normalized_value_sets_remaining_distance():

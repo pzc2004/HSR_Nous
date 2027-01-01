@@ -254,10 +254,14 @@ def calc_enemy_stats(
     max_toughness = _chain(bases["StanceBase"], "StanceRatio", "StanceModifyRatio")
     max_toughness += (_v(detail.get("StanceModifyValue")) or 0.0) + (_v(tpl.get("StanceModifyValue")) or 0.0)
     config = get_enemy_ability_sources(enemy_id, tbgd_dir=tbgd_dir).get("character_config") or {}
+    # F9/#548：MaxSpecialSP/CurrentSpecialSP 语料在 CustomValues（Aventurine 等），
+    # 根级缺省回落（原只读根恒 0）。
+    _cv = config.get("CustomValues") or {}
+    _special = lambda key: _v(_cv.get(key)) if _v(_cv.get(key)) is not None else _v(config.get(key))
     return {
         "level": level,
-        "max_special_sp": float(_v(config.get("MaxSpecialSP")) or 0.0),
-        "initial_special_sp": float(_v(config.get("CurrentSpecialSP")) or 0.0),
+        "max_special_sp": float(_special("MaxSpecialSP") or 0.0),
+        "initial_special_sp": float(_special("CurrentSpecialSP") or 0.0),
         "hp": _chain(bases["HPBase"], "HPRatio", "HPModifyRatio"),
         "atk": _chain(bases["AttackBase"], "AttackRatio", "AttackModifyRatio"),
         "def_": _chain(bases["DefenceBase"], "DefenceRatio", "DefenceModifyRatio"),
@@ -701,6 +705,10 @@ def get_enemy_ability_sources(
             target_aliases[name] = local[0][1]
         elif local:
             ambiguous.add(f"target_alias:{name}")
+    try:
+        battle_target_params = _battle_target_map(tbgd_dir)
+    except FileNotFoundError:
+        battle_target_params = {}
     return {
         "character_config": config,
         "abilities": abilities,
@@ -714,6 +722,7 @@ def get_enemy_ability_sources(
         "target_aliases": target_aliases,
         "global_templates": global_templates,
         "custom_values": custom_values,
+        "battle_target_params": battle_target_params,
         "summon_ids": list(detail.get("SummonIDList") or []),
         "custom_value_tags": list_custom_value_tags(tbgd_dir=tbgd_dir),
         "monster_template_id": monster_template_id,

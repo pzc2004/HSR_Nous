@@ -232,7 +232,8 @@ print(result.outcome, result.action_value)  # win / loss / timeout 与引擎终�
 > 复用后一锚）；OnInsertActionStart/OnListenInsertActionStart→`before_action` + insert=true
 > （分别再按持有者自身/全局区分）；OnBeforeInsertActionPrepare 同接 before_action + insert=true + 持有者自身，仍处于行动执行前；OnListenElationTimeStart→`aha_instant_start`；OnAfterHit 复用伤害事件并按
 > `$event.source == $self.actor_id` 过滤攻击者，`DamageDefenderEntity` 读 `$event.target`；
-> OnAfterHitAll 仍为受击者侧，OnBeforeHit、OnTriggerBreak 复用对应受击/击破事件。
+> OnAfterHitAll 攻击者侧（`$event.source == $self.actor_id`，F04/#547 PolluxPart ParamEntity=TeamLight 受害者×3 实证）；OnBeforeHit 攻击者侧（Huanlong `AttackData_SPHitRatio` + AML ListenPoison Caster 攻击者实证）、OnBeforeHitAll 受击者侧（Pollux/Claymore `Defender_AllDamageReduce`×7 实证）；OnTriggerBreak 复用击破事件。
+> 命中族 ParamEntity（交互对方）按持有者视角解析（F04a/#547）：受击事件（BeingHit/BeingAttacked 族 + OnBeforeHitAll）ParamEntity=攻击者 `$event.source`，攻击事件（OnBeforeHit/OnAfterHit/OnAfterHitAll）ParamEntity=受害者 `$event.target`；hook 编译按上游事件置 ctx.param_entity_ref 覆盖引擎事件默认映射（修 3002050 弱点植入死钩，普查 74→0）。受击给攻击者回能能量目标验证同收 `$event.source`。
 > OnAfterSkillUse→`on_action` + 持有者自身 + action_type=='skill'；
 > OnListenAfterSkillUse→`on_action` + 全局监听 + action_type=='skill'，ParamEntity 为技能使用者
 > `$event.actor`，不能窄化为持有者自身或误读技能目标；OnBeforeSkillUse/OnListenBeforeSkillUse→
@@ -260,10 +261,9 @@ print(result.outcome, result.action_value)  # win / loss / timeout 与引擎终�
 > 发放仅普通回合开始（相位不走额外回合）、`OnActionEnd`→`on_action_end` 扣额度、
 > 重置监听所有回合结束、MaxOneMoreCount 默认 1 待实测）。持有者窄化条件按事件主体选
 > `$event.target` / `$event.actor` / `$event.source == $self.actor_id`，不混用攻击者与受击者
-> （owner 死亡不触发的 alive 闸天然生效）。无载体事件
-> （OnAllowAction 族无发射点、OnBeforeAttack
-> 族无发射点、limbo 域未收编等）
-> 显式 unsupported 进 human_queue，逐条写理由；回调内容为纯表现（`_presentation_only`）时
+> （owner 死亡不触发的 alive 闸天然生效）。其余无载体事件（limbo 域未收编等）
+> 显式 unsupported 进 human_queue，逐条写理由；OnAllowAction/OnBeforeAttack 族已按上文映射到
+> `on_turn_start`/`before_action`，不属此类。回调内容为纯表现（`_presentation_only`）时
 > 无映射事件也可安全忽略。空被动（无 OnAdd/OnStart/回调机制内容，如 AI 控制壳）空翻译
 > ok=True。公共 `Monster_ChangePhase` 模板使用 `emit_phase_custom_event`：13 在恢复前发
 > `monster_phase_change_begin` 且包含 limbo，8 在恢复后发 `monster_phase_change_end` 且不含
